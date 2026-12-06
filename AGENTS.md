@@ -1,0 +1,87 @@
+# Mood Ring
+
+Mood Ring is the admin interface library shared by Method, Capstan and Backplane: one stylesheet, one set of PHP helpers that draw settings screens, metaboxes and lists, and a color scheme for each product. Each product bundles a copy, and the newest copy on a site runs for all of them.
+
+A mistake here shows up in three products at once. Prefer the correct change to the quick one, and prefer stopping to guessing.
+
+## What decides a question
+
+Two sources, in this order. When they disagree, the higher one wins and you report the disagreement.
+
+1. **The spec**, in `docs/spec.md`. It ends with a table of numbered decisions and a list of open questions.
+2. **The brief**, which is the GitHub issue you were given. Drafts of the briefs are in `docs/briefs/`.
+
+`tokens/` holds the decided values: the palette, each product's scheme, and the fixed radius and focus ring.
+
+## When to stop and report
+
+- The spec and the brief do not say what should happen, and the choice would be visible on a screen or in the PHP helpers' names or arguments. Do not pick an answer and move on.
+- The brief touches one of the spec's open questions.
+- A change would rename or remove a helper, or one of its arguments. That is a new major version, and never part of an ordinary brief.
+- The brief needs a tool this session does not have, such as Docker. Say which checks you could not run. Never report a check as passed when it did not run.
+
+## Layout
+
+```
+docs/spec.md            snapshot of the spec (never edit)
+docs/briefs/            drafts of the briefs
+docs/reference/         copies of Backplane's renderers and Method's admin stylesheet, to start from (never edit)
+tokens/                 the decided values, as data
+scss/                   the stylesheet's source
+scss/tokens/            the only place a raw color, spacing or radius value may appear
+scss/adapters/cmb2/     the same components, output under CMB2's selectors
+src/                    the PHP helpers                namespace MoodRing\V1\
+tests/php/Unit/         tests that need no WordPress
+dist/                   the compiled stylesheet, built by `npm run build`
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `composer install` and `npm ci` | Install the tools |
+| `composer check` | Coding standards, PHPStan at level 8, and the unit tests |
+| `npm run check` | Stylelint, then the Sass build |
+
+Run both checks before you say a change is finished.
+
+## Rules
+
+Each of these comes from `docs/spec.md`.
+
+1. **The helpers are the promise.** Within a major version, a helper's name and arguments only grow. Class names in the markup are internal and may change.
+2. **One unit.** The PHP and the stylesheet of one copy are always used together. Nothing may assume a helper from one version meets a stylesheet from another.
+3. **Scope.** Styles apply only inside an element that carries Mood Ring's scope. Nothing here restyles a core screen or another plugin's.
+4. **Tokens.** Every value a scheme or a later release might change is a custom property named `--moodring-…`. No raw color, spacing or radius value appears outside `scss/tokens/`.
+5. **Schemes.** The lead family is the only one on buttons, links, selected controls and focus rings. Support families never mark a state. Fills are step 600 with white text.
+6. **Status.** A state uses a status color with an icon or words as well. Destructive actions use the error red.
+7. **One mixin per component.** It is output under Mood Ring's class and again under CMB2's selector, so the two cannot drift.
+8. **Class names** are block, element and modifier with the `moodring-` prefix. One class per selector, no IDs, no `!important`, and logical properties. The CMB2 adapter is the one place that may match longer selectors.
+9. **No JavaScript** in version 1.
+10. **Accessibility is built into the helpers.** A label is tied to its control, a description and an error are tied to it, a required field says so in words, and every control is at least 24 by 24 pixels with a visible focus ring. The target is WCAG 2.2 AA.
+11. **PHP 8.1 and WordPress 6.6** are the floors. Escape everything a helper prints.
+12. **Nothing names a product** outside `tokens/schemes.json`.
+
+## How work is done
+
+- One brief is one issue, one branch (`brief/<issue number>-<short-name>`) and one pull request.
+- Each issue carries a label that says which model does it: `model:fable`, `model:opus` or `model:sonnet`.
+
+| Tier | Work |
+| --- | --- |
+| Fable | The loader, anything that changes what the helpers promise, and every review |
+| Opus | Components, renderers, styles, and the tests for code Fable wrote |
+| Sonnet | Mechanical work with an exact description |
+
+- **Tests are written by a different session from the code**, from the brief and the spec, without reading the implementation first.
+- **Every pull request is reviewed by the `reviewer` agent** before a person looks at it.
+- Never push to `main`, never force-push, never tag and never publish a release.
+
+## Finished means
+
+- The behaviour in the brief exists, and each rule the brief lists has a test.
+- `composer check` and `npm run check` pass, and you ran them.
+- No file under `docs/spec.md`, `docs/reference/` or `tokens/` changed, unless the brief says so.
+- The pull request says what was built, what was not, which checks ran and which could not, and every choice you made that the spec did not make.
+
+When a review, a test or a person finds a defect in merged work, add a line to `docs/misses.md` with its cause.

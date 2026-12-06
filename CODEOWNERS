@@ -1,0 +1,13 @@
+# Every change is reviewed by a person.
+*                    @pixelwatt
+
+# These decide what everything else is held to.
+/tokens/             @pixelwatt
+/docs/spec.md        @pixelwatt
+/AGENTS.md           @pixelwatt
+/CLAUDE.md           @pixelwatt
+/.claude/            @pixelwatt
+/.github/            @pixelwatt
+/.stylelintrc.json   @pixelwatt
+/phpcs.xml.dist      @pixelwatt
+/phpstan.neon.dist   @pixelwatt

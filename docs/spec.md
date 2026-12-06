@@ -1,0 +1,211 @@
+# Mood Ring Spec
+
+> **Snapshot.** This is a copy of the living document [Mood Ring Spec](https://claude.ai/artifact/AhVWWzngogviZeRm3u8Wxt) at revision 12, taken on 6 December 2026. The living document is the original. Never edit this file: when the spec changes, the copy is replaced as a whole (see docs/README.md).
+
+Mood Ring is the shared admin interface library for Method, Capstan and Backplane. It gives the three products one look and one way to draw settings screens, metaboxes and lists, and it takes a different color scheme for each product.
+
+## Scope
+
+It covers wp-admin only. Each product's public pages follow the frontend rules in the Capstan spec, and the block editor keeps WordPress's own interface.
+
+| Mood Ring provides | Each product supplies |
+| --- | --- |
+| Design tokens: color, type, spacing, corner radius, focus ring | Its color scheme: which palette family leads and which support |
+| One stylesheet, compiled from Sass | Its own logo and artwork |
+| Components for settings pages, metaboxes, lists and notices | Its screens: which fields and sections appear |
+| PHP helpers that draw those components from a field schema | Reading, checking and saving what a form submits |
+| A CMB2 adapter, so CMB2 screens look the same as hand-built ones | Its CMB2 box and field definitions |
+| The loader that picks which bundled copy runs | A pinned copy of the library |
+
+- The name comes from the 1975 ring that changes color with its wearer, as the library does with each product.
+- More products can adopt it later. The three color schemes are the only place it names a product.
+
+## How it loads
+
+Every product bundles its own copy, and on each request the newest copy on the site runs for all of them.
+
+1. Each bundled copy announces itself: its version, its folder and its address.
+2. Plugins load before the theme, so the choice waits until both have loaded.
+3. The copy with the highest version is chosen. Its PHP is loaded, and no other copy's PHP runs.
+4. On admin screens that use Mood Ring, that copy's stylesheet is enqueued once, under one handle.
+
+- **One unit.** The PHP helpers and the stylesheet always come from the same copy, so markup and styles always match.
+- **What must stay stable.** Within a major version, the PHP helpers' names and arguments only grow. Class names in the markup are internal and can change between releases.
+- **Hand-written markup.** A product that writes Mood Ring's class names by hand loses that protection, so screens are drawn through the helpers.
+- **A new major version.** It gets a new PHP namespace and a new style handle, so an old and a new major can run on one site while products move over.
+- **The announcing code.** It is a few lines that never change within a major version, because every copy carries it and the first one loaded defines it.
+- **Where it applies.** Only on screens a product marks as its own. It never restyles core screens or another plugin's.
+
+CMB2 and Action Scheduler choose between bundled copies the same way.
+
+## Tokens
+
+Every value a scheme or a later release might change is a CSS custom property, named `--moodring-…`.
+
+- **Why custom properties.** One stylesheet serves every product, so a product's colors cannot be compiled in. They are set at run time on the product's own screens.
+- **Sass variables** are used only for breakpoints and build-time values.
+- **A house style.** The corner radius, focus ring, spacing and neutral colors are Mood Ring's own fixed values. They are the same on every site and every WordPress version (decision 2).
+- **Core's tokens.** WordPress 7.1 added design tokens of its own for wp-admin. Mood Ring does not read them. Because its values are tokens, pointing them at core's later is a change to one file.
+- **Neutrals.** The grays are the 13 that wp-admin has used since WordPress 5.7, copied in as fixed values, because these screens sit inside wp-admin.
+- **Corner radius.** Small throughout: 2px on controls and 3px on panels. Nothing is pill-shaped (decision 7).
+
+## Palette
+
+Nine color families, each with eleven steps from 50 to 950. The [palette and contrast grid](https://claude.ai/artifact/F8bCBbRNw6jY8PnziD6B1T) shows every swatch and every pairing.
+
+| Family | Hue | Step 500 | Step 600 | Origin |
+| --- | --- | --- | --- | --- |
+| Teal | 192° | `#2b9d9a` | `#108280` | Method's tablet breakpoint color, unchanged at 500 |
+| Orange | 60° | `#d17c28` | `#ae620d` | Method's mobile breakpoint color, unchanged at 500 |
+| Purple | 334° | `#c477b5` | `#af52a0` | Method's wide breakpoint color, `#9b2d8c`, unchanged at 700 |
+| Violet | 303° | `#a77bdf` | `#8a62bc` | New |
+| Lime | 120° | `#829909` | `#6a7d00` | New |
+| Rose | 2° | `#de698e` | `#ba5174` | New |
+| Indigo | 268° | `#698bec` | `#5371c8` | New |
+| Sky | 227° | `#1a9bc6` | `#007ea4` | New |
+| Brass | 89° | `#a48d50` | `#88733c` | New, kept low in strength |
+
+Every family follows the same rules, because all nine were built to the same brightness at each step.
+
+- **50 to 500** take dark text, wp-admin's `#1d2327`.
+- **600 to 950** take white text.
+- **On white,** 600 and darker work as text, and 500 and darker work for borders, icons and large text.
+- **Fills are step 600 with white text** in every product (decision 4).
+- **No hue alone carries meaning.** Same-step swatches differ only in hue, so a state always has an icon or words as well.
+
+## Schemes
+
+Each product has one family that leads and two that support (decision 3).
+
+| Product | Leads | Supports |
+| --- | --- | --- |
+| Method | Teal | Orange, then Purple |
+| Capstan, with HELM and Capstan Events | Violet | Lime, Rose |
+| Backplane | Indigo | Sky, Brass |
+
+- **The lead family** is the only one used on buttons, links, selected controls and focus rings.
+- **Support families** are for header bands, tints, tags, charts and illustration. They never mark a state.
+- **Status colors** are shared by every product and belong to no scheme: wp-admin's error red, warning amber, success green and information blue. Destructive actions use the error red.
+- **Why support colors stay off controls.** Lime sits 25° from success green and Rose 23° from error red, and Capstan's screens show both states constantly.
+- **Addons share their product's scheme** (decision 10). They are told apart by name and icon, because more addons are planned than there are hues.
+- **A scheme is set** by one attribute on the screen's wrapper, such as `data-moodring="capstan"`, which sets the lead and support tokens.
+
+## Components
+
+Version 1 holds what the three products' admin screens need, and nothing else (decision 8).
+
+| Component | Needed by |
+| --- | --- |
+| Page header, with the product's logo and version | All three |
+| Tabs | Backplane, Capstan |
+| Section with a header band | All three |
+| Field row: label, control, description, error, and an inherited-value state | All three |
+| Controls: text, textarea, number, select, multiselect, checkbox, radio, toggle, choice pills | All three |
+| Buttons: primary, secondary, destructive, link | All three |
+| Notices and status badges, in the four status colors | All three |
+| Status table | Backplane, Capstan |
+| Repeatable group | Method, HELM |
+| List table skin | Capstan |
+| Wizard steps | Capstan |
+
+- The inherited-value state comes from Backplane, where a site can inherit a setting from the network.
+- Choice pills come from Method's options page. A selected pill carries a check mark as well as the lead color.
+
+## PHP helpers
+
+Screens are drawn through PHP helpers, which start from the renderers Backplane already has (decision 5).
+
+- **One schema, two renderers.** A product describes its fields once. A native renderer draws them as Mood Ring's own markup, and a CMB2 renderer registers the same fields with CMB2.
+- **Where they come from.** Backplane's `Renderer` interface, `NativeRenderer` and `Cmb2Renderer` move into Mood Ring and are widened to cover the components above. Backplane then uses the library's.
+- **Field types at the start** are Backplane's six: toggle, text, textarea, number, select and multiselect. Checkbox, radio, choice pills and repeatable groups are added.
+- **Page helpers** draw the header, tabs, sections, notices, badges and the status table.
+- **Saving stays with the product.** A renderer reads a submission and returns clean values. Storing them is the product's job: Capstan saves through its services, and Backplane through its settings class.
+- **Accessibility is built in once.** Every helper ties a label to its control, ties descriptions and errors to it, marks required fields in words, and escapes its output.
+- **Lists.** Capstan's lists extend WordPress's list table class. Mood Ring skins that table and supplies the badge and row-action helpers. It does not replace the class.
+- **JavaScript.** Version 1 ships none of its own (decision 9). Tabs are links, notices use WordPress's own dismissal, and repeatable groups are drawn through CMB2.
+
+## CMB2
+
+CMB2 screens and hand-built screens look the same, because each component's styles are written once and applied to both.
+
+- Each component is one Sass mixin. It is output under Mood Ring's own class and again under the matching CMB2 selector.
+- CMB2's own stylesheet stays loaded, so other plugins' CMB2 boxes on the same screen keep their normal look.
+- Mood Ring's styles apply only inside boxes and pages that carry its scope class, which a product adds through CMB2's own class setting.
+- This covers Method's options pages and HELM's listing metaboxes in the classic editor.
+
+## Markup and CSS rules
+
+- **Source.** Sass, using `@use`. The compiled stylesheet ships in every release, so no product needs a Sass build to use it.
+- **Class names.** Block, element and modifier, with the `moodring-` prefix: `moodring-field`, `moodring-field__label`, `moodring-button--destructive`. States use `is-` and `has-`, as WordPress does.
+- **Specificity.** One class per selector, inside the scope class. No IDs in selectors and no `!important`. The CMB2 adapter is the one exception: it matches CMB2's own selectors where it has to override them.
+- **Parts.** Anything that might be styled on its own gets its own element and class. Text never sits bare beside a sibling element.
+- **Direction.** Logical properties throughout, such as `margin-inline-start`, so right-to-left needs no second stylesheet.
+- **Values.** No raw color, spacing or radius value appears outside the token files.
+- **Checked by a linter.** Stylelint enforces the class pattern, the specificity limit and the rule on raw values.
+
+## Accessibility
+
+Everything meets WCAG 2.2 AA, as the Capstan spec requires of all markup.
+
+| Requirement | How Mood Ring meets it |
+| --- | --- |
+| Text contrast of 4.5:1 | Text and fills come only from palette steps that pass, set by the tokens |
+| Borders, icons and focus rings at 3:1 | Step 500 or darker on white |
+| Focus is visible and never hidden | A 2px ring in the lead color at step 600, set off from the control, on every focusable element |
+| Targets of at least 24 by 24 pixels | Every control and button is at least that size |
+| Meaning never by color alone | Selected, error, success and inherited states each carry an icon or words |
+| Errors named in text and tied to their field | Built into the field row helper |
+| Reflow at 320 pixels wide, and text at 200% | Field rows stack, and nothing has a fixed height |
+| Reduced motion and forced colors | No motion is needed to use a screen, and borders stay visible in forced-colors mode |
+
+## Distribution
+
+- **Repository.** Its own, `mood-ring`, under the pixelwatt account, with tagged releases.
+- **Licence.** GPL, version 2 or later, the same as Capstan and Backplane, so it can ship inside both and take code from Backplane (decision 11).
+- **How a product takes it.** A script copies a tagged release into the product, records the version and writes a manifest of file hashes, as Capstan does with its contract. No product loads it through Composer at run time.
+- **What a release holds.** The PHP, the compiled stylesheet, the Sass source and the token files.
+- **Requirements.** PHP 8.1 and WordPress 6.6, the lowest any of the three supports. Backplane needs WordPress 6.6, Method 6.7 and Capstan 7.0, and all three need PHP 8.1 once Method raises its minimum (decision 12).
+
+## Adoption
+
+| Product | What changes |
+| --- | --- |
+| Capstan, HELM, Capstan Events | Every admin screen is built on Mood Ring from the first one. HELM's CMB2 metaboxes use the adapter. |
+| Backplane | Its three renderer classes move into Mood Ring. Its settings page, styled with core's classes today, takes the Indigo scheme. |
+| Method | Mood Ring replaces `assets/scss/admin.scss`. The options page keeps CMB2 and takes the Teal scheme. The logo, the background image and the social platform labels stay in Method. Its minimum PHP version rises from 7.4 to 8.1, and it checks the PHP version before it loads Mood Ring. |
+
+Mood Ring is built before Capstan's first admin screen. Capstan's storage and permission work does not depend on it, so the two can run side by side.
+
+## Testing
+
+- **Loader.** With two copies of different versions on one site, the newer one runs, once, whichever loads first and whether each sits in a plugin or the theme.
+- **Renderers.** Each field type draws the same label, description, error and value through both renderers.
+- **A reference screen** shows every component in every scheme. Browser tests check it for accessibility failures and compare screenshots between releases. They run on the oldest and the newest supported WordPress, because wp-admin's own styles differ between them.
+- **CMB2.** The adapter's tests run on each supported CMB2 version.
+- **Contrast.** A test computes the ratio of every text and background token pair and fails below the threshold.
+
+## Decisions
+
+"Applied" says whether this document already follows the default, and whose choice it was.
+
+| # | Decision | Default | Applied | Why |
+| --- | --- | --- | --- | --- |
+| 1 | Name | Mood Ring | Yes. You chose it on 5 December 2026. | The ring changes color with whoever wears it. |
+| 2 | Core's tokens or a house style | A house style: Mood Ring's own fixed values for radius, focus ring, spacing and neutrals | Yes. You confirmed this on 5 December 2026. | Every client site looks the same, whatever WordPress version it runs. |
+| 3 | Color schemes | Method: Teal leads, Orange and Purple support. Capstan: Violet leads, Lime and Rose support. Backplane: Indigo leads, Sky and Brass support. | Yes. You confirmed this on 5 December 2026. The six new hues, their names, and the rule that support colors never mark a state are my proposals, which you accepted with the table. | Method keeps its breakpoint colors. Capstan gets the livelier set and Backplane the quieter one. |
+| 4 | Fills | Step 600 with white text, in every product | Yes. You confirmed this on 5 December 2026. | Method's teal and orange sources fail with white text, at 3.28:1 and 3.16:1. |
+| 5 | PHP helpers | In version 1, starting from Backplane's renderers | Yes. You asked for helpers now if they made sense. Starting from Backplane's code is my recommendation. | Capstan has about ten admin screens to build, and adding helpers afterwards would mean rewriting them. |
+| 6 | How copies are chosen | The newest bundled copy runs, PHP and stylesheet together | Yes. Newest wins is yours. Loading both as one unit is mine. | Markup and styles always match, so class names need not be frozen. |
+| 7 | Corner radius | 2px on controls, 3px on panels, no pills | Yes. You asked for the radius to be dialed far down. The values are mine. | Method's page uses 8px, 24px and 100px today. |
+| 8 | Components in version 1 | The eleven in the Components table | Yes. The list is mine, taken from the three products' screens. | Each one is used by a product today or is in Capstan's spec. |
+| 9 | JavaScript | None of its own in version 1 | Yes. This is mine. | Tabs are links, notices use WordPress's dismissal, and repeatable groups are drawn through CMB2. |
+| 10 | Addons | HELM and Capstan Events use Capstan's scheme | Yes. This is mine. | Participation and CRM are planned, and there is no hue left to give them. |
+| 11 | Licence and repository | GPL version 2 or later, in its own repository | Yes. This is mine. | It ships inside GPL plugins and takes code from Backplane. |
+| 12 | Lowest supported versions | PHP 8.1 and WordPress 6.6 for Mood Ring. Method's minimum PHP version rises to 8.1, and Method checks the version before it loads Mood Ring. | Yes. On 5 December 2026 you gave Method's floor as WordPress 6.7 and agreed to raise its PHP minimum. The 8.1 figure and the version check are mine. | Mood Ring starts from Backplane's code, which needs PHP 8.1. A theme's files can reach a site without WordPress checking its PHP version, and Method has run on PHP 7.4. |
+
+## Open questions
+
+- [ ] Translation of Mood Ring's own strings, such as "Required". A bundled library has no text domain that WordPress loads for it.
+- [ ] Which CMB2 versions the adapter supports.
+- [ ] The exact hook on which the newest copy is chosen, checked with Method active as the theme.
+- [ ] Whether Method's logo and background image sit inside the page header component or outside it.

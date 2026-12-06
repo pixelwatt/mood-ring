@@ -1,0 +1,22 @@
+{
+	"name": "mood-ring",
+	"version": "0.0.0",
+	"private": true,
+	"description": "The admin interface library shared by Method, Capstan and Backplane.",
+	"license": "GPL-2.0-or-later",
+	"type": "module",
+	"engines": {
+		"node": ">=20"
+	},
+	"scripts": {
+		"build": "sass scss/mood-ring.scss dist/mood-ring.css --no-source-map --style=expanded",
+		"lint:css": "stylelint \"scss/**/*.scss\" --allow-empty-input",
+		"check": "npm run lint:css && npm run build"
+	},
+	"devDependencies": {
+		"@wordpress/stylelint-config": "^27.3.0",
+		"sass": "^1.108.2",
+		"stylelint": "^17.16.0",
+		"stylelint-declaration-strict-value": "^1.13.0"
+	}
+}

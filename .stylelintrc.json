@@ -1,0 +1,39 @@
+{
+  "extends": "@wordpress/stylelint-config/scss",
+  "plugins": ["stylelint-declaration-strict-value"],
+  "rules": {
+    "selector-max-id": 0,
+    "declaration-no-important": true,
+    "selector-max-specificity": "0,2,0",
+    "selector-class-pattern": [
+      "^(moodring(-[a-z0-9]+)*(__[a-z0-9]+(-[a-z0-9]+)*)?(--[a-z0-9]+(-[a-z0-9]+)*)?|(is|has)-[a-z0-9]+(-[a-z0-9]+)*)$",
+      { "message": "Class names are block, element and modifier with the moodring- prefix, or a state that starts with is- or has-." }
+    ],
+    "color-no-hex": true,
+    "color-named": "never",
+    "at-rule-disallowed-list": ["import"],
+    "scale-unlimited/declaration-strict-value": [
+      ["/color$/", "background", "border-radius", "/^margin/", "/^padding/", "gap", "box-shadow", "font-size"],
+      {
+        "ignoreValues": ["0", "auto", "inherit", "initial", "unset", "none", "transparent", "currentColor"],
+        "message": "Use a token for ${property}. Raw values belong in scss/tokens only."
+      }
+    ],
+    "property-disallowed-list": [
+      ["margin-left", "margin-right", "padding-left", "padding-right", "left", "right", "border-left", "border-right",
+       "border-left-color", "border-right-color", "border-left-width", "border-right-width",
+       "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius"],
+      { "message": "Use the logical property, such as margin-inline-start, so right-to-left needs no second stylesheet." }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["scss/tokens/**/*.scss"],
+      "rules": { "color-no-hex": null, "scale-unlimited/declaration-strict-value": null }
+    },
+    {
+      "files": ["scss/adapters/**/*.scss"],
+      "rules": { "selector-class-pattern": null, "selector-max-specificity": null, "selector-max-id": null }
+    }
+  ]
+}

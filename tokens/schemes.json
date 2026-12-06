@@ -1,0 +1,27 @@
+{
+  "description": "Which family leads and which support in each product (Mood Ring spec, Schemes). The lead is the only family on buttons, links, selected controls and focus rings. Support families never mark a state.",
+  "fill_step": "600",
+  "schemes": {
+    "method": {
+      "lead": "teal",
+      "support": [
+        "orange",
+        "purple"
+      ]
+    },
+    "capstan": {
+      "lead": "violet",
+      "support": [
+        "lime",
+        "rose"
+      ]
+    },
+    "backplane": {
+      "lead": "indigo",
+      "support": [
+        "sky",
+        "brass"
+      ]
+    }
+  }
+}

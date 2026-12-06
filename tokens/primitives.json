@@ -1,0 +1,14 @@
+{
+  "description": "Fixed values the spec has decided. Spacing and type scales are not decided yet and arrive with brief MR-02.",
+  "radius": {
+    "control": "2px",
+    "panel": "3px"
+  },
+  "focus_ring": {
+    "width": "2px",
+    "step": "600"
+  },
+  "target_size": {
+    "min": "24px"
+  }
+}
