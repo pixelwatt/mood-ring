@@ -36,6 +36,26 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 | A local WordPress, the reference screen and browser tests | MR-08 |
 | Tagged releases, and the script a product uses to take a pinned copy | MR-09 |
 
+## Checks in CI
+
+| Job | What it runs |
+| --- | --- |
+| Styles | `npm run check`: Stylelint, then the Sass build |
+| Coding standards and static analysis | `composer lint` and `composer analyse` on PHP 8.1 |
+| Unit tests | `composer test` on every PHP version from 8.1 to 8.6 |
+| CI passed | Passes only when every job above succeeded. A new job must be added to its `needs` list |
+
+## Branch rules
+
+Set one ruleset on the default branch, in the repository's settings under Rules. A ruleset, not a classic branch protection rule: a classic rule leaves admins unrestricted by default.
+
+- Bypass list: empty, so that the rules bind the maintainer and any session that uses the maintainer's credentials.
+- Restrict deletions, and block force pushes.
+- Require a pull request before merging, with no required approvals. GitHub does not let an author approve their own pull request, and the sessions open pull requests under the maintainer's account. Raise it to one approval when another account opens them. `CODEOWNERS` still requests the review.
+- Require one status check: `CI passed`. That job passes only when every other job succeeded, so the ruleset never has to list job names.
+
+With the ruleset active, nobody pushes to `main` directly. Use a branch and a pull request, or switch the ruleset to Disabled for the push and back again.
+
 ## Not checked when the scaffold was made
 
-The workspace that made it could not reach Packagist and had no Docker. These ran: Stylelint and the Sass build, PHP syntax, the coding standard, PHPStan at level 8, and the palette test through a stand-in for PHPUnit. `composer install`, PHPUnit itself and the CI workflow have not run. There is no `composer.lock` yet: run `composer install` once and commit it.
+The workspace that made it could not reach Packagist and had no Docker, so `composer install` and PHPUnit had never run. Both first ran on a developer's machine on 6 December 2026, where `composer check` and `npm run check` passed, and `composer.lock` is committed. The CI workflow's first result is not recorded here.
