@@ -11,7 +11,7 @@ Two sources, in this order. When they disagree, the higher one wins and you repo
 1. **The spec**, in `docs/spec.md`. It ends with a table of numbered decisions and a list of open questions.
 2. **The brief**, which is the GitHub issue you were given. Drafts of the briefs are in `docs/briefs/`.
 
-`tokens/` holds the decided values: the palette, each product's scheme, and the fixed radius and focus ring.
+`tokens/` holds the decided values: the palette and the status colors, each product's scheme, and the fixed radius, focus ring, spacing, type sizes and control height.
 
 ## When to stop and report
 
@@ -59,7 +59,7 @@ Each of these comes from `docs/spec.md`.
 8. **Class names** are block, element and modifier with the `moodring-` prefix. One class per selector, no IDs, no `!important`, and logical properties. The CMB2 adapter is the one place that may match longer selectors.
 9. **No JavaScript** in version 1.
 10. **Accessibility is built into the helpers.** A label is tied to its control, a description and an error are tied to it, a required field says so in words, and every control is at least 24 by 24 pixels with a visible focus ring. The target is WCAG 2.2 AA.
-11. **PHP 8.1 and WordPress 6.6** are the floors. Escape everything a helper prints.
+11. **PHP 8.1 and WordPress 6.6** are the floors. The entry file that every copy carries is the one exception: PHP 7.4 must be able to read it, and it does nothing below 8.1. Escape everything a helper prints.
 12. **Nothing names a product** outside `tokens/schemes.json`.
 
 ## How work is done

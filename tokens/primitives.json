@@ -1,5 +1,5 @@
 {
-  "description": "Fixed values the spec has decided. Spacing and type scales are not decided yet and arrive with brief MR-02.",
+  "description": "Fixed values the spec has decided (decisions 7 and 14). They are the same on every site and every WordPress version.",
   "radius": {
     "control": "2px",
     "panel": "3px"
@@ -10,5 +10,31 @@
   },
   "target_size": {
     "min": "24px"
+  },
+  "control_height": "40px",
+  "spacing": [
+    "4px",
+    "8px",
+    "12px",
+    "16px",
+    "24px",
+    "32px",
+    "48px"
+  ],
+  "type": {
+    "font": "wp-admin's own system font stack. No web font is loaded.",
+    "sizes": [
+      "12px",
+      "13px",
+      "14px",
+      "16px",
+      "23px"
+    ],
+    "body_size": "13px",
+    "page_title_size": "23px",
+    "weights": [
+      400,
+      600
+    ]
   }
 }

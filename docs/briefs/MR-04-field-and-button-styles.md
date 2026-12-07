@@ -26,7 +26,7 @@ Each one gets a test.
 - [ ] Controls have a 2px corner radius, and nothing is pill-shaped.
 - [ ] Only the lead family appears on a control. A support family never does.
 - [ ] The destructive button uses the error red.
-- [ ] Every control and button is at least 24 by 24 pixels.
+- [ ] Controls and buttons are 40 pixels tall, and nothing a person can press is smaller than 24 by 24 pixels.
 - [ ] Every focusable element shows the focus ring.
 - [ ] Field rows stack at 320 pixels wide, and nothing has a fixed height.
 - [ ] Borders stay visible in forced-colors mode, and nothing needs motion to be used.

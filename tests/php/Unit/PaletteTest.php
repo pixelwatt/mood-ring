@@ -127,6 +127,17 @@ final class PaletteTest extends TestCase {
 	}
 
 	/**
+	 * Each status color works on white as an icon, a border, or a fill with white text (decision 13).
+	 */
+	public function test_status_colors_pass_on_white(): void {
+		$status = $this->tokens( 'palette' )['status'];
+		$this->assertSame( array( 'error', 'warning', 'success', 'info' ), array_keys( $status ) );
+		foreach ( $status as $name => $color ) {
+			$this->assertGreaterThanOrEqual( 4.5, $this->contrast( (string) $color, '#ffffff' ), (string) $name );
+		}
+	}
+
+	/**
 	 * Method's three breakpoint colors sit unchanged at their own steps.
 	 */
 	public function test_method_source_colors_are_unchanged(): void {

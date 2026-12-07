@@ -179,8 +179,8 @@
   },
   "status": {
     "error": "#d63638",
-    "warning": "#dba617",
-    "success": "#00a32a",
-    "info": "#72aee6"
+    "warning": "#996800",
+    "success": "#008a20",
+    "info": "#2271b1"
   }
 }

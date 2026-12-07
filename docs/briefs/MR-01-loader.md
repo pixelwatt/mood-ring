@@ -7,7 +7,7 @@ label: model:fable
 
 ## Build
 
-The code that lets several bundled copies share one site. Each copy announces its version, its folder and its address. Once plugins and the theme have loaded, the copy with the highest version loads its PHP and registers one stylesheet handle. It also adds the two calls a product makes: one to announce its copy, and one to mark a screen as its own and name its scheme.
+The code that lets several bundled copies share one site. Each copy announces its version, its folder and its address. Once plugins and the theme have loaded, the copy with the highest version loads its PHP and registers one stylesheet handle. It also adds the two calls a product makes: one to announce its copy, and one to mark a screen as its own and name its scheme. The entry file every copy carries is safe on old PHP, and Mood Ring signals when it has loaded.
 
 ## Read first
 
@@ -27,11 +27,13 @@ Each one gets a test.
 - [ ] A second major version could run beside this one, because the PHP namespace and the style handle both carry the major version.
 - [ ] The namespace is `MoodRing\V1` and the style handle is `mood-ring-1`. *(Added in drafting. Not in the spec.)*
 - [ ] Nothing in the loader names a product.
+- [ ] PHP 7.4 can read the entry file that every copy carries, and the file does nothing below PHP 8.1. No other file is read there.
+- [ ] CI checks the entry file's syntax on PHP 7.4.
+- [ ] Mood Ring signals once when it has loaded. A product that draws its screens on that signal draws nothing when the signal never comes.
 
 ## Settle before building
 
 - The spec's open question on the hook: the copy must not be chosen before the theme has loaded. Test it with one copy in a theme.
-- Decision 12 puts the PHP version check in Method. Putting it in the entry file that every copy carries would protect every product: the file would parse on PHP 7.4 and do nothing more below 8.1. Say which you propose in the pull request before building it.
 
 ## Not in this brief
 

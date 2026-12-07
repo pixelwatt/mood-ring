@@ -1,6 +1,6 @@
 # Mood Ring Spec
 
-> **Snapshot.** This is a copy of the living document [Mood Ring Spec](https://claude.ai/artifact/AhVWWzngogviZeRm3u8Wxt) at revision 12, taken on 6 December 2026. The living document is the original. Never edit this file: when the spec changes, the copy is replaced as a whole (see docs/README.md).
+> **Snapshot.** This is a copy of the living document [Mood Ring Spec](https://claude.ai/artifact/AhVWWzngogviZeRm3u8Wxt) at revision 20, taken on 6 December 2026. The living document is the original. Never edit this file: when the spec changes, the copy is replaced as a whole (see docs/README.md).
 
 Mood Ring is the shared admin interface library for Method, Capstan and Backplane. It gives the three products one look and one way to draw settings screens, metaboxes and lists, and it takes a different color scheme for each product.
 
@@ -35,6 +35,7 @@ Every product bundles its own copy, and on each request the newest copy on the s
 - **A new major version.** It gets a new PHP namespace and a new style handle, so an old and a new major can run on one site while products move over.
 - **The announcing code.** It is a few lines that never change within a major version, because every copy carries it and the first one loaded defines it.
 - **Where it applies.** Only on screens a product marks as its own. It never restyles core screens or another plugin's.
+- **Old PHP.** The entry file that every copy carries can be read by PHP 7.4, and it does nothing below PHP 8.1. A site on an old version never reads the rest, so it cannot fail on newer syntax. A product draws its screens when Mood Ring signals that it has loaded, and shows a plain notice if that never happens (decision 12).
 
 CMB2 and Action Scheduler choose between bundled copies the same way.
 
@@ -44,10 +45,20 @@ Every value a scheme or a later release might change is a CSS custom property, n
 
 - **Why custom properties.** One stylesheet serves every product, so a product's colors cannot be compiled in. They are set at run time on the product's own screens.
 - **Sass variables** are used only for breakpoints and build-time values.
-- **A house style.** The corner radius, focus ring, spacing and neutral colors are Mood Ring's own fixed values. They are the same on every site and every WordPress version (decision 2).
+- **A house style.** The corner radius, focus ring, spacing, type sizes, control height, neutral colors and status colors are Mood Ring's own fixed values. They are the same on every site and every WordPress version (decision 2).
 - **Core's tokens.** WordPress 7.1 added design tokens of its own for wp-admin. Mood Ring does not read them. Because its values are tokens, pointing them at core's later is a change to one file.
-- **Neutrals.** The grays are the 13 that wp-admin has used since WordPress 5.7, copied in as fixed values, because these screens sit inside wp-admin.
+- **Neutrals.** The grays are the 13 that wp-admin has used since WordPress 5.7, copied in as fixed values, because these screens sit inside wp-admin. WordPress 7.0 began to use other grays beside them, and Mood Ring's stay as they are.
 - **Corner radius.** Small throughout: 2px on controls and 3px on panels. Nothing is pill-shaped (decision 7).
+
+The fixed scales (decision 14):
+
+| Token group | Values |
+| --- | --- |
+| Spacing | 4, 8, 12, 16, 24, 32 and 48 pixels |
+| Type sizes | 12, 13, 14, 16 and 23 pixels. 13 is wp-admin's body size, and 23 is its page title |
+| Type weights | 400 and 600 |
+| Font | wp-admin's own system font stack. No web font is loaded |
+| Control height | 40 pixels, which is what WordPress 7.0's own controls use |
 
 ## Palette
 
@@ -85,7 +96,7 @@ Each product has one family that leads and two that support (decision 3).
 
 - **The lead family** is the only one used on buttons, links, selected controls and focus rings.
 - **Support families** are for header bands, tints, tags, charts and illustration. They never mark a state.
-- **Status colors** are shared by every product and belong to no scheme: wp-admin's error red, warning amber, success green and information blue. Destructive actions use the error red.
+- **Status colors** are shared by every product and belong to no scheme: an error red (#d63638), a warning amber (#996800), a success green (#008a20) and an information blue (#2271b1). They are fixed values, the same on every WordPress version (decision 13). Each passes 4.5:1 on white, so it works as an icon, a border, or a fill with white text. Destructive actions use the error red.
 - **Why support colors stay off controls.** Lime sits 25° from success green and Rose 23° from error red, and Capstan's screens show both states constantly.
 - **Addons share their product's scheme** (decision 10). They are told apart by name and icon, because more addons are planned than there are hues.
 - **A scheme is set** by one attribute on the screen's wrapper, such as `data-moodring="capstan"`, which sets the lead and support tokens.
@@ -150,7 +161,7 @@ Everything meets WCAG 2.2 AA, as the Capstan spec requires of all markup.
 | Requirement | How Mood Ring meets it |
 | --- | --- |
 | Text contrast of 4.5:1 | Text and fills come only from palette steps that pass, set by the tokens |
-| Borders, icons and focus rings at 3:1 | Step 500 or darker on white |
+| Borders, icons and focus rings at 3:1 | Step 500 or darker on white, and each of the four status colors |
 | Focus is visible and never hidden | A 2px ring in the lead color at step 600, set off from the control, on every focusable element |
 | Targets of at least 24 by 24 pixels | Every control and button is at least that size |
 | Meaning never by color alone | Selected, error, success and inherited states each carry an icon or words |
@@ -172,13 +183,13 @@ Everything meets WCAG 2.2 AA, as the Capstan spec requires of all markup.
 | --- | --- |
 | Capstan, HELM, Capstan Events | Every admin screen is built on Mood Ring from the first one. HELM's CMB2 metaboxes use the adapter. |
 | Backplane | Its three renderer classes move into Mood Ring. Its settings page, styled with core's classes today, takes the Indigo scheme. |
-| Method | Mood Ring replaces `assets/scss/admin.scss`. The options page keeps CMB2 and takes the Teal scheme. The logo, the background image and the social platform labels stay in Method. Its minimum PHP version rises from 7.4 to 8.1, and it checks the PHP version before it loads Mood Ring. |
+| Method | Mood Ring replaces `assets/scss/admin.scss`. The options page keeps CMB2 and takes the Teal scheme. The logo, the background image and the social platform labels stay in Method. Its minimum PHP version rises from 7.4 to 8.1, and it draws its options page only once Mood Ring has loaded, with a plain notice when it has not. |
 
 Mood Ring is built before Capstan's first admin screen. Capstan's storage and permission work does not depend on it, so the two can run side by side.
 
 ## Testing
 
-- **Loader.** With two copies of different versions on one site, the newer one runs, once, whichever loads first and whether each sits in a plugin or the theme.
+- **Loader.** With two copies of different versions on one site, the newer one runs, once, whichever loads first and whether each sits in a plugin or the theme. On PHP 7.4 the entry file loads without an error and nothing else is read.
 - **Renderers.** Each field type draws the same label, description, error and value through both renderers.
 - **A reference screen** shows every component in every scheme. Browser tests check it for accessibility failures and compare screenshots between releases. They run on the oldest and the newest supported WordPress, because wp-admin's own styles differ between them.
 - **CMB2.** The adapter's tests run on each supported CMB2 version.
@@ -201,7 +212,9 @@ Mood Ring is built before Capstan's first admin screen. Capstan's storage and pe
 | 9 | JavaScript | None of its own in version 1 | Yes. This is mine. | Tabs are links, notices use WordPress's dismissal, and repeatable groups are drawn through CMB2. |
 | 10 | Addons | HELM and Capstan Events use Capstan's scheme | Yes. This is mine. | Participation and CRM are planned, and there is no hue left to give them. |
 | 11 | Licence and repository | GPL version 2 or later, in its own repository | Yes. This is mine. | It ships inside GPL plugins and takes code from Backplane. |
-| 12 | Lowest supported versions | PHP 8.1 and WordPress 6.6 for Mood Ring. Method's minimum PHP version rises to 8.1, and Method checks the version before it loads Mood Ring. | Yes. On 5 December 2026 you gave Method's floor as WordPress 6.7 and agreed to raise its PHP minimum. The 8.1 figure and the version check are mine. | Mood Ring starts from Backplane's code, which needs PHP 8.1. A theme's files can reach a site without WordPress checking its PHP version, and Method has run on PHP 7.4. |
+| 12 | Lowest supported versions | PHP 8.1 and WordPress 6.6 for Mood Ring. Method's minimum PHP version rises to 8.1. The PHP version check sits in the entry file that every copy carries, not in Method. | Yes. On 5 December 2026 you gave Method's floor as WordPress 6.7 and agreed to raise its PHP minimum. The 8.1 figure is mine. On 6 December 2026 you agreed to move the version check out of Method and into the entry file, which I recommended. | Mood Ring starts from Backplane's code, which needs PHP 8.1. A theme's files can reach a site without WordPress checking its PHP version, and Method has run on PHP 7.4. |
+| 13 | Status colors | Mood Ring's own four, fixed on every WordPress version: red #d63638, amber #996800, green #008a20 and blue #2271b1 | Yes. You confirmed this on 6 December 2026. The four values are my recommendation, taken from the palette wp-admin has had since WordPress 5.7. | WordPress 7.0 changed wp-admin's own status colors, so "wp-admin's own" means different values on 6.6 and on 7.0. The amber and blue used before fail 3:1 on white, at 2.21:1 and 2.35:1. |
+| 14 | Spacing, type and control height | Spacing of 4, 8, 12, 16, 24, 32 and 48 pixels. Type at 12, 13, 14, 16 and 23 pixels in wp-admin's own font stack, in weights 400 and 600. Controls 40 pixels tall. | Yes. You confirmed this on 6 December 2026. The values are my recommendation. | The spec named spacing and type as tokens and gave no values. 13 and 23 pixels match wp-admin's body text and page titles. WordPress 7.0's own controls are 40 pixels tall with a 2px corner radius. |
 
 ## Open questions
 

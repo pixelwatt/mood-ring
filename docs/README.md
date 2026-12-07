@@ -19,7 +19,7 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 
 ## Tokens
 
-`tokens/palette.json` holds the nine families, wp-admin's grays and the status colors. `tokens/schemes.json` says which family leads in each product. `tests/php/Unit/PaletteTest.php` holds the palette to the spec's rules: dark text passes on steps 50 to 500, white text passes on 600 to 950, and Method's three source colors are unchanged. A value here changes only with a decision in the spec.
+`tokens/palette.json` holds the nine families, wp-admin's grays and the four status colors. `tokens/schemes.json` says which family leads in each product. `tokens/primitives.json` holds the radius, the focus ring, the spacing and type scales and the control height. `tests/php/Unit/PaletteTest.php` holds the palette to the spec's rules: dark text passes on steps 50 to 500, white text passes on 600 to 950, each status color passes on white, and Method's three source colors are unchanged. A value here changes only with a decision in the spec.
 
 ## From brief to merge
 
