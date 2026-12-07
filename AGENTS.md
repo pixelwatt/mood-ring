@@ -32,7 +32,7 @@ scss/tokens/            the only place a raw color, spacing or radius value may 
 scss/adapters/cmb2/     the same components, output under CMB2's selectors
 src/                    the PHP helpers                namespace MoodRing\V1\
 tests/php/Unit/         tests that need no WordPress
-dist/                   the compiled stylesheet, built by `npm run build`
+dist/                   the compiled stylesheet, built by `npm run build` and committed (never edit by hand)
 ```
 
 ## Commands
@@ -75,12 +75,14 @@ Each of these comes from `docs/spec.md`.
 
 - **Tests are written by a different session from the code**, from the brief and the spec, without reading the implementation first.
 - **Every pull request is reviewed by the `reviewer` agent** before a person looks at it.
+- **`dist/` is built, never written.** It is committed, because a product copies a tagged release and must not need a Sass build. After any change under `scss/` or `tokens/`, run `npm run build` and commit the result with the change. After a rebase or a merge, build again. When `dist/` conflicts, rebuild it: never merge that file by hand.
 - Never push to `main`, never force-push, never tag and never publish a release.
 
 ## Finished means
 
 - The behaviour in the brief exists, and each rule the brief lists has a test.
 - `composer check` and `npm run check` pass, and you ran them.
+- `git status` is clean after `npm run check`, so the committed `dist/` is the one a fresh build makes.
 - No file under `docs/spec.md`, `docs/reference/` or `tokens/` changed, unless the brief says so.
 - The pull request says what was built, what was not, which checks ran and which could not, and every choice you made that the spec did not make.
 
