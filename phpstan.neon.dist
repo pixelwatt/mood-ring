@@ -2,6 +2,7 @@ parameters:
 	level: 8
 	phpVersion: 80100
 	paths:
+		- mood-ring.php
 		- src
 		- tests/php
 	excludePaths:

@@ -42,6 +42,7 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 | --- | --- |
 | Styles | `npm run check`: Stylelint, then the Sass build |
 | Coding standards and static analysis | `composer lint` and `composer analyse` on PHP 8.1 |
+| Entry file on PHP 7.4 | `php -l mood-ring.php` on PHP 7.4, the one file a site below PHP 8.1 reads |
 | Unit tests | `composer test` on every PHP version from 8.1 to 8.6 |
 | CI passed | Passes only when every job above succeeded. A new job must be added to its `needs` list |
 

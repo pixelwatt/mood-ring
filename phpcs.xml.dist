@@ -2,6 +2,7 @@
 <ruleset name="Mood Ring">
 	<description>WordPress Coding Standards for Mood Ring.</description>
 
+	<file>mood-ring.php</file>
 	<file>src</file>
 	<file>tests/php</file>
 

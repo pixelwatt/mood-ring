@@ -41,6 +41,19 @@ jobs:
       - run: composer lint
       - run: composer analyse
 
+  entry:
+    name: Entry file on PHP 7.4
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          # Below the floor on purpose. Every copy carries this file, and a theme can reach a
+          # site whose PHP WordPress never checked. Composer's tools need 8.1, so none are used.
+          php-version: '7.4'
+          coverage: none
+      - run: php -l mood-ring.php
+
   unit:
     name: Unit tests, PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
@@ -64,7 +77,7 @@ jobs:
     # passed. Add every new job to `needs`, or the ruleset will not wait for it.
     name: CI passed
     if: always()
-    needs: [styles, static, unit]
+    needs: [styles, static, entry, unit]
     runs-on: ubuntu-latest
     steps:
       - name: Every job above succeeded
