@@ -53,6 +53,8 @@ jobs:
           php-version: '7.4'
           coverage: none
       - run: php -l mood-ring.php
+      # Below 8.1 the entry file does nothing and reads no other file (tests/php/Loader/old-php.php).
+      - run: php tests/php/Loader/old-php.php
 
   unit:
     name: Unit tests, PHP ${{ matrix.php }}

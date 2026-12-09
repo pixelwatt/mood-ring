@@ -1,0 +1,374 @@
+<?php
+/**
+ * One request on a stand-in WordPress site, run in its own PHP process by LoaderTest.
+ *
+ * It reads a scenario as JSON from its first argument, includes and announces each copy in the
+ * position the scenario gives it, fires WordPress's hooks in WordPress's order, and prints what
+ * happened as JSON. The stand-ins below do what core does, as far as the loader can see:
+ * hooks run by priority and then in the order added, `did_action()` counts, and
+ * `get_file_data()` reads a header from the top of the file as core does.
+ *
+ * Scenario keys:
+ *   copies   list of { folder, address, position: plugin|theme|late, major }
+ *   products list of { major, screen, scheme }, each hooked to its major's signal before any copy loads
+ *   setup    how many times after_setup_theme fires (default 1)
+ *   screen   the current admin screen's id, or null for no screen
+ *   enqueue  how many times admin_enqueue_scripts fires (default 1)
+ *
+ * @package MoodRing
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- These stand in for WordPress's own functions.
+// phpcs:disable WordPress.WP.GlobalVariablesOverride -- The globals are the stand-ins' own state.
+// phpcs:disable WordPress.PHP.DevelopmentFunctions -- The output is read by the test.
+// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter -- A stand-in takes the arguments core takes.
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO -- One script stands in for core, screen object included.
+
+declare( strict_types=1 );
+
+/**
+ * What the stand-ins saw.
+ *
+ * @var array<string, mixed> $moodring_site
+ */
+$moodring_site = array(
+	'hooks'      => array(),
+	'did'        => array(),
+	'registered' => array(),
+	'enqueued'   => array(),
+	'enqueues'   => 0,
+	'drew'       => array(),
+	'screen'     => null,
+	'doing'      => array(),
+	'errors'     => array(),
+);
+
+set_error_handler(
+	static function ( int $level, string $message, string $file, int $line ): bool {
+		$GLOBALS['moodring_site']['errors'][] = $message . ' in ' . $file . ':' . $line;
+		return true;
+	}
+);
+
+/**
+ * Stands in for WordPress's screen object.
+ */
+final class WP_Screen {
+	/**
+	 * The screen's id.
+	 *
+	 * @var string
+	 */
+	public $id;
+
+	/**
+	 * The screen's base.
+	 *
+	 * @var string
+	 */
+	public $base;
+
+	/**
+	 * Builds a screen.
+	 *
+	 * @param string $id The screen's id.
+	 */
+	public function __construct( string $id ) {
+		$this->id   = $id;
+		$this->base = $id;
+	}
+}
+
+/**
+ * Adds a callback to a hook.
+ *
+ * @param string   $hook     The hook.
+ * @param callable $callback The callback.
+ * @param int      $priority The priority.
+ * @param int      $args     How many arguments it takes.
+ */
+function add_action( string $hook, $callback, int $priority = 10, int $args = 1 ): bool {
+	$GLOBALS['moodring_site']['hooks'][ $hook ][ $priority ][] = array( $callback, $args );
+	return true;
+}
+
+/**
+ * Adds a callback to a filter.
+ *
+ * @param string   $hook     The hook.
+ * @param callable $callback The callback.
+ * @param int      $priority The priority.
+ * @param int      $args     How many arguments it takes.
+ */
+function add_filter( string $hook, $callback, int $priority = 10, int $args = 1 ): bool {
+	return add_action( $hook, $callback, $priority, $args );
+}
+
+/**
+ * Whether a hook has callbacks.
+ *
+ * @param string $hook The hook.
+ */
+function has_action( string $hook ): bool {
+	return ! empty( $GLOBALS['moodring_site']['hooks'][ $hook ] );
+}
+
+/**
+ * Fires a hook. Callbacks added at a later priority while it runs still run, as in core.
+ *
+ * @param string $hook    The hook.
+ * @param mixed  ...$args The arguments.
+ */
+function do_action( string $hook, ...$args ): void {
+	$site                 = &$GLOBALS['moodring_site'];
+	$site['did'][ $hook ] = ( $site['did'][ $hook ] ?? 0 ) + 1;
+	$site['doing'][]      = $hook;
+	$done                 = array();
+	while ( true ) {
+		$priorities = array_keys( $site['hooks'][ $hook ] ?? array() );
+		sort( $priorities );
+		$next = null;
+		foreach ( $priorities as $priority ) {
+			if ( ! in_array( $priority, $done, true ) ) {
+				$next = $priority;
+				break;
+			}
+		}
+		if ( null === $next ) {
+			break;
+		}
+		$done[] = $next;
+		foreach ( $site['hooks'][ $hook ][ $next ] as $entry ) {
+			call_user_func_array( $entry[0], array_slice( $args, 0, $entry[1] ) );
+		}
+	}
+	array_pop( $site['doing'] );
+}
+
+/**
+ * How many times a hook has fired, counting the one firing now.
+ *
+ * @param string $hook The hook.
+ */
+function did_action( string $hook ): int {
+	return $GLOBALS['moodring_site']['did'][ $hook ] ?? 0;
+}
+
+/**
+ * Whether a hook is firing now.
+ *
+ * @param string|null $hook The hook, or null for any.
+ */
+function doing_action( ?string $hook = null ): bool {
+	$doing = $GLOBALS['moodring_site']['doing'] ?? array();
+	return null === $hook ? ! empty( $doing ) : in_array( $hook, $doing, true );
+}
+
+/**
+ * Reads headers from the top of a file, as core does.
+ *
+ * @param string                $file    The file.
+ * @param array<string, string> $headers The headers, keyed by the name to return them under.
+ * @param string                $context Unused.
+ * @return array<string, string>
+ */
+function get_file_data( string $file, array $headers, string $context = '' ): array {
+	$data = (string) file_get_contents( $file, false, null, 0, 8 * 1024 );
+	$data = str_replace( "\r", "\n", $data );
+	$out  = array();
+	foreach ( $headers as $key => $name ) {
+		$value = '';
+		if ( preg_match( '/^(?:[ \t]*<\?php)?[ \t\/*#@]*' . preg_quote( $name, '/' ) . ':(.*)$/mi', $data, $match ) && $match[1] ) {
+			$value = trim( (string) preg_replace( '/\s*(?:\*\/|\?>).*/', '', $match[1] ) );
+		}
+		$out[ $key ] = $value;
+	}
+	return $out;
+}
+
+/**
+ * Registers a stylesheet.
+ *
+ * @param string             $handle The handle.
+ * @param string|false       $src    The address.
+ * @param array<int, string> $deps   The handles it needs.
+ * @param string|bool|null   $ver    The version.
+ * @param string             $media  The media.
+ */
+function wp_register_style( string $handle, $src, array $deps = array(), $ver = false, string $media = 'all' ): bool {
+	$GLOBALS['moodring_site']['registered'][] = array( $handle, $src, $ver );
+	return true;
+}
+
+/**
+ * Enqueues a stylesheet, registering it first when given an address.
+ *
+ * @param string             $handle The handle.
+ * @param string             $src    The address.
+ * @param array<int, string> $deps   The handles it needs.
+ * @param string|bool|null   $ver    The version.
+ * @param string             $media  The media.
+ */
+function wp_enqueue_style( string $handle, string $src = '', array $deps = array(), $ver = false, string $media = 'all' ): void {
+	$site = &$GLOBALS['moodring_site'];
+	if ( '' !== $src ) {
+		$site['registered'][] = array( $handle, $src, $ver );
+	}
+	++$site['enqueues'];
+	$site['enqueued'][] = $handle;
+}
+
+/**
+ * Whether a stylesheet is registered or enqueued.
+ *
+ * @param string $handle The handle.
+ * @param string $status Which list to look in.
+ */
+function wp_style_is( string $handle, string $status = 'enqueued' ): bool {
+	$site = $GLOBALS['moodring_site'];
+	if ( 'registered' === $status ) {
+		return in_array( $handle, array_column( $site['registered'], 0 ), true );
+	}
+	return in_array( $handle, $site['enqueued'], true );
+}
+
+/**
+ * The current admin screen.
+ */
+function get_current_screen(): ?WP_Screen {
+	$id = $GLOBALS['moodring_site']['screen'];
+	return null === $id ? null : new WP_Screen( $id );
+}
+
+/**
+ * Whether this is an admin request.
+ */
+function is_admin(): bool {
+	return true;
+}
+
+/**
+ * Whether this is a network admin request.
+ */
+function is_network_admin(): bool {
+	return false;
+}
+
+/**
+ * Removes slashes from the end of a string, as core does.
+ *
+ * @param string $value The string.
+ */
+function untrailingslashit( string $value ): string {
+	return rtrim( $value, '/\\' );
+}
+
+/**
+ * Adds one slash to the end of a string, as core does.
+ *
+ * @param string $value The string.
+ */
+function trailingslashit( string $value ): string {
+	return untrailingslashit( $value ) . '/';
+}
+
+$moodring_scenario = json_decode( (string) ( $argv[1] ?? '' ), true );
+if ( ! is_array( $moodring_scenario ) ) {
+	fwrite( STDERR, "No scenario.\n" );
+	exit( 2 );
+}
+
+register_shutdown_function(
+	static function (): void {
+		$site  = $GLOBALS['moodring_site'];
+		$fatal = error_get_last();
+		if ( null !== $fatal && in_array( $fatal['type'], array( E_ERROR, E_PARSE, E_COMPILE_ERROR, E_CORE_ERROR ), true ) ) {
+			$site['errors'][] = 'Fatal: ' . $fatal['message'];
+		}
+		$classes = array();
+		foreach ( get_declared_classes() as $class ) {
+			if ( 0 === strpos( $class, 'MoodRing\\' ) ) {
+				$classes[ $class ] = ( new ReflectionClass( $class ) )->getFileName();
+			}
+		}
+		$functions = get_defined_functions()['user'];
+		echo json_encode(
+			array(
+				'included'   => get_included_files(),
+				'did'        => $site['did'],
+				'registered' => $site['registered'],
+				'enqueued'   => $site['enqueued'],
+				'enqueues'   => $site['enqueues'],
+				'drew'       => $site['drew'],
+				'hooks'      => array_keys( $site['hooks'] ),
+				'functions'  => $functions,
+				'classes'    => $classes,
+				'errors'     => $site['errors'],
+			)
+		);
+	}
+);
+
+/**
+ * Includes one copy's entry file and announces the copy, as a product does.
+ *
+ * @param array<string, mixed> $copy The copy.
+ *
+ * @throws RuntimeException When the entry file did not define the announcing code.
+ */
+function moodring_site_announce( array $copy ): void {
+	$major = (int) ( $copy['major'] ?? 1 );
+	require_once $copy['folder'] . '/mood-ring.php';
+	$announce = 'mood_ring_' . $major . '_announce';
+	if ( ! is_callable( $announce ) ) {
+		throw new RuntimeException( 'The entry file did not define ' . $announce . '.' );
+	}
+	$announce( $copy['folder'], $copy['address'] );
+}
+
+$moodring_by_position = array(
+	'plugin' => array(),
+	'theme'  => array(),
+	'late'   => array(),
+);
+foreach ( $moodring_scenario['copies'] as $moodring_copy ) {
+	$moodring_by_position[ $moodring_copy['position'] ][] = $moodring_copy;
+}
+
+// A product hooks its screens to the signal as its own file is included.
+foreach ( $moodring_scenario['products'] ?? array() as $moodring_index => $moodring_product ) {
+	add_action(
+		'mood_ring_' . (int) $moodring_product['major'] . '_loaded',
+		static function () use ( $moodring_index, $moodring_product ): void {
+			$GLOBALS['moodring_site']['drew'][] = $moodring_index;
+			if ( null !== ( $moodring_product['screen'] ?? null ) ) {
+				$screens = 'MoodRing\\V' . (int) $moodring_product['major'] . '\\Screens';
+				$screens::mark( $moodring_product['screen'], $moodring_product['scheme'] );
+			}
+		}
+	);
+}
+
+// WordPress includes the plugins, then fires plugins_loaded, then includes the theme's
+// functions.php, then fires after_setup_theme.
+foreach ( $moodring_by_position['plugin'] as $moodring_copy ) {
+	moodring_site_announce( $moodring_copy );
+}
+do_action( 'plugins_loaded' );
+foreach ( $moodring_by_position['theme'] as $moodring_copy ) {
+	moodring_site_announce( $moodring_copy );
+}
+for ( $moodring_i = 0; $moodring_i < (int) ( $moodring_scenario['setup'] ?? 1 ); $moodring_i++ ) {
+	do_action( 'after_setup_theme' );
+}
+foreach ( $moodring_by_position['late'] as $moodring_copy ) {
+	moodring_site_announce( $moodring_copy );
+}
+do_action( 'init' );
+do_action( 'admin_init' );
+
+$moodring_site['screen'] = $moodring_scenario['screen'] ?? null;
+do_action( 'current_screen', get_current_screen() );
+for ( $moodring_i = 0; $moodring_i < (int) ( $moodring_scenario['enqueue'] ?? 1 ); $moodring_i++ ) {
+	do_action( 'admin_enqueue_scripts', 'hook-suffix' );
+}

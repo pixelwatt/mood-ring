@@ -1,0 +1,139 @@
+<?php
+/**
+ * The entry file on PHP below 8.1, run by CI's "Entry file on PHP 7.4" job and by LoaderTest
+ * when a PHP 7.4 binary is found (Mood Ring spec, How it loads, "Old PHP". Decision 12).
+ *
+ * A product includes its copy's entry file and announces the copy, then hooks its screens to the
+ * signal. Below 8.1 that must not fail, must read no other file, must add no hook of Mood Ring's
+ * own, and the signal must never come, so the product draws nothing.
+ *
+ * Run it with: php tests/php/Loader/old-php.php
+ * It must stay readable by PHP 7.4. It exits 0 when every rule holds and 1 when one does not.
+ *
+ * @package MoodRing
+ */
+
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals -- These stand in for WordPress's own functions.
+// phpcs:disable WordPress.WP.GlobalVariablesOverride -- The globals are the stand-ins' own state.
+// phpcs:disable WordPress.PHP.DevelopmentFunctions -- The stand-ins record errors for the check to report.
+// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter -- A stand-in takes the arguments core takes.
+
+/**
+ * What the stand-ins saw.
+ *
+ * @var array{hooks: array<string, array<int, list<callable>>>, drew: int, errors: list<string>, calls: list<string>} $moodring_old
+ */
+$moodring_old = array(
+	'hooks'  => array(),
+	'drew'   => 0,
+	'errors' => array(),
+	'calls'  => array(),
+);
+
+set_error_handler(
+	function ( $level, $message, $file, $line ) {
+		$GLOBALS['moodring_old']['errors'][] = $message . ' in ' . $file . ':' . $line;
+		return true;
+	}
+);
+
+/**
+ * Adds a callback to a hook.
+ *
+ * @param string   $hook     The hook.
+ * @param callable $callback The callback.
+ * @param int      $priority The priority.
+ */
+function add_action( $hook, $callback, $priority = 10 ): bool {
+	$GLOBALS['moodring_old']['hooks'][ $hook ][ $priority ][] = $callback;
+	return true;
+}
+
+/**
+ * Fires a hook.
+ *
+ * @param string $hook The hook.
+ */
+function do_action( $hook ): void {
+	$hooks = isset( $GLOBALS['moodring_old']['hooks'][ $hook ] ) ? $GLOBALS['moodring_old']['hooks'][ $hook ] : array();
+	ksort( $hooks );
+	foreach ( $hooks as $callbacks ) {
+		foreach ( $callbacks as $callback ) {
+			call_user_func( $callback );
+		}
+	}
+}
+
+/**
+ * How many times a hook has fired. Records that it was asked.
+ *
+ * @param string $hook The hook.
+ */
+function did_action( $hook ): int {
+	$GLOBALS['moodring_old']['calls'][] = 'did_action';
+	return 0;
+}
+
+/**
+ * Reads headers from a file. Records that it was asked, which below 8.1 it must not be.
+ *
+ * @param string                $file    The file.
+ * @param array<string, string> $headers The headers.
+ * @return array<string, string>
+ */
+function get_file_data( $file, $headers ): array {
+	$GLOBALS['moodring_old']['calls'][] = 'get_file_data';
+	return array_fill_keys( array_keys( $headers ), '' );
+}
+
+$moodring_root = dirname( __DIR__, 3 );
+
+// The product's own file.
+require_once $moodring_root . '/mood-ring.php';
+mood_ring_1_announce( $moodring_root, 'https://example.test/wp-content/plugins/example/mood-ring' );
+add_action(
+	'mood_ring_1_loaded',
+	function () {
+		++$GLOBALS['moodring_old']['drew'];
+	}
+);
+
+// The rest of the request.
+do_action( 'plugins_loaded' );
+do_action( 'after_setup_theme' );
+do_action( 'init' );
+do_action( 'admin_enqueue_scripts' );
+
+$moodring_failures = array();
+foreach ( $moodring_old['errors'] as $moodring_error ) {
+	$moodring_failures[] = 'An error was raised: ' . $moodring_error;
+}
+$moodring_read = array_values(
+	array_diff(
+		array_map( 'realpath', get_included_files() ),
+		array( realpath( __FILE__ ), realpath( $moodring_root . '/mood-ring.php' ) )
+	)
+);
+if ( array() !== $moodring_read ) {
+	$moodring_failures[] = 'Another file was read: ' . implode( ', ', $moodring_read );
+}
+$moodring_own_hooks = array_diff( array_keys( $moodring_old['hooks'] ), array( 'mood_ring_1_loaded' ) );
+if ( array() !== $moodring_own_hooks ) {
+	$moodring_failures[] = 'Mood Ring added a hook: ' . implode( ', ', $moodring_own_hooks );
+}
+if ( 1 !== count( $moodring_old['hooks']['mood_ring_1_loaded'][10] ) ) {
+	$moodring_failures[] = 'Mood Ring added a callback to its own signal.';
+}
+if ( array() !== $moodring_old['calls'] ) {
+	$moodring_failures[] = 'Mood Ring did work below 8.1: ' . implode( ', ', $moodring_old['calls'] );
+}
+if ( 0 !== $moodring_old['drew'] ) {
+	$moodring_failures[] = 'The signal came, so the product drew its screens.';
+}
+
+if ( array() !== $moodring_failures ) {
+	fwrite( STDERR, 'PHP ' . PHP_VERSION . ":\n- " . implode( "\n- ", $moodring_failures ) . "\n" );
+	exit( 1 );
+}
+echo 'PHP ' . PHP_VERSION . ": the entry file loaded, read nothing else and did nothing.\n";
+exit( 0 );
