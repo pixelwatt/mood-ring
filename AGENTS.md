@@ -66,6 +66,7 @@ Each of these comes from `docs/spec.md`.
 
 - One brief is one issue, one branch (`brief/<issue number>-<short-name>`) and one pull request.
 - **A new CI job goes in the `needs` list of the `CI passed` job.** The branch ruleset requires only that one check, so a job that is not in the list can fail without blocking a merge.
+- **A pull request's description is true at its head commit.** The session that pushes last brings its checks, and what it says is tested, up to date.
 - Each issue carries a label that says which model does it: `model:fable`, `model:opus` or `model:sonnet`.
 
 | Tier | Work |
@@ -81,10 +82,12 @@ Each of these comes from `docs/spec.md`.
 
 ## Finished means
 
-- The behaviour in the brief exists, and each rule the brief lists has a test.
+- The behaviour in the brief exists, and each rule the brief lists has a test. A rule that takes a browser to show is named in the pull request and carried to the browser tests (MR-08).
 - `composer check` and `npm run check` pass, and you ran them.
 - `git status` is clean after `npm run check`, so the committed `dist/` is the one a fresh build makes.
 - No file under `docs/spec.md`, `docs/reference/` or `tokens/` changed, unless the brief says so.
 - The pull request says what was built, what was not, which checks ran and which could not, and every choice you made that the spec did not make.
 
-When a review, a test or a person finds a defect in merged work, add a line to `docs/misses.md` with its cause.
+## When something goes wrong
+
+When a review, a later test, CI or a person finds a defect that got past the session that wrote it, add a line to `docs/misses.md` with its cause. When the pull request is still open, the line goes in that pull request. The causes are counted, and the commonest ones change this file.
