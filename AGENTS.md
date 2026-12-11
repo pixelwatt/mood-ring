@@ -75,7 +75,7 @@ Each of these comes from `docs/spec.md`.
 | Opus | Components, renderers, styles, and the tests for code Fable wrote |
 | Sonnet | Mechanical work with an exact description |
 
-- **Tests are written by a different session from the code**, from the brief and the spec, without reading the implementation first.
+- **Tests are written by a different session from the code**, from the brief and the spec, without reading the implementation first. In a later round the test writer works from the review and the builder's account of the change, and still reads the changed code only after its tests are written. A request for a later round asks for no more than that.
 - **Every pull request is reviewed by the `reviewer` agent** before a person looks at it.
 - **`dist/` is built, never written.** It is committed, because a product copies a tagged release and must not need a Sass build. After any change under `scss/` or `tokens/`, run `npm run build` and commit the result with the change. After a rebase or a merge, build again. When `dist/` conflicts, rebuild it: never merge that file by hand.
 - Never push to `main`, never force-push, never tag and never publish a release.
@@ -86,7 +86,7 @@ Each of these comes from `docs/spec.md`.
 - `composer check` and `npm run check` pass, and you ran them.
 - `git status` is clean after `npm run check`, so the committed `dist/` is the one a fresh build makes.
 - No file under `docs/spec.md`, `docs/reference/` or `tokens/` changed, unless the brief says so.
-- The pull request says what was built, what was not, which checks ran and which could not, and every choice you made that the spec did not make.
+- The pull request says what was built, what was not, which checks ran and which could not, and every choice you made that the spec did not make. It also says how to use what changed: the helpers, commands and arguments, so that the test writer can work from it without reading the code.
 
 ## When something goes wrong
 

@@ -17,3 +17,7 @@ Causes:
 
 | Date | Issue or pull request | Found by | Cause | What happened | What changed because of it |
 | --- | --- | --- | --- | --- | --- |
+
+## Changes made because a cause repeated
+
+- **untested rule**, from the `capstan` repository's log, where it had eleven rows by 11 December 2026. Carried here from pixelwatt/capstan#26: step 6 of the test writer names three breaks for each rule, and the definition says what the test writer reads in a later round.
