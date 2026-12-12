@@ -11,6 +11,8 @@
  * Scenario keys:
  *   copies   list of { folder, address, position: plugin|theme|late, major }
  *   products list of { major, screen, scheme }, each hooked to its major's signal before any copy loads
+ *   watch    list of { hook, priority }, each hooked before any copy loads. When it runs it records
+ *            how many times mood_ring_1_loaded had fired, under "<hook>@<priority>"
  *   setup    how many times after_setup_theme fires (default 1)
  *   screen   the current admin screen's id, or null for no screen
  *   enqueue  how many times admin_enqueue_scripts fires (default 1)
@@ -38,6 +40,7 @@ $moodring_site = array(
 	'enqueued'   => array(),
 	'enqueues'   => 0,
 	'drew'       => array(),
+	'saw'        => array(),
 	'screen'     => null,
 	'doing'      => array(),
 	'errors'     => array(),
@@ -300,6 +303,7 @@ register_shutdown_function(
 				'enqueued'   => $site['enqueued'],
 				'enqueues'   => $site['enqueues'],
 				'drew'       => $site['drew'],
+				'saw'        => $site['saw'],
 				'hooks'      => array_keys( $site['hooks'] ),
 				'functions'  => $functions,
 				'classes'    => $classes,
@@ -346,6 +350,18 @@ foreach ( $moodring_scenario['products'] ?? array() as $moodring_index => $moodr
 				$screens::mark( $moodring_product['screen'], $moodring_product['scheme'] );
 			}
 		}
+	);
+}
+
+// A plugin or theme that hooks a callback before any copy is announced, to see whether Mood Ring
+// has loaded by the time the callback runs, as a theme's setup code does before it draws.
+foreach ( $moodring_scenario['watch'] ?? array() as $moodring_watch ) {
+	add_action(
+		(string) $moodring_watch['hook'],
+		static function () use ( $moodring_watch ): void {
+			$GLOBALS['moodring_site']['saw'][ $moodring_watch['hook'] . '@' . $moodring_watch['priority'] ] = did_action( 'mood_ring_1_loaded' );
+		},
+		(int) $moodring_watch['priority']
 	);
 }
 

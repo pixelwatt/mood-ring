@@ -301,6 +301,58 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
+	 * The copy is chosen on after_setup_theme at priority 0 (Rob's comments on the issue, 8 and 11
+	 * December). With one copy in the theme, a callback hooked before the copy announces sees:
+	 *
+	 * - at the end of plugins_loaded, that Mood Ring has not loaded: the theme is not yet in;
+	 * - at after_setup_theme priority 0, that it has not loaded: WordPress runs callbacks of one
+	 *   priority in the order they were added, and this one was added first;
+	 * - at after_setup_theme priority 1, that it has loaded;
+	 * - at after_setup_theme's default priority, where a theme's setup code runs, that it has
+	 *   loaded, so the theme does not show a "not loaded" notice on a site where it loads.
+	 */
+	public function test_the_copy_is_chosen_on_after_setup_theme_at_priority_0(): void {
+		$theme = $this->copy( 'theme', '1.0.0' );
+
+		$result = $this->request(
+			array(
+				'copies'   => array( self::placed( $theme, 'theme' ) ),
+				'products' => array( self::product() ),
+				'watch'    => array(
+					array(
+						'hook'     => 'plugins_loaded',
+						'priority' => PHP_INT_MAX,
+					),
+					array(
+						'hook'     => 'after_setup_theme',
+						'priority' => 0,
+					),
+					array(
+						'hook'     => 'after_setup_theme',
+						'priority' => 1,
+					),
+					array(
+						'hook'     => 'after_setup_theme',
+						'priority' => 10,
+					),
+				),
+				'screen'   => self::MARKED,
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'plugins_loaded@' . PHP_INT_MAX => 0,
+				'after_setup_theme@0'           => 0,
+				'after_setup_theme@1'           => 1,
+				'after_setup_theme@10'          => 1,
+			),
+			$result['saw'],
+			'How many times mood_ring_1_loaded had fired when each callback ran.'
+		);
+	}
+
+	/**
 	 * A copy that announces after after_setup_theme has started is ignored, even when it is newer
 	 * (Rob's comment on the issue, 8 December: "One that announces later is ignored").
 	 */
@@ -552,15 +604,17 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * Finds a PHP 7.4 binary: MOOD_RING_PHP74, or a usual place.
+	 * Finds a PHP binary of a given version: MOOD_RING_PHP74 or MOOD_RING_PHP80, or a usual place.
+	 *
+	 * @param string $version 7.4 or 8.0.
 	 */
-	private static function php74(): ?string {
+	private static function old_php_binary( string $version ): ?string {
 		$candidates = array_filter(
 			array(
-				(string) getenv( 'MOOD_RING_PHP74' ),
-				'/opt/homebrew/opt/php@7.4/bin/php',
-				'/usr/local/opt/php@7.4/bin/php',
-				'/usr/bin/php7.4',
+				(string) getenv( 'MOOD_RING_PHP' . str_replace( '.', '', $version ) ),
+				'/opt/homebrew/opt/php@' . $version . '/bin/php',
+				'/usr/local/opt/php@' . $version . '/bin/php',
+				'/usr/bin/php' . $version,
 			)
 		);
 		foreach ( $candidates as $candidate ) {
@@ -585,14 +639,31 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * PHP 7.4 can read the entry file, and below 8.1 it does nothing and no other file is read
-	 * (brief MR-01. Spec, How it loads, "Old PHP". Decision 12). CI runs the same check in its
-	 * "Entry file on PHP 7.4" job, so this one may skip where no PHP 7.4 is installed.
+	 * The PHP versions below the floor that the entry file is run on: the oldest that must read
+	 * it, and the newest on which it must still do nothing, so the 8.1 line is held from below.
+	 *
+	 * @return array<string, array{0: string}>
 	 */
-	public function test_on_php_7_4_the_entry_file_loads_and_does_nothing(): void {
-		$php = self::php74();
+	public static function old_php_versions(): array {
+		return array(
+			'PHP 7.4' => array( '7.4' ),
+			'PHP 8.0' => array( '8.0' ),
+		);
+	}
+
+	/**
+	 * PHP 7.4 can read the entry file, and below 8.1, on 8.0 as on 7.4, it does nothing and no
+	 * other file is read (brief MR-01. Spec, How it loads, "Old PHP". Decision 12). CI runs the
+	 * same check in its "Entry file" job on both, so this one may skip where one is not installed.
+	 *
+	 * @dataProvider old_php_versions
+	 *
+	 * @param string $version The PHP version.
+	 */
+	public function test_below_php_8_1_the_entry_file_loads_and_does_nothing( string $version ): void {
+		$php = self::old_php_binary( $version );
 		if ( null === $php ) {
-			$this->markTestSkipped( 'No PHP 7.4 here. Set MOOD_RING_PHP74. CI runs tests/php/Loader/old-php.php on 7.4.' );
+			$this->markTestSkipped( 'No PHP ' . $version . ' here. Set MOOD_RING_PHP' . str_replace( '.', '', $version ) . '. CI runs tests/php/Loader/old-php.php on it.' );
 		}
 		exec( escapeshellarg( $php ) . ' -l ' . escapeshellarg( self::root() . '/mood-ring.php' ) . ' 2>&1', $lint, $lint_code );
 		$this->assertSame( 0, $lint_code, implode( "\n", $lint ) );
@@ -612,24 +683,48 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * CI checks the entry file on PHP 7.4, in a job the required "CI passed" check waits for
-	 * (brief MR-01. Spec, Testing. AGENTS.md: a new CI job goes in the needs list of CI passed).
+	 * The PHP versions a CI job runs on: the one its setup step names, or each in its matrix when
+	 * the setup step names the matrix.
+	 *
+	 * @param string $job The job's lines.
+	 * @return list<string>
 	 */
-	public function test_ci_checks_the_entry_file_on_php_7_4(): void {
+	private static function ci_php_versions( string $job ): array {
+		if ( ! preg_match( '/^\s*php-version:\s*(.+?)\s*$/m', $job, $setup ) ) {
+			return array();
+		}
+		if ( preg_match( '/^\$\{\{\s*matrix\.php\s*\}\}$/', $setup[1] ) ) {
+			if ( ! preg_match( '/^\s*php:\s*\[([^\]]*)\]\s*$/m', $job, $matrix ) ) {
+				return array();
+			}
+			return array_values( array_filter( array_map( static fn ( string $v ): string => trim( $v, " '\"" ), explode( ',', $matrix[1] ) ) ) );
+		}
+		return array( trim( $setup[1], " '\"" ) );
+	}
+
+	/**
+	 * CI checks the entry file on PHP 7.4 and 8.0, in a job the required "CI passed" check waits
+	 * for. On 7.4 it lints the file, and on both it runs the old-PHP check, so nothing between
+	 * 7.4 and the 8.1 floor can run Mood Ring (brief MR-01. Spec, Testing. Review of #11, finding
+	 * 1. AGENTS.md: a new CI job goes in the needs list of CI passed).
+	 */
+	public function test_ci_checks_the_entry_file_on_php_7_4_and_8_0(): void {
 		$yaml = (string) file_get_contents( self::root() . '/.github/workflows/ci.yml' );
 		preg_match_all( '/^  ([a-z][\w-]*):\n((?:(?:    .*)?\n)*)/m', $yaml, $jobs, PREG_SET_ORDER );
 		$this->assertNotSame( array(), $jobs );
 
-		$found = null;
+		$found = array();
 		foreach ( $jobs as $job ) {
-			if ( preg_match( '/php-version:\s*[\'"]?7\.4[\'"]?\s*$/m', $job[2] )
-				&& preg_match( '/^\s*- run: php -l mood-ring\.php\s*$/m', $job[2] )
+			if ( preg_match( '/^\s*- run: php -l mood-ring\.php\s*$/m', $job[2] )
 				&& preg_match( '/^\s*- run: php tests\/php\/Loader\/old-php\.php\s*$/m', $job[2] ) ) {
-				$found = $job[1];
+				foreach ( self::ci_php_versions( $job[2] ) as $version ) {
+					$found[ $version ] = $job[1];
+				}
 			}
 		}
-		$this->assertNotNull( $found, 'A job sets up PHP 7.4, lints the entry file and runs the old-PHP check.' );
-
-		$this->assertMatchesRegularExpression( '/^    needs: \[[^\]]*\b' . preg_quote( (string) $found, '/' ) . '\b[^\]]*\]/m', $yaml, 'CI passed waits for the job.' );
+		foreach ( array( '7.4', '8.0' ) as $version ) {
+			$this->assertArrayHasKey( $version, $found, 'A job sets up PHP ' . $version . ', lints the entry file and runs the old-PHP check.' );
+			$this->assertMatchesRegularExpression( '/^    needs: \[[^\]]*\b' . preg_quote( $found[ $version ], '/' ) . '\b[^\]]*\]/m', $yaml, 'CI passed waits for the job on PHP ' . $version . '.' );
+		}
 	}
 }

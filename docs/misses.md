@@ -17,6 +17,9 @@ Causes:
 
 | Date | Issue or pull request | Found by | Cause | What happened | What changed because of it |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-09 | #11 (MR-01) | `reviewer` agent | untested rule | "Does nothing below PHP 8.1" was tested only on PHP 7.4, so the guard could drop to 8.0 with every check green. A site on PHP 8.0 would then read `src/`. | CI's `entry` job runs the old-PHP check on 7.4 and 8.0, and `LoaderTest` requires both. |
+| 2026-12-09 | #11 (MR-01) | `reviewer` agent | untested rule | The old-PHP check could not see the signal fire: its stand-in recorded no hook fired, and its product hooked the signal only after announcing. A signal fired below 8.1 passed. | `old-php.php` fails when any hook but WordPress's own fires, and one product now hooks the signal before it announces. |
+| 2026-12-09 | #11 (MR-01) | `reviewer` agent | untested rule | Priority 0 on `after_setup_theme`, settled on #1, had no test. Priority 10, `PHP_INT_MAX`, `init` and `admin_init` all passed. The pull request said "Only the hook is tested", which was not true either. | `test_the_copy_is_chosen_on_after_setup_theme_at_priority_0` watches the signal from priorities 0, 1 and 10 with a copy in the theme. |
 
 ## Changes made because a cause repeated
 

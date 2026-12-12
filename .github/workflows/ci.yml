@@ -42,15 +42,21 @@ jobs:
       - run: composer analyse
 
   entry:
-    name: Entry file on PHP 7.4
+    name: Entry file on PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Below the floor on purpose. Every copy carries this file, and a theme can reach a
+        # site whose PHP WordPress never checked. 7.4 is the oldest that must read it, and 8.0
+        # is the newest on which it must do nothing, so the 8.1 line is held from below.
+        php: ['7.4', '8.0']
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          # Below the floor on purpose. Every copy carries this file, and a theme can reach a
-          # site whose PHP WordPress never checked. Composer's tools need 8.1, so none are used.
-          php-version: '7.4'
+          # Composer's tools need 8.1, so none are used.
+          php-version: ${{ matrix.php }}
           coverage: none
       - run: php -l mood-ring.php
       # Below 8.1 the entry file does nothing and reads no other file (tests/php/Loader/old-php.php).
