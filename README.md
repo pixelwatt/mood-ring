@@ -2,11 +2,33 @@
 
 The admin interface library shared by [Method](https://github.com/pixelwatt/method), Capstan and Backplane. It gives the three products one look in wp-admin and one way to draw settings screens, metaboxes and lists, with a color scheme for each product.
 
-**Status: scaffold.** The repository holds the layout, the tooling, the decided values in `tokens/`, and a test that holds the palette to its contrast rules. No component is built yet.
+**Status: scaffold.** The repository holds the layout, the tooling, the decided values in `tokens/`, a test that holds the palette to its contrast rules, and the loader that picks which bundled copy runs. No component is built yet.
 
 ## How it is used
 
 Each product bundles a copy. On every request the newest copy on the site runs for all of them, PHP and stylesheet together. A product draws its screens through the PHP helpers and never writes the class names by hand.
+
+A product makes two calls. As its plugin file or its theme's `functions.php` is included, it announces its copy: the folder the copy sits in, and that folder's address.
+
+```php
+require_once __DIR__ . '/mood-ring/mood-ring.php';
+mood_ring_1_announce( __DIR__ . '/mood-ring', plugins_url( 'mood-ring', __FILE__ ) );
+```
+
+When Mood Ring signals that it has loaded, the product marks each screen that is its own and names its scheme. The stylesheet is enqueued on those screens and on no other.
+
+```php
+add_action(
+	'mood_ring_1_loaded',
+	static function (): void {
+		\MoodRing\V1\Screens::mark( 'toplevel_page_example', 'example' );
+	}
+);
+```
+
+- A copy is announced before `after_setup_theme` fires. The choice is made at priority 0 of that hook, and a copy announced later is ignored.
+- The copy's version is read from the header of its `mood-ring.php`. A product never passes it.
+- Below PHP 8.1 the signal never comes, so a product that draws its screens on the signal draws nothing there.
 
 ## Working on it
 
