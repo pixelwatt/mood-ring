@@ -25,6 +25,16 @@ jobs:
       - run: npm ci
       # Stylelint, then the Sass build.
       - run: npm run check
+      # A product copies a tagged release and runs no build, so the committed stylesheet must be
+      # the one a fresh build makes.
+      - name: dist/ matches a fresh build
+        run: |
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            git status --short -- dist
+            git diff -- dist
+            echo "::error::dist/ does not match a fresh build. Run npm run build and commit dist/."
+            exit 1
+          fi
 
   static:
     name: Coding standards and static analysis

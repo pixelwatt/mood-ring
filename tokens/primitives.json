@@ -1,12 +1,13 @@
 {
-  "description": "Fixed values the spec has decided (decisions 7 and 14). They are the same on every site and every WordPress version.",
+  "description": "Fixed values the spec has decided (decisions 7 and 14). They are the same on every site and every WordPress version. The focus ring's offset was settled on issue 2 of the mood-ring repository, on 12 December 2026.",
   "radius": {
     "control": "2px",
     "panel": "3px"
   },
   "focus_ring": {
     "width": "2px",
-    "step": "600"
+    "step": "600",
+    "offset": "2px"
   },
   "target_size": {
     "min": "24px"

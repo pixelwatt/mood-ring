@@ -1,0 +1,37 @@
+// The palette: nine families of eleven steps, wp-admin's grays, and the status colors.
+// The values come from tokens/palette.json (Mood Ring spec, Palette).
+
+@use "sass:list";
+@use "sass:map";
+@use "tokens:palette" as source;
+
+// Each family, keyed by its lower-case name, with its steps.
+$families: map.get(source.$data, "families");
+
+// The steps every family has, from 50 to 950.
+$steps: map.keys(map.get(list.nth(map.values($families), 1), "steps"));
+
+// Outputs every palette value as a custom property, such as --moodring-teal-600.
+@mixin properties {
+
+	@each $family, $values in $families {
+
+		@each $step, $value in map.get($values, "steps") {
+			--moodring-#{$family}-#{$step}: #{$value};
+		}
+	}
+
+	--moodring-white: #{map.get(source.$data, "neutral", "white")};
+
+	@each $step, $value in map.get(source.$data, "neutral", "gray") {
+		--moodring-gray-#{$step}: #{$value};
+	}
+
+	@each $status, $value in map.get(source.$data, "status") {
+		--moodring-status-#{$status}: #{$value};
+	}
+
+	// Dark text goes on steps 50 to 500, and light text on 600 to 950.
+	--moodring-text-dark: #{map.get(source.$data, "text", "dark")};
+	--moodring-text-light: #{map.get(source.$data, "text", "light")};
+}

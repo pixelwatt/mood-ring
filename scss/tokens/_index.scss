@@ -1,0 +1,18 @@
+// The only place a raw color, spacing or radius value may appear. Everything else reads these
+// values through the custom properties they become.
+
+@use "palette";
+@use "primitives";
+@use "schemes";
+
+// Outputs every token as a custom property. Include it in the scope's rule.
+@mixin properties {
+	@include palette.properties;
+	@include primitives.properties;
+	@include schemes.properties;
+}
+
+// Outputs each scheme's rule. $scope is the scope's selector.
+@mixin scheme-rules($scope) {
+	@include schemes.rules($scope);
+}

@@ -1,0 +1,52 @@
+// Mood Ring's fixed values: radius, focus ring, spacing, type and control height.
+// They come from tokens/primitives.json (Mood Ring spec, decisions 7 and 14), apart from the
+// font stack, which the token file names but does not hold.
+
+@use "sass:map";
+@use "sass:string";
+@use "tokens:primitives" as source;
+
+// wp-admin's own system font stack, which it has set on the admin body since WordPress 4.6.
+// No web font is loaded.
+// It is held as one string and written out exactly as wp-admin writes it: quoting a name such as
+// BlinkMacSystemFont would turn it into an ordinary family name.
+$font-family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif';
+
+// The palette step the focus ring takes from the lead family.
+$focus-ring-step: map.get(source.$data, "focus_ring", "step");
+
+// Outputs every fixed value as a custom property.
+@mixin properties {
+	--moodring-radius-control: #{map.get(source.$data, "radius", "control")};
+	--moodring-radius-panel: #{map.get(source.$data, "radius", "panel")};
+	--moodring-focus-ring-width: #{map.get(source.$data, "focus_ring", "width")};
+	--moodring-focus-ring-offset: #{map.get(source.$data, "focus_ring", "offset")};
+	--moodring-target-min: #{map.get(source.$data, "target_size", "min")};
+	--moodring-control-height: #{map.get(source.$data, "control_height")};
+
+	// Spacing, from --moodring-space-1 (the smallest) to --moodring-space-7.
+	$index: 1;
+
+	@each $value in map.get(source.$data, "spacing") {
+		--moodring-space-#{$index}: #{$value};
+		$index: $index + 1;
+	}
+
+	// Type sizes, from --moodring-font-size-1 (the smallest) to --moodring-font-size-5.
+	$index: 1;
+
+	@each $value in map.get(source.$data, "type", "sizes") {
+		--moodring-font-size-#{$index}: #{$value};
+		$index: $index + 1;
+	}
+
+	--moodring-font-size-body: #{map.get(source.$data, "type", "body_size")};
+	--moodring-font-size-page-title: #{map.get(source.$data, "type", "page_title_size")};
+
+	// Weights, by their own value, such as --moodring-font-weight-600.
+	@each $value in map.get(source.$data, "type", "weights") {
+		--moodring-font-weight-#{$value}: #{$value};
+	}
+
+	--moodring-font-family: #{string.unquote($font-family)};
+}

@@ -1,4 +1,19 @@
 // Mood Ring.
 // Each component is one mixin. This file outputs every mixin under Mood Ring's own class,
 // and scss/adapters/cmb2 outputs the same mixins under CMB2's selectors.
-// Nothing is here yet. Tokens and the scope class arrive with brief MR-02.
+
+@use "scope";
+@use "tokens";
+@use "base";
+
+#{scope.$selector} {
+	@include tokens.properties;
+	@include base.scope;
+}
+
+@include tokens.scheme-rules(scope.$selector);
+
+// Every focusable element inside the scope, when the browser shows focus.
+#{scope.$selector} :focus-visible {
+	@include base.focus-ring;
+}

@@ -1,0 +1,6 @@
+// Mood Ring's scope. Every rule sits inside an element that carries this class, so nothing here
+// restyles a core screen or another plugin's. The class is set by the helpers, and on a CMB2 box
+// through CMB2's own class setting.
+
+$class: "moodring";
+$selector: ".#{$class}";
