@@ -1,6 +1,6 @@
 # Mood Ring Spec
 
-> **Snapshot.** This is a copy of the living document [Mood Ring Spec](https://claude.ai/artifact/AhVWWzngogviZeRm3u8Wxt) at revision 20, taken on 6 December 2026. The living document is the original. Never edit this file: when the spec changes, the copy is replaced as a whole (see docs/README.md).
+> **Snapshot.** This is a copy of the living document [Mood Ring Spec](https://claude.ai/artifact/AhVWWzngogviZeRm3u8Wxt) at revision 25, taken on 12 December 2026. The living document is the original. Never edit this file: when the spec changes, the copy is replaced as a whole (see docs/README.md).
 
 Mood Ring is the shared admin interface library for Method, Capstan and Backplane. It gives the three products one look and one way to draw settings screens, metaboxes and lists, and it takes a different color scheme for each product.
 
@@ -24,8 +24,8 @@ It covers wp-admin only. Each product's public pages follow the frontend rules i
 
 Every product bundles its own copy, and on each request the newest copy on the site runs for all of them.
 
-1. Each bundled copy announces itself: its version, its folder and its address.
-2. Plugins load before the theme, so the choice waits until both have loaded.
+1. Each bundled copy announces itself: its version, its folder and its address. The product calls `mood_ring_1_announce( $folder, $address )`, and the version is read from the `Version` header of the copy's entry file (decision 16).
+2. Plugins load before the theme, so the choice waits until both have loaded. It is made on WordPress's `after_setup_theme` hook, at priority 0, and a copy that announces after that is ignored (decision 15).
 3. The copy with the highest version is chosen. Its PHP is loaded, and no other copy's PHP runs.
 4. On admin screens that use Mood Ring, that copy's stylesheet is enqueued once, under one handle.
 
@@ -33,9 +33,10 @@ Every product bundles its own copy, and on each request the newest copy on the s
 - **What must stay stable.** Within a major version, the PHP helpers' names and arguments only grow. Class names in the markup are internal and can change between releases.
 - **Hand-written markup.** A product that writes Mood Ring's class names by hand loses that protection, so screens are drawn through the helpers.
 - **A new major version.** It gets a new PHP namespace and a new style handle, so an old and a new major can run on one site while products move over.
-- **The announcing code.** It is a few lines that never change within a major version, because every copy carries it and the first one loaded defines it.
+- **The announcing code.** It is a few lines that never change within a major version, because every copy carries it and the first one loaded defines it. It accepts a copy only when the version has a form it knows and the major is 0 or 1 (decision 17).
 - **Where it applies.** Only on screens a product marks as its own. It never restyles core screens or another plugin's.
 - **Old PHP.** The entry file that every copy carries can be read by PHP 7.4, and it does nothing below PHP 8.1. A site on an old version never reads the rest, so it cannot fail on newer syntax. A product draws its screens when Mood Ring signals that it has loaded, and shows a plain notice if that never happens (decision 12).
+- **What a product calls.** Three names, each carrying the major version: `mood_ring_1_announce( $folder, $address )` to announce its copy, the action `mood_ring_1_loaded` to learn that Mood Ring has loaded, and `MoodRing\V1\Screens::mark( $screen, $scheme )` to mark a screen as its own. The announcing call cannot gain an argument within major 1 (decision 16).
 
 CMB2 and Action Scheduler choose between bundled copies the same way.
 
@@ -215,10 +216,13 @@ Mood Ring is built before Capstan's first admin screen. Capstan's storage and pe
 | 12 | Lowest supported versions | PHP 8.1 and WordPress 6.6 for Mood Ring. Method's minimum PHP version rises to 8.1. The PHP version check sits in the entry file that every copy carries, not in Method. | Yes. On 5 December 2026 you gave Method's floor as WordPress 6.7 and agreed to raise its PHP minimum. The 8.1 figure is mine. On 6 December 2026 you agreed to move the version check out of Method and into the entry file, which I recommended. | Mood Ring starts from Backplane's code, which needs PHP 8.1. A theme's files can reach a site without WordPress checking its PHP version, and Method has run on PHP 7.4. |
 | 13 | Status colors | Mood Ring's own four, fixed on every WordPress version: red #d63638, amber #996800, green #008a20 and blue #2271b1 | Yes. You confirmed this on 6 December 2026. The four values are my recommendation, taken from the palette wp-admin has had since WordPress 5.7. | WordPress 7.0 changed wp-admin's own status colors, so "wp-admin's own" means different values on 6.6 and on 7.0. The amber and blue used before fail 3:1 on white, at 2.21:1 and 2.35:1. |
 | 14 | Spacing, type and control height | Spacing of 4, 8, 12, 16, 24, 32 and 48 pixels. Type at 12, 13, 14, 16 and 23 pixels in wp-admin's own font stack, in weights 400 and 600. Controls 40 pixels tall. | Yes. You confirmed this on 6 December 2026. The values are my recommendation. | The spec named spacing and type as tokens and gave no values. 13 and 23 pixels match wp-admin's body text and page titles. WordPress 7.0's own controls are 40 pixels tall with a 2px corner radius. |
+| 15 | When the newest copy is chosen | On WordPress's after\_setup\_theme hook, at priority 0. A copy that announces itself after that is ignored. | Yes. You confirmed this on 8 December 2026, on issue 1 of the mood-ring repository, before the loader was built. The hook, the priority and the rule for a late copy are my recommendation. | WordPress includes the plugins, then the child theme's and the parent theme's functions.php, and then fires after\_setup\_theme. So it is the first hook by which every copy, one in a theme included, has announced itself. The order is the same in WordPress 6.6 and 7.0. |
+| 16 | The names a product calls | mood\_ring\_1\_announce( $folder, $address ) announces a copy, and the copy's version is read from the Version header of its entry file. The action mood\_ring\_1\_loaded, with no arguments, says that Mood Ring has loaded. MoodRing\\V1\\Screens::mark( $screen, $scheme ) marks a screen as the product's own. | Yes. You confirmed this on 11 December 2026, on issue 1, after the first review of the loader. The build session chose the names, and I recommended keeping them. | Each name carries the major version, so a second major can run beside this one. The announcing call cannot gain an argument within major 1, because the first copy included defines it for every copy. Two arguments are enough to find a copy, and anything else a product has to say goes through helpers that live in the chosen copy and can grow. |
+| 17 | Which copies the announcing code accepts | A copy's version is three numbers, optionally followed by -alpha, -beta or -rc and a number, such as 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2. Its major is 0 or 1. A copy with any other version is ignored, and the announcing code says so through WordPress's \_doing\_it\_wrong(), so that a developer sees it and a visitor does not. Releases carry only versions of this form. | Yes. You settled this on 12 December 2026, on issue 13 of the mood-ring repository. Both parts are my recommendation. It is not built yet: that issue builds it before the first release. The loader as first built took three bare numbers only, ignored any other version in silence and did not look at the major. | The announcing code can never change within major 1, so the form of a version can never widen later, and Method's releases already carry beta tags. Without the check on the major, one product that announces a major-2 copy through the major-1 call would take Mood Ring away from every major-1 product on the site. |
 
 ## Open questions
 
 - [ ] Translation of Mood Ring's own strings, such as "Required". A bundled library has no text domain that WordPress loads for it.
 - [ ] Which CMB2 versions the adapter supports.
-- [ ] The exact hook on which the newest copy is chosen, checked with Method active as the theme.
+- [ ] The check, on a running site with Method active as the theme, of the hook on which the newest copy is chosen. The hook itself is decided (decision 15), and the check waits for a local WordPress.
 - [ ] Whether Method's logo and background image sit inside the page header component or outside it.
