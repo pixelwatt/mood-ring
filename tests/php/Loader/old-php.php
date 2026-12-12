@@ -1,12 +1,14 @@
 <?php
 /**
- * The entry file on PHP below 8.1, run by CI's "Entry file on PHP 7.4" job and by LoaderTest
- * when a PHP 7.4 binary is found (Mood Ring spec, How it loads, "Old PHP". Decision 12).
+ * The entry file on PHP below 8.1, run by CI's "Entry file" jobs on PHP 7.4 and 8.0, and by
+ * LoaderTest on each of those it finds (Mood Ring spec, How it loads, "Old PHP". Decision 12).
  *
  * Two products share the site. One hooks its screens to the signal before it includes its copy's
  * entry file and announces, and the other after, so a signal fired at any point would reach one of
- * them. Below 8.1 that must not fail, must read no other file, must add no hook of Mood Ring's own,
- * and must fire no hook at all: the signal never comes, so neither product draws.
+ * them. A third call passes arguments that are empty, and a fourth comes after
+ * after_setup_theme, either of which is reported on 8.1 or newer. Below 8.1 none of that may fail,
+ * read another file, add a hook of Mood Ring's own, fire a hook, or report anything: the signal
+ * never comes, so neither product draws.
  *
  * Run it with: php tests/php/Loader/old-php.php
  * It must stay readable by PHP 7.4. It exits 0 when every rule holds and 1 when one does not.
@@ -78,6 +80,27 @@ function did_action( $hook ): int {
 }
 
 /**
+ * Reports a call made wrongly. Records that it was asked, which below 8.1 it must not be.
+ *
+ * @param string $function_name The function.
+ * @param string $message       The message.
+ * @param string $version       The version.
+ */
+function _doing_it_wrong( $function_name, $message, $version ): void {
+	$GLOBALS['moodring_old']['calls'][] = '_doing_it_wrong';
+}
+
+/**
+ * Escapes text for HTML. Records that it was asked, which below 8.1 it must not be.
+ *
+ * @param string $text The text.
+ */
+function esc_html( $text ): string {
+	$GLOBALS['moodring_old']['calls'][] = 'esc_html';
+	return htmlspecialchars( (string) $text, ENT_QUOTES );
+}
+
+/**
  * Reads headers from a file. Records that it was asked, which below 8.1 it must not be.
  *
  * @param string                $file    The file.
@@ -111,10 +134,16 @@ add_action(
 	}
 );
 
-// The rest of the request: the only hooks that fire are WordPress's own.
+// Product C announces with arguments that are empty.
+mood_ring_1_announce( '', '' );
+
+// The rest of the request: the only hooks that fire are WordPress's own. Product D announces late.
 $moodring_wordpress_hooks = array( 'plugins_loaded', 'after_setup_theme', 'init', 'admin_enqueue_scripts' );
 foreach ( $moodring_wordpress_hooks as $moodring_hook ) {
 	do_action( $moodring_hook );
+	if ( 'after_setup_theme' === $moodring_hook ) {
+		mood_ring_1_announce( $moodring_root, 'https://example.test/wp-content/plugins/d/mood-ring' );
+	}
 }
 
 $moodring_failures = array();

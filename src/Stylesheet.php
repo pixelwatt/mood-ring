@@ -14,6 +14,9 @@ namespace MoodRing\V1;
  *
  * The handle is not registered on any other screen, so nothing can pull the stylesheet onto a
  * screen that no product marked by depending on it.
+ *
+ * A product calls nothing here: it marks a screen through `Screens::mark()`. Both calls below
+ * are marked `@internal`.
  */
 final class Stylesheet {
 
@@ -47,6 +50,9 @@ final class Stylesheet {
 	 * Takes the chosen copy's stylesheet. `src/boot.php` calls this once, and a second call
 	 * changes nothing.
 	 *
+	 * @internal For Mood Ring's own use. It is not among the calls a product makes, and it can
+	 *           change or go in any release.
+	 *
 	 * @param string $source  The stylesheet's address.
 	 * @param string $version The version of the copy it belongs to.
 	 */
@@ -66,6 +72,9 @@ final class Stylesheet {
 	 *
 	 * It runs as wp-admin enqueues its styles, and again when a screen is marked after that.
 	 * Before then it does nothing, and it never enqueues twice.
+	 *
+	 * @internal For Mood Ring's own use. It is not among the calls a product makes, and it can
+	 *           change or go in any release.
 	 */
 	public static function enqueue(): void {
 		if ( self::$enqueued || null === self::$source ) {

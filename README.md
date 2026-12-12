@@ -28,6 +28,8 @@ add_action(
 
 - A copy is announced before `after_setup_theme` fires. The choice is made at priority 0 of that hook, and a copy announced later is ignored.
 - The copy's version is read from the header of its `mood-ring.php`. A product never passes it.
+- A version is three numbers, none with a leading zero, and the first is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. A copy with any other version is ignored.
+- Every ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a visitor does not: one announced late, one with a version of another form, one whose folder lacks `mood-ring.php` or `src/boot.php`, and one announced with a folder or an address that is not a string or is empty.
 - Below PHP 8.1 the signal never comes, so a product that draws its screens on the signal draws nothing there.
 
 ## Working on it
