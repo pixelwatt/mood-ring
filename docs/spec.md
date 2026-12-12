@@ -1,6 +1,6 @@
 # Mood Ring Spec
 
-> **Snapshot.** This is a copy of the living document [Mood Ring Spec](https://claude.ai/artifact/AhVWWzngogviZeRm3u8Wxt) at revision 25, taken on 12 December 2026. The living document is the original. Never edit this file: when the spec changes, the copy is replaced as a whole (see docs/README.md).
+> **Snapshot.** This is a copy of the living document [Mood Ring Spec](https://claude.ai/artifact/AhVWWzngogviZeRm3u8Wxt) at revision 30, taken on 12 December 2026. The living document is the original. Never edit this file: when the spec changes, the copy is replaced as a whole (see docs/README.md).
 
 Mood Ring is the shared admin interface library for Method, Capstan and Backplane. It gives the three products one look and one way to draw settings screens, metaboxes and lists, and it takes a different color scheme for each product.
 
@@ -13,7 +13,7 @@ It covers wp-admin only. Each product's public pages follow the frontend rules i
 | Design tokens: color, type, spacing, corner radius, focus ring | Its color scheme: which palette family leads and which support |
 | One stylesheet, compiled from Sass | Its own logo and artwork |
 | Components for settings pages, metaboxes, lists and notices | Its screens: which fields and sections appear |
-| PHP helpers that draw those components from a field schema | Reading, checking and saving what a form submits |
+| PHP helpers that draw those components from a field schema, and read a submission back into clean values | Storing what a form submits |
 | A CMB2 adapter, so CMB2 screens look the same as hand-built ones | Its CMB2 box and field definitions |
 | The loader that picks which bundled copy runs | A pinned copy of the library |
 
@@ -109,7 +109,7 @@ Version 1 holds what the three products' admin screens need, and nothing else (d
 | Component | Needed by |
 | --- | --- |
 | Page header, with the product's logo and version | All three |
-| Tabs | Backplane, Capstan |
+| Tabs | All three |
 | Section with a header band | All three |
 | Field row: label, control, description, error, and an inherited-value state | All three |
 | Controls: text, textarea, number, select, multiselect, checkbox, radio, toggle, choice pills | All three |
@@ -132,6 +132,7 @@ Screens are drawn through PHP helpers, which start from the renderers Backplane 
 - **Field types at the start** are Backplane's six: toggle, text, textarea, number, select and multiselect. Checkbox, radio, choice pills and repeatable groups are added.
 - **Page helpers** draw the header, tabs, sections, notices, badges and the status table.
 - **Saving stays with the product.** A renderer reads a submission and returns clean values. Storing them is the product's job: Capstan saves through its services, and Backplane through its settings class.
+- **Tabs.** A schema may group its sections into tabs. Each tab is a link and its own form, so a submission holds one tab's fields. Reading it returns a value for every field of that tab, an empty one included, and a helper lays those values over what is already stored. A product can therefore keep every tab under one option key when it chooses to (decision 18).
 - **Accessibility is built in once.** Every helper ties a label to its control, ties descriptions and errors to it, marks required fields in words, and escapes its output.
 - **Lists.** Capstan's lists extend WordPress's list table class. Mood Ring skins that table and supplies the badge and row-action helpers. It does not replace the class.
 - **JavaScript.** Version 1 ships none of its own (decision 9). Tabs are links, notices use WordPress's own dismissal, and repeatable groups are drawn through CMB2.
@@ -144,6 +145,7 @@ CMB2 screens and hand-built screens look the same, because each component's styl
 - CMB2's own stylesheet stays loaded, so other plugins' CMB2 boxes on the same screen keep their normal look.
 - Mood Ring's styles apply only inside boxes and pages that carry its scope class, which a product adds through CMB2's own class setting.
 - This covers Method's options pages and HELM's listing metaboxes in the classic editor.
+- **Tabs.** A schema with tabs becomes one CMB2 box for each tab, joined by CMB2's own tab group, so the tabs are links here too. CMB2 gives each box its own option key. Where a product asks for one key, the renderer points every box at the shared option. CMB2 writes field by field, so saving one tab leaves the others as they were (decision 18).
 
 ## Markup and CSS rules
 
@@ -184,7 +186,7 @@ Everything meets WCAG 2.2 AA, as the Capstan spec requires of all markup.
 | --- | --- |
 | Capstan, HELM, Capstan Events | Every admin screen is built on Mood Ring from the first one. HELM's CMB2 metaboxes use the adapter. |
 | Backplane | Its three renderer classes move into Mood Ring. Its settings page, styled with core's classes today, takes the Indigo scheme. |
-| Method | Mood Ring replaces `assets/scss/admin.scss`. The options page keeps CMB2 and takes the Teal scheme. The logo, the background image and the social platform labels stay in Method. Its minimum PHP version rises from 7.4 to 8.1, and it draws its options page only once Mood Ring has loaded, with a plain notice when it has not. |
+| Method | Mood Ring replaces `assets/scss/admin.scss`. The options page keeps CMB2 and takes the Teal scheme. It can split its settings into tabs, and they stay under the one option key they have today (decision 18). The logo, the background image and the social platform labels stay in Method. Its minimum PHP version rises from 7.4 to 8.1, and it draws its options page only once Mood Ring has loaded, with a plain notice when it has not. |
 
 Mood Ring is built before Capstan's first admin screen. Capstan's storage and permission work does not depend on it, so the two can run side by side.
 
@@ -219,6 +221,7 @@ Mood Ring is built before Capstan's first admin screen. Capstan's storage and pe
 | 15 | When the newest copy is chosen | On WordPress's after\_setup\_theme hook, at priority 0. A copy that announces itself after that is ignored. | Yes. You confirmed this on 8 December 2026, on issue 1 of the mood-ring repository, before the loader was built. The hook, the priority and the rule for a late copy are my recommendation. | WordPress includes the plugins, then the child theme's and the parent theme's functions.php, and then fires after\_setup\_theme. So it is the first hook by which every copy, one in a theme included, has announced itself. The order is the same in WordPress 6.6 and 7.0. |
 | 16 | The names a product calls | mood\_ring\_1\_announce( $folder, $address ) announces a copy, and the copy's version is read from the Version header of its entry file. The action mood\_ring\_1\_loaded, with no arguments, says that Mood Ring has loaded. MoodRing\\V1\\Screens::mark( $screen, $scheme ) marks a screen as the product's own. | Yes. You confirmed this on 11 December 2026, on issue 1, after the first review of the loader. The build session chose the names, and I recommended keeping them. | Each name carries the major version, so a second major can run beside this one. The announcing call cannot gain an argument within major 1, because the first copy included defines it for every copy. Two arguments are enough to find a copy, and anything else a product has to say goes through helpers that live in the chosen copy and can grow. |
 | 17 | Which copies the announcing code accepts | A copy's version is three numbers, optionally followed by -alpha, -beta or -rc and a number, such as 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2. Its major is 0 or 1. A copy with any other version is ignored, and the announcing code says so through WordPress's \_doing\_it\_wrong(), so that a developer sees it and a visitor does not. Releases carry only versions of this form. | Yes. You settled this on 12 December 2026, on issue 13 of the mood-ring repository. Both parts are my recommendation. It is not built yet: that issue builds it before the first release. The loader as first built took three bare numbers only, ignored any other version in silence and did not look at the major. | The announcing code can never change within major 1, so the form of a version can never widen later, and Method's releases already carry beta tags. Without the check on the major, one product that announces a major-2 copy through the major-1 call would take Mood Ring away from every major-1 product on the site. |
+| 18 | Tabs, and where a tabbed screen keeps its values | A schema may group its sections into tabs. Each tab is a link and its own form. Reading a submission returns a value for every field of that tab, an empty one included. Keeping every tab under one stored value is the product's choice: a helper lays a tab's values over what is already stored, and the CMB2 renderer points every tab's box at one option key. Without that choice, CMB2 keeps a key for each tab, as it does on its own. | Yes. You asked for this on 12 December 2026, because Method keeps all its options under one key, and you agreed to this shape, which is my proposal. It is not built yet: issues 3, 5 and 7 of the mood-ring repository build it. | With tabs as links, a form holds one tab's fields. A product that stored those as the whole value would wipe the other tabs, and a browser does not send an unticked box at all, so the reading has to return it as empty. CMB2 uses a box's option key as its page address too, so its own tabs give each tab a key. With one key, Method's stored options stay where they are and nothing has to be moved. |
 
 ## Open questions
 
