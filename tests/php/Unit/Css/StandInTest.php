@@ -1,0 +1,140 @@
+<?php
+/**
+ * Tests of the stand-in for the browser's cascade, so that it cannot pass a stylesheet a
+ * browser would read differently.
+ *
+ * @package MoodRing
+ */
+
+declare( strict_types=1 );
+
+namespace MoodRing\Tests\Unit\Css;
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The stand-in tells apart what StylesheetTest needs it to.
+ */
+final class StandInTest extends TestCase {
+
+	/**
+	 * A wrapper with a name, and a scope inside it.
+	 *
+	 * @param string $name The value of data-x.
+	 * @return list<array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>}>
+	 */
+	private static function scoped( string $name ): array {
+		return array(
+			Stylesheet::node( 'html' ),
+			Stylesheet::node( 'div', array(), array( 'data-x' => $name ) ),
+			Stylesheet::node( 'div', array( 's' ) ),
+		);
+	}
+
+	/**
+	 * A var() is resolved on the element that declares it, from that element's own values, so a
+	 * scheme rule on the scope changes a token the base rule builds from it.
+	 */
+	public function test_var_resolves_on_the_declaring_element(): void {
+		$css = new Stylesheet( '.s { --a: red; --b: var(--a); } [data-x=one] .s { --a: blue; }' );
+		$this->assertSame( 'blue', $css->custom_properties( self::scoped( 'one' ) )['--b'] );
+		$this->assertSame( 'red', $css->custom_properties( self::scoped( 'two' ) )['--b'] );
+	}
+
+	/**
+	 * A child inherits the parent's resolved value. Redefining the source on the child does not
+	 * change it, as in a browser.
+	 */
+	public function test_a_child_inherits_resolved_values(): void {
+		$css  = new Stylesheet( '.s { --a: red; --b: var(--a); } .s .c { --a: blue; }' );
+		$path = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'i', array( 'c' ) ) ) );
+		$this->assertSame( 'red', $css->custom_properties( $path )['--b'] );
+		$this->assertSame( 'blue', $css->custom_properties( $path )['--a'] );
+	}
+
+	/**
+	 * Higher specificity wins, then the later rule.
+	 */
+	public function test_specificity_then_order_decides(): void {
+		$css = new Stylesheet( '[data-x=one] .s { --a: wrapper; } .s { --a: base; } .s { --a: later; }' );
+		$this->assertSame( 'wrapper', $css->custom_properties( self::scoped( 'one' ) )['--a'] );
+		$this->assertSame( 'later', $css->custom_properties( self::scoped( 'two' ) )['--a'] );
+		$this->assertSame( array( 0, 2, 0 ), Stylesheet::specificity( '.a[data-x=y]' ) );
+		$this->assertSame( array( 1, 1, 1 ), Stylesheet::specificity( 'p#i:focus-visible' ) );
+	}
+
+	/**
+	 * A var() that is unset leaves a property unset, and a fallback is used.
+	 */
+	public function test_an_unset_var_leaves_the_property_unset(): void {
+		$css  = new Stylesheet( '.s { --b: var(--missing); --c: var(--missing, green); outline: var(--missing) solid; }' );
+		$path = self::scoped( 'x' );
+		$this->assertArrayNotHasKey( '--b', $css->custom_properties( $path ) );
+		$this->assertSame( 'green', $css->custom_properties( $path )['--c'] );
+		$this->assertNull( $css->value( $path, 'outline' ) );
+
+		$css   = new Stylesheet( '.s { --b: red; } .s .c { --b: var(--missing); }' );
+		$child = array_merge( $path, array( Stylesheet::node( 'i', array( 'c' ) ) ) );
+		$this->assertSame( 'red', $css->custom_properties( $path )['--b'] );
+		$this->assertArrayNotHasKey( '--b', $css->custom_properties( $child ), 'An invalid value does not fall back to the inherited one.' );
+	}
+
+	/**
+	 * Attribute values match exactly, and a pseudo-class matches only its own state.
+	 */
+	public function test_attributes_and_states_match_exactly(): void {
+		$this->assertTrue( Stylesheet::matches( '[data-x=one] .s', self::scoped( 'one' ) ) );
+		$this->assertTrue( Stylesheet::matches( '[data-x="one"] .s', self::scoped( 'one' ) ) );
+		$this->assertFalse( Stylesheet::matches( '[data-x=one] .s', self::scoped( 'ONE' ) ) );
+		$this->assertFalse( Stylesheet::matches( '[data-x=one] .s', self::scoped( 'one-two' ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s[data-x=one]', self::scoped( 'one' ) ) );
+		$this->assertTrue( Stylesheet::matches( '.s', self::scoped( 'one' ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s > i', array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'b' ), Stylesheet::node( 'i' ) ) ) ) );
+		$this->assertTrue( Stylesheet::matches( '.s i', array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'b' ), Stylesheet::node( 'i' ) ) ) ) );
+
+		$focused = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'button', array(), array(), array( 'focus' ) ) ) );
+		$this->assertTrue( Stylesheet::matches( '.s :focus', $focused ) );
+		$this->assertFalse( Stylesheet::matches( '.s :focus-visible', $focused ) );
+		$this->assertTrue( Stylesheet::matches( ':root', array( Stylesheet::node( 'html' ) ) ) );
+		$this->assertFalse( Stylesheet::matches( ':root', self::scoped( 'x' ) ) );
+	}
+
+	/**
+	 * A selector the stand-in cannot read throws, so it never matches nothing in silence.
+	 *
+	 * @dataProvider unreadable
+	 *
+	 * @param string $selector A selector.
+	 */
+	public function test_a_selector_it_cannot_read_throws( string $selector ): void {
+		$this->expectException( \RuntimeException::class );
+		Stylesheet::parse_selector( $selector );
+	}
+
+	/**
+	 * Selectors the stand-in does not understand.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function unreadable(): array {
+		return array(
+			'a sibling'           => array( '.s + .t' ),
+			'a general sibling'   => array( '.s ~ .t' ),
+			'a functional pseudo' => array( '.s :where(.t)' ),
+			'a negation'          => array( '.s:not(.t)' ),
+			'a pseudo-element'    => array( '.s::before' ),
+			'a prefix match'      => array( '[data-x^=o] .s' ),
+			'an unknown pseudo'   => array( '.s :focus-ring' ),
+		);
+	}
+
+	/**
+	 * Rules inside @media are read, and @font-face and @import are recorded.
+	 */
+	public function test_at_rules_are_read(): void {
+		$css = new Stylesheet( '@import url(x.css); @font-face { font-family: X; } @media (min-width: 1px) { .s { --a: b; } }' );
+		$this->assertCount( 1, $css->rules );
+		$this->assertSame( '@media (min-width: 1px)', $css->rules[0]['within'] );
+		$this->assertSame( array( '@import url(x.css)', '@font-face', '@media (min-width: 1px)' ), $css->at_rules );
+	}
+}
