@@ -15,14 +15,19 @@
  * fires `mood_ring_1_loaded`, once. No other copy's PHP runs. A product draws its screens on
  * that signal, and so draws nothing when the signal never comes.
  *
- * Three things hold for every copy of major version 1:
+ * Four things hold for every copy of major version 1:
  *
  * - PHP 7.4 can read this file, and below PHP 8.1 it does nothing: nothing is recorded, no
  *   hook is added and no other file is read.
  * - The code below never changes. Every copy carries it, and the first copy included defines
  *   it for all of them, so an old copy's code may be the one that chooses a newer copy.
- * - A copy states its version in the header above, and its `src/boot.php` returns a function
- *   that takes the version, the folder and the address of the chosen copy.
+ * - A copy states its version in the header above. The version is three numbers, and the
+ *   first of them, the major, is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or
+ *   `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. A copy with any other
+ *   version is ignored, and `_doing_it_wrong()` says so. Because the code below never
+ *   changes, this form can never widen.
+ * - A copy's `src/boot.php` returns a function that takes the version, the folder and the
+ *   address of the chosen copy.
  *
  * @package MoodRing
  */
@@ -33,7 +38,11 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 * Announces one bundled copy of Mood Ring 1.
 	 *
 	 * Call it before `after_setup_theme` fires. A copy announced later is ignored. So is a folder
-	 * that does not hold a whole copy: this file with its version, and `src/boot.php`.
+	 * that does not hold a whole copy: this file and `src/boot.php`.
+	 *
+	 * A copy whose version is not one that major 1 accepts is ignored too, and when the choice is
+	 * made `_doing_it_wrong()` names its folder and its version. A developer sees that, and a
+	 * visitor does not.
 	 *
 	 * The version is read from the copy, never passed in, so that what a product says and what
 	 * it bundles cannot disagree. Of two copies with the same version, the first announced runs.
@@ -102,7 +111,19 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 						// Read, not run: an entry file runs only when its own product includes it.
 						$stated = get_file_data( $entry, array( 'version' => 'Version' ) );
 
-						if ( 1 !== preg_match( '/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/D', $stated['version'] ) ) {
+						// Three numbers with a major of 0 or 1, then at most -alpha, -beta or -rc and a
+						// number. One pattern holds the form and the major, so neither can pass alone.
+						if ( 1 !== preg_match( '/^[01]\.\d+\.\d+(?:-(?:alpha|beta|rc)\.?\d+)?$/D', $stated['version'] ) ) {
+							_doing_it_wrong(
+								'mood_ring_1_announce',
+								sprintf(
+									'Mood Ring 1 ignored the copy in %1$s, whose version is "%2$s". A copy\'s version is three numbers, the first of them 0 or 1, and nothing may follow them but -alpha, -beta or -rc and a number: 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2.',
+									esc_html( $copy['folder'] ),
+									esc_html( $stated['version'] )
+								),
+								''
+							);
+
 							continue;
 						}
 
