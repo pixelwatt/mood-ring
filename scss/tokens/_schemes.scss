@@ -1,0 +1,68 @@
+// Each product's scheme: one family leads and two support (Mood Ring spec, Schemes).
+// The schemes come from tokens/schemes.json, the only place that names a product.
+
+@use "sass:map";
+@use "tokens:schemes" as source;
+@use "palette";
+@use "primitives";
+
+$schemes: map.get(source.$data, "schemes");
+
+// Fills are the lead family's step 600, with white text (decision 4).
+$fill-step: map.get(source.$data, "fill_step");
+
+// The gray that stands in for the lead where no scheme is set, or where data-moodring names
+// no scheme. Settled on issue 2 of the mood-ring repository, on 12 December 2026. Only the
+// steps the fill and the focus ring take are set, and the support tokens stay unset.
+$neutral-lead: "70";
+
+// The palette step the focus ring takes from the lead family.
+$focus-ring-step: primitives.$focus-ring-step;
+
+// Outputs the tokens that follow from the scheme, and the neutral lead, on the scope.
+@mixin properties {
+
+	--moodring-lead-#{$fill-step}: var(--moodring-gray-#{$neutral-lead});
+
+	@if $focus-ring-step != $fill-step {
+		--moodring-lead-#{$focus-ring-step}: var(--moodring-gray-#{$neutral-lead});
+	}
+
+	// Text and the background it sits on are named as a pair: --moodring-on-X sits on --moodring-X.
+	--moodring-surface: var(--moodring-white);
+	--moodring-on-surface: var(--moodring-text-dark);
+	--moodring-fill: var(--moodring-lead-#{$fill-step});
+	--moodring-on-fill: var(--moodring-text-light);
+	--moodring-focus-ring-color: var(--moodring-lead-#{$focus-ring-step});
+}
+
+// One family's steps, under a role's name, such as --moodring-lead-600.
+@mixin -role($role, $family) {
+
+	@if not map.has-key(palette.$families, $family) {
+		@error "A scheme names the family \"#{$family}\", which the palette does not have.";
+	}
+
+	@each $step in palette.$steps {
+		--moodring-#{$role}-#{$step}: var(--moodring-#{$family}-#{$step});
+	}
+}
+
+// Outputs one rule for each scheme. data-moodring may sit on the scope itself or on an
+// element around it, and in either case it sets the tokens only on the scope inside it.
+// $scope: the scope's selector.
+@mixin rules($scope) {
+
+	@each $name, $scheme in $schemes {
+		#{$scope}[data-moodring="#{$name}"],
+		[data-moodring="#{$name}"] #{$scope} {
+			@include -role("lead", map.get($scheme, "lead"));
+			$index: 1;
+
+			@each $family in map.get($scheme, "support") {
+				@include -role("support-#{$index}", $family);
+				$index: $index + 1;
+			}
+		}
+	}
+}
