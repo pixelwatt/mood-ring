@@ -15,19 +15,22 @@
  * fires `mood_ring_1_loaded`, once. No other copy's PHP runs. A product draws its screens on
  * that signal, and so draws nothing when the signal never comes.
  *
- * Four things hold for every copy of major version 1:
+ * Five things hold for every copy of major version 1:
  *
  * - PHP 7.4 can read this file, and below PHP 8.1 it does nothing: nothing is recorded, no
- *   hook is added and no other file is read.
+ *   hook is added, no other file is read and nothing is reported.
  * - The code below never changes. Every copy carries it, and the first copy included defines
  *   it for all of them, so an old copy's code may be the one that chooses a newer copy.
- * - A copy states its version in the header above. The version is three numbers, and the
- *   first of them, the major, is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or
- *   `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. A copy with any other
- *   version is ignored, and `_doing_it_wrong()` says so. Because the code below never
- *   changes, this form can never widen.
+ * - A copy states its version in the header above. The version is three numbers, none with a
+ *   leading zero, and the first of them, the major, is 0 or 1. Nothing may follow them but
+ *   `-alpha`, `-beta` or `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`.
+ *   Because the code below never changes, this form can never widen.
  * - A copy's `src/boot.php` returns a function that takes the version, the folder and the
  *   address of the chosen copy.
+ * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
+ *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
+ *   is not a string or is empty, an announcement that comes too late, a folder that lacks this
+ *   file or `src/boot.php`, and a version of any other form.
  *
  * @package MoodRing
  */
@@ -38,11 +41,12 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 * Announces one bundled copy of Mood Ring 1.
 	 *
 	 * Call it before `after_setup_theme` fires. A copy announced later is ignored. So is a folder
-	 * that does not hold a whole copy: this file and `src/boot.php`.
+	 * that does not hold a whole copy, which is this file and `src/boot.php`, and so is a copy
+	 * whose version is not one that major 1 accepts.
 	 *
-	 * A copy whose version is not one that major 1 accepts is ignored too, and when the choice is
-	 * made `_doing_it_wrong()` names its folder and its version. A developer sees that, and a
-	 * visitor does not.
+	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
+	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
+	 * and a folder or a version when the choice is made.
 	 *
 	 * The version is read from the copy, never passed in, so that what a product says and what
 	 * it bundles cannot disagree. Of two copies with the same version, the first announced runs.
@@ -65,11 +69,30 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 		}
 
 		if ( ! is_string( $folder ) || ! is_string( $address ) || '' === $folder || '' === $address ) {
+			_doing_it_wrong(
+				'mood_ring_1_announce',
+				sprintf(
+					'Mood Ring 1 ignored a copy, because the folder and the address it is announced with must each be a string that is not empty. It was given %1$s as the folder and %2$s as the address.',
+					is_string( $folder ) ? '"' . esc_html( $folder ) . '"' : 'a value of type ' . esc_html( gettype( $folder ) ),
+					is_string( $address ) ? '"' . esc_html( $address ) . '"' : 'a value of type ' . esc_html( gettype( $address ) )
+				),
+				''
+			);
+
 			return;
 		}
 
 		// Too late. The choice is made as this hook starts to fire.
 		if ( false === $copies || did_action( 'after_setup_theme' ) ) {
+			_doing_it_wrong(
+				'mood_ring_1_announce',
+				sprintf(
+					'Mood Ring 1 ignored the copy in %s, because it was announced after the after_setup_theme hook began to fire. A copy is announced as its plugin\'s file or its theme\'s functions.php is included.',
+					esc_html( $folder )
+				),
+				''
+			);
+
 			return;
 		}
 
@@ -105,19 +128,29 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 						$entry = $copy['folder'] . '/mood-ring.php';
 
 						if ( ! is_readable( $entry ) || ! is_readable( $copy['folder'] . '/src/boot.php' ) ) {
+							_doing_it_wrong(
+								'mood_ring_1_announce',
+								sprintf(
+									'Mood Ring 1 ignored the copy in %s, because mood-ring.php or src/boot.php is missing from that folder or cannot be read.',
+									esc_html( $copy['folder'] )
+								),
+								''
+							);
+
 							continue;
 						}
 
 						// Read, not run: an entry file runs only when its own product includes it.
 						$stated = get_file_data( $entry, array( 'version' => 'Version' ) );
 
-						// Three numbers with a major of 0 or 1, then at most -alpha, -beta or -rc and a
-						// number. One pattern holds the form and the major, so neither can pass alone.
-						if ( 1 !== preg_match( '/^[01]\.\d+\.\d+(?:-(?:alpha|beta|rc)\.?\d+)?$/D', $stated['version'] ) ) {
+						// Three numbers, none with a leading zero and the first of them 0 or 1, then at
+						// most -alpha, -beta or -rc and a number. One pattern holds the form and the
+						// major, so neither can pass alone.
+						if ( 1 !== preg_match( '/^[01]\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.?\d+)?$/D', $stated['version'] ) ) {
 							_doing_it_wrong(
 								'mood_ring_1_announce',
 								sprintf(
-									'Mood Ring 1 ignored the copy in %1$s, whose version is "%2$s". A copy\'s version is three numbers, the first of them 0 or 1, and nothing may follow them but -alpha, -beta or -rc and a number: 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2.',
+									'Mood Ring 1 ignored the copy in %1$s, whose version is "%2$s". A copy\'s version is three numbers, none with a leading zero and the first of them 0 or 1, and nothing may follow them but -alpha, -beta or -rc and a number: 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2.',
 									esc_html( $copy['folder'] ),
 									esc_html( $stated['version'] )
 								),
