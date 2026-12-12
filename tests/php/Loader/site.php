@@ -8,13 +8,25 @@
  * hooks run by priority and then in the order added, `did_action()` counts, and
  * `get_file_data()` reads a header from the top of the file as core does.
  *
+ * `_doing_it_wrong()` records each report, and `esc_html()` escapes as core does, so a message that
+ * was not escaped can be told from one that was.
+ *
  * Scenario keys:
- *   copies   list of { folder, address, position: plugin|theme|late, major }
- *   products list of { major, screen, scheme }, each hooked to its major's signal before any copy loads
+ *   copies   list of { folder, address, position: plugin|theme|theme-setup|late, major, entry }
+ *            plugin and theme announce as WordPress includes them. theme-setup is a theme that announces
+ *            inside its own after_setup_theme callback, at the default priority. late announces after
+ *            after_setup_theme. entry is the folder whose mood-ring.php is included (default: folder),
+ *            so that folder and address can be anything a product might pass.
+ *   products list of { major, screen, scheme, late }, each hooked to its major's signal before any
+ *            copy loads. With late, the product marks its screen on admin_head, after
+ *            admin_enqueue_scripts has fired, instead of on the signal
  *   watch    list of { hook, priority }, each hooked before any copy loads. When it runs it records
  *            how many times mood_ring_1_loaded had fired, under "<hook>@<priority>"
  *   setup    how many times after_setup_theme fires (default 1)
  *   screen   the current admin screen's id, or null for no screen
+ *   base     the current admin screen's base (default: its id)
+ *   autoload a folder whose src/ an autoloader for MoodRing\V1 reads from, registered before any copy
+ *            loads, as another product's Composer autoloader would be
  *   enqueue  how many times admin_enqueue_scripts fires (default 1)
  *
  * @package MoodRing
@@ -44,6 +56,9 @@ $moodring_site = array(
 	'screen'     => null,
 	'doing'      => array(),
 	'errors'     => array(),
+	'reports'    => array(),
+	'escaped'    => array(),
+	'base'       => null,
 );
 
 set_error_handler(
@@ -74,11 +89,12 @@ final class WP_Screen {
 	/**
 	 * Builds a screen.
 	 *
-	 * @param string $id The screen's id.
+	 * @param string      $id   The screen's id.
+	 * @param string|null $base The screen's base, or null for the id.
 	 */
-	public function __construct( string $id ) {
+	public function __construct( string $id, ?string $base = null ) {
 		$this->id   = $id;
-		$this->base = $id;
+		$this->base = $base ?? $id;
 	}
 }
 
@@ -117,7 +133,9 @@ function has_action( string $hook ): bool {
 }
 
 /**
- * Fires a hook. Callbacks added at a later priority while it runs still run, as in core.
+ * Fires a hook, as core's WP_Hook does: priorities run in ascending order, and a callback added
+ * while the hook fires runs only if its priority is later than the one running. One added at an
+ * earlier priority, or at the one running, waits for the next time the hook fires.
  *
  * @param string $hook    The hook.
  * @param mixed  ...$args The arguments.
@@ -126,13 +144,13 @@ function do_action( string $hook, ...$args ): void {
 	$site                 = &$GLOBALS['moodring_site'];
 	$site['did'][ $hook ] = ( $site['did'][ $hook ] ?? 0 ) + 1;
 	$site['doing'][]      = $hook;
-	$done                 = array();
+	$last                 = null;
 	while ( true ) {
 		$priorities = array_keys( $site['hooks'][ $hook ] ?? array() );
 		sort( $priorities );
 		$next = null;
 		foreach ( $priorities as $priority ) {
-			if ( ! in_array( $priority, $done, true ) ) {
+			if ( null === $last || $priority > $last ) {
 				$next = $priority;
 				break;
 			}
@@ -140,7 +158,7 @@ function do_action( string $hook, ...$args ): void {
 		if ( null === $next ) {
 			break;
 		}
-		$done[] = $next;
+		$last = $next;
 		foreach ( $site['hooks'][ $hook ][ $next ] as $entry ) {
 			call_user_func_array( $entry[0], array_slice( $args, 0, $entry[1] ) );
 		}
@@ -240,7 +258,38 @@ function wp_style_is( string $handle, string $status = 'enqueued' ): bool {
  */
 function get_current_screen(): ?WP_Screen {
 	$id = $GLOBALS['moodring_site']['screen'];
-	return null === $id ? null : new WP_Screen( $id );
+	return null === $id ? null : new WP_Screen( $id, $GLOBALS['moodring_site']['base'] );
+}
+
+/**
+ * Records a report, with the hook firing when it was made.
+ *
+ * Core's version fires doing_it_wrong_run and, with WP_DEBUG on, raises a notice. What a
+ * developer and a visitor each see takes a running WordPress to show (MR-08).
+ *
+ * @param string $function_name The function that was called wrongly.
+ * @param string $message       The message.
+ * @param string $version       The version in which the message was added.
+ */
+function _doing_it_wrong( $function_name, $message, $version ): void {
+	$site              = &$GLOBALS['moodring_site'];
+	$site['reports'][] = array(
+		'function' => $function_name,
+		'message'  => $message,
+		'version'  => $version,
+		'during'   => end( $site['doing'] ) ? end( $site['doing'] ) : null,
+	);
+}
+
+/**
+ * Escapes text for HTML as core does: quotes included, and an entity already in the text is not
+ * encoded again. Records what it was given.
+ *
+ * @param string $text The text.
+ */
+function esc_html( $text ): string {
+	$GLOBALS['moodring_site']['escaped'][] = $text;
+	return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8', false );
 }
 
 /**
@@ -295,6 +344,10 @@ register_shutdown_function(
 			}
 		}
 		$functions = get_defined_functions()['user'];
+		$schemes   = null;
+		if ( class_exists( 'MoodRing\\V1\\Screens', false ) && null !== $site['screen'] ) {
+			$schemes = MoodRing\V1\Screens::schemes( (string) $site['screen'] );
+		}
 		echo json_encode(
 			array(
 				'included'   => get_included_files(),
@@ -308,6 +361,9 @@ register_shutdown_function(
 				'functions'  => $functions,
 				'classes'    => $classes,
 				'errors'     => $site['errors'],
+				'reports'    => $site['reports'],
+				'escaped'    => $site['escaped'],
+				'schemes'    => $schemes,
 			)
 		);
 	}
@@ -322,7 +378,8 @@ register_shutdown_function(
  */
 function moodring_site_announce( array $copy ): void {
 	$major = (int) ( $copy['major'] ?? 1 );
-	require_once $copy['folder'] . '/mood-ring.php';
+	$entry = ( $copy['entry'] ?? $copy['folder'] ) . '/mood-ring.php';
+	require_once $entry;
 	$announce = 'mood_ring_' . $major . '_announce';
 	if ( ! is_callable( $announce ) ) {
 		throw new RuntimeException( 'The entry file did not define ' . $announce . '.' );
@@ -331,9 +388,10 @@ function moodring_site_announce( array $copy ): void {
 }
 
 $moodring_by_position = array(
-	'plugin' => array(),
-	'theme'  => array(),
-	'late'   => array(),
+	'plugin'      => array(),
+	'theme'       => array(),
+	'theme-setup' => array(),
+	'late'        => array(),
 );
 foreach ( $moodring_scenario['copies'] as $moodring_copy ) {
 	$moodring_by_position[ $moodring_copy['position'] ][] = $moodring_copy;
@@ -347,7 +405,14 @@ foreach ( $moodring_scenario['products'] ?? array() as $moodring_index => $moodr
 			$GLOBALS['moodring_site']['drew'][] = $moodring_index;
 			if ( null !== ( $moodring_product['screen'] ?? null ) ) {
 				$screens = 'MoodRing\\V' . (int) $moodring_product['major'] . '\\Screens';
-				$screens::mark( $moodring_product['screen'], $moodring_product['scheme'] );
+				$mark    = static function () use ( $screens, $moodring_product ): void {
+					$screens::mark( $moodring_product['screen'], $moodring_product['scheme'] );
+				};
+				if ( ! empty( $moodring_product['late'] ) ) {
+					add_action( 'admin_head', $mark );
+				} else {
+					$mark();
+				}
 			}
 		}
 	);
@@ -365,6 +430,21 @@ foreach ( $moodring_scenario['watch'] ?? array() as $moodring_watch ) {
 	);
 }
 
+// Another product's autoloader for the same namespace, registered first, as Composer's would be.
+if ( isset( $moodring_scenario['autoload'] ) ) {
+	$moodring_decoy = (string) $moodring_scenario['autoload'];
+	spl_autoload_register(
+		static function ( string $name ) use ( $moodring_decoy ): void {
+			if ( 0 === strpos( $name, 'MoodRing\\V1\\' ) ) {
+				$file = $moodring_decoy . '/src/' . substr( $name, strlen( 'MoodRing\\V1\\' ) ) . '.php';
+				if ( is_file( $file ) ) {
+					require $file;
+				}
+			}
+		}
+	);
+}
+
 // WordPress includes the plugins, then fires plugins_loaded, then includes the theme's
 // functions.php, then fires after_setup_theme.
 foreach ( $moodring_by_position['plugin'] as $moodring_copy ) {
@@ -374,6 +454,20 @@ do_action( 'plugins_loaded' );
 foreach ( $moodring_by_position['theme'] as $moodring_copy ) {
 	moodring_site_announce( $moodring_copy );
 }
+// A theme whose functions.php hooks its announcement to after_setup_theme, at the default priority.
+add_action(
+	'after_setup_theme',
+	static function () use ( $moodring_by_position ): void {
+		static $announced = false;
+		if ( $announced ) {
+			return;
+		}
+		$announced = true;
+		foreach ( $moodring_by_position['theme-setup'] as $moodring_copy ) {
+			moodring_site_announce( $moodring_copy );
+		}
+	}
+);
 for ( $moodring_i = 0; $moodring_i < (int) ( $moodring_scenario['setup'] ?? 1 ); $moodring_i++ ) {
 	do_action( 'after_setup_theme' );
 }
@@ -384,7 +478,9 @@ do_action( 'init' );
 do_action( 'admin_init' );
 
 $moodring_site['screen'] = $moodring_scenario['screen'] ?? null;
+$moodring_site['base']   = $moodring_scenario['base'] ?? null;
 do_action( 'current_screen', get_current_screen() );
 for ( $moodring_i = 0; $moodring_i < (int) ( $moodring_scenario['enqueue'] ?? 1 ); $moodring_i++ ) {
 	do_action( 'admin_enqueue_scripts', 'hook-suffix' );
 }
+do_action( 'admin_head' );
