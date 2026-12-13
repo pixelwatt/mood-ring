@@ -1,0 +1,541 @@
+<?php
+/**
+ * Draws a schema as Mood Ring's own markup.
+ *
+ * @package MoodRing
+ */
+
+declare( strict_types=1 );
+
+namespace MoodRing\V1;
+
+use InvalidArgumentException;
+
+/**
+ * The renderer for hand-built screens. It has no dependencies, stores nothing and prints no
+ * script.
+ *
+ * Inside the product's own form, on a screen the product has marked:
+ *
+ *     $renderer = new \MoodRing\V1\NativeRenderer();
+ *     $renderer->render(
+ *         $schema,
+ *         array(
+ *             'name'   => 'example',
+ *             'tab'    => $tab,
+ *             'values' => get_option( 'example', array() ),
+ *             'errors' => array( 'site_name' => 'Enter a site name.' ),
+ *         )
+ *     );
+ *
+ * When the form comes back:
+ *
+ *     $read = $renderer->read( $schema, wp_unslash( $_POST ), array( 'name' => 'example', 'tab' => $tab ) );
+ */
+final class NativeRenderer implements Renderer {
+
+	/**
+	 * The key, under the submission's name, that holds the boxes that set a field to inherit.
+	 *
+	 * A field's name starts with a letter, so no field can take it.
+	 */
+	private const INHERIT = '_inherit';
+
+	/**
+	 * Prints one tab's sections and their fields, or every section of a schema without tabs.
+	 *
+	 * Arguments, each optional:
+	 *
+	 * - `name` (string): the key the fields are submitted under, so a field is sent as
+	 *   `name[field]`. Letters, digits, hyphens and underscores. `moodring` when left out.
+	 * - `tab` (string): the tab to draw. The first tab when empty or unknown.
+	 * - `values` (array): the current value of each field, by name. A field with none shows its
+	 *   default.
+	 * - `errors` (array): a message in words for each field that has one, by name.
+	 * - `inherited` (array): for each field whose value is inherited now, the words that say where
+	 *   it comes from, such as "Inherited from the network".
+	 * - `inheritable` (array): for each field that can inherit, the label of the box that sets it
+	 *   to inherit, such as "Use the network default". The box is ticked when the field is in
+	 *   `inherited`.
+	 *
+	 * @param Schema              $schema The fields.
+	 * @param array<string,mixed> $args   As above.
+	 * @throws InvalidArgumentException When `name` has another form.
+	 */
+	public function render( Schema $schema, array $args = array() ): void {
+		$name        = self::name( $args );
+		$values      = self::map( $args, 'values' );
+		$errors      = self::strings( $args, 'errors' );
+		$inherited   = self::strings( $args, 'inherited' );
+		$inheritable = self::strings( $args, 'inheritable' );
+		$tab         = isset( $args['tab'] ) && is_string( $args['tab'] ) ? $args['tab'] : '';
+
+		$html = '';
+
+		foreach ( $schema->sections_of( $tab ) as $section ) {
+			$section_id = 'moodring-' . self::slug( $name ) . '--section-' . $section->id;
+			$html      .= '<section class="moodring-section"' . ( '' !== $section->label ? ' aria-labelledby="' . esc_attr( $section_id ) . '"' : '' ) . '>';
+
+			if ( '' !== $section->label ) {
+				$html .= '<h2 class="moodring-section__title" id="' . esc_attr( $section_id ) . '">' . esc_html( $section->label ) . '</h2>';
+			}
+
+			if ( '' !== $section->description ) {
+				$html .= '<p class="moodring-section__description">' . esc_html( $section->description ) . '</p>';
+			}
+
+			foreach ( $section->fields as $field ) {
+				$html .= $this->row(
+					$field,
+					$name,
+					array_key_exists( $field->name, $values ) ? $values[ $field->name ] : $field->default,
+					$errors[ $field->name ] ?? '',
+					$inherited[ $field->name ] ?? '',
+					$inheritable[ $field->name ] ?? ''
+				);
+			}
+
+			$html .= '</section>';
+		}
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every part is escaped as it is built.
+		echo $html;
+	}
+
+	/**
+	 * Reads one tab's submission into clean values.
+	 *
+	 * The values hold every field of the tab, and nothing else: a key the schema does not name is
+	 * dropped, and a field the browser did not send, such as an unticked box, reads back as its
+	 * type's empty value. Each value is cleaned for its type:
+	 *
+	 * - toggle and checkbox: true or false.
+	 * - text: one line, through `sanitize_text_field()`.
+	 * - textarea: through `sanitize_textarea_field()`.
+	 * - number: an int or a float, brought within `min` and `max`. Null when empty or not a number.
+	 * - select, radio and pills: one of the field's choices, as a string. '' when it is none of them.
+	 * - multiselect: a list of the field's choices, in the order the schema gives them.
+	 *
+	 * `inherit` holds, for every field of the tab, whether its box to inherit was ticked.
+	 *
+	 * Arguments, each optional: `name` and `tab`, as `render()` takes them.
+	 *
+	 * @param Schema              $schema The fields.
+	 * @param array<mixed,mixed>  $data   The whole submission, unslashed, such as `wp_unslash( $_POST )`.
+	 * @param array<string,mixed> $args   As above.
+	 * @return array{values: array<string,mixed>, inherit: array<string,bool>}
+	 * @throws InvalidArgumentException When `name` has another form.
+	 */
+	public function read( Schema $schema, array $data, array $args = array() ): array {
+		$name      = self::name( $args );
+		$tab       = isset( $args['tab'] ) && is_string( $args['tab'] ) ? $args['tab'] : '';
+		$submitted = isset( $data[ $name ] ) && is_array( $data[ $name ] ) ? $data[ $name ] : array();
+		$boxes     = isset( $submitted[ self::INHERIT ] ) && is_array( $submitted[ self::INHERIT ] ) ? $submitted[ self::INHERIT ] : array();
+
+		$values  = array();
+		$inherit = array();
+
+		foreach ( $schema->fields( $tab ) as $field ) {
+			$values[ $field->name ]  = array_key_exists( $field->name, $submitted ) ? self::clean( $field, $submitted[ $field->name ] ) : $field->empty_value();
+			$inherit[ $field->name ] = isset( $boxes[ $field->name ] ) && is_scalar( $boxes[ $field->name ] ) && ! empty( $boxes[ $field->name ] );
+		}
+
+		return array(
+			'values'  => $values,
+			'inherit' => $inherit,
+		);
+	}
+
+	/**
+	 * Cleans one submitted value for its field's type.
+	 *
+	 * @param Field $field The field.
+	 * @param mixed $raw   What the browser sent.
+	 */
+	private static function clean( Field $field, mixed $raw ): mixed {
+		switch ( $field->type ) {
+			case 'toggle':
+			case 'checkbox':
+				return is_scalar( $raw ) && ! empty( $raw );
+
+			case 'text':
+				return is_scalar( $raw ) ? sanitize_text_field( (string) $raw ) : '';
+
+			case 'textarea':
+				return is_scalar( $raw ) ? sanitize_textarea_field( (string) $raw ) : '';
+
+			case 'number':
+				return self::number( $field, $raw );
+
+			case 'multiselect':
+				if ( ! is_array( $raw ) ) {
+					return array();
+				}
+
+				$chosen = array();
+				foreach ( $raw as $item ) {
+					if ( is_scalar( $item ) ) {
+						$chosen[ (string) $item ] = true;
+					}
+				}
+
+				return array_values(
+					array_filter(
+						array_map( 'strval', array_keys( $field->options() ) ),
+						static fn( string $option ): bool => isset( $chosen[ $option ] )
+					)
+				);
+
+			default:
+				// Select, radio and pills.
+				return is_scalar( $raw ) && array_key_exists( (string) $raw, $field->options() ) ? (string) $raw : '';
+		}
+	}
+
+	/**
+	 * Cleans a submitted number.
+	 *
+	 * @param Field $field The field.
+	 * @param mixed $raw   What the browser sent.
+	 */
+	private static function number( Field $field, mixed $raw ): int|float|null {
+		if ( is_int( $raw ) || is_float( $raw ) ) {
+			$number = $raw;
+		} elseif ( is_string( $raw ) && is_numeric( trim( $raw ) ) ) {
+			$number = trim( $raw ) + 0;
+		} else {
+			return null;
+		}
+
+		if ( is_float( $number ) && ! is_finite( $number ) ) {
+			return null;
+		}
+
+		if ( null !== $field->min && $number < $field->min ) {
+			$number = $field->min;
+		}
+
+		if ( null !== $field->max && $number > $field->max ) {
+			$number = $field->max;
+		}
+
+		return $number;
+	}
+
+	/**
+	 * Builds one field row.
+	 *
+	 * @param Field  $field         The field.
+	 * @param string $name          The key the fields are submitted under.
+	 * @param mixed  $value         The value to show.
+	 * @param string $error         The field's error in words, or ''.
+	 * @param string $inherited     Where an inherited value comes from, in words, or '' when it is not inherited.
+	 * @param string $inherit_label The label of the box that sets the field to inherit, or '' for no box.
+	 */
+	private function row( Field $field, string $name, mixed $value, string $error, string $inherited, string $inherit_label ): string {
+		$id          = 'moodring-' . self::slug( $name ) . '-' . $field->name;
+		$input_name  = $name . '[' . $field->name . ']';
+		$group       = in_array( $field->type, array( 'multiselect', 'radio', 'pills' ), true );
+		$describedby = array();
+
+		if ( '' !== $field->description ) {
+			$describedby[] = $id . '-description';
+		}
+		if ( '' !== $inherited ) {
+			$describedby[] = $id . '-inherited';
+		}
+		if ( '' !== $error ) {
+			$describedby[] = $id . '-error';
+		}
+
+		$aria = array();
+		if ( array() !== $describedby ) {
+			$aria['aria-describedby'] = implode( ' ', $describedby );
+		}
+
+		$classes = array( 'moodring-field', 'moodring-field--' . $field->type );
+		if ( $field->required ) {
+			$classes[] = 'is-required';
+		}
+		if ( '' !== $inherited ) {
+			$classes[] = 'is-inherited';
+		}
+		if ( '' !== $error ) {
+			$classes[] = 'has-error';
+		}
+
+		$invalid  = '' !== $error ? array( 'aria-invalid' => 'true' ) : array();
+		$required = $field->required ? array( 'aria-required' => 'true' ) : array();
+
+		if ( $group ) {
+			$attributes = array( 'class' => implode( ' ', $classes ) ) + $aria;
+			if ( 'multiselect' !== $field->type ) {
+				$attributes += array( 'role' => 'radiogroup' ) + $required;
+			}
+
+			$html  = '<fieldset' . self::attributes( $attributes ) . '>';
+			$html .= '<legend class="moodring-field__label">' . self::label_text( $field ) . '</legend>';
+			$html .= '<div class="moodring-field__control">' . $this->choices( $field, $id, $input_name, $value, $invalid ) . '</div>';
+		} elseif ( 'checkbox' === $field->type ) {
+			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
+			$html .= '<div class="moodring-field__control">';
+			$html .= '<input' . self::attributes(
+				array(
+					'type'  => 'checkbox',
+					'class' => 'moodring-checkbox',
+					'id'    => $id,
+					'name'  => $input_name,
+					'value' => '1',
+				) + self::flag( 'checked', ! empty( $value ) ) + $aria + $invalid + $required
+			) . '>';
+			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field ) . '</label>';
+			$html .= '</div>';
+		} else {
+			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
+			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field ) . '</label>';
+			$html .= '<div class="moodring-field__control">' . $this->control( $field, $id, $input_name, $value, $aria + $invalid + $required ) . '</div>';
+		}
+
+		if ( '' !== $field->description ) {
+			$html .= '<p class="moodring-field__description" id="' . esc_attr( $id . '-description' ) . '">' . esc_html( $field->description ) . '</p>';
+		}
+
+		if ( '' !== $inherited ) {
+			$html .= '<p class="moodring-field__inherited" id="' . esc_attr( $id . '-inherited' ) . '">' . esc_html( $inherited ) . '</p>';
+		}
+
+		if ( '' !== $error ) {
+			$html .= '<p class="moodring-field__error" id="' . esc_attr( $id . '-error' ) . '">' . esc_html( $error ) . '</p>';
+		}
+
+		if ( '' !== $inherit_label ) {
+			$box   = $id . '-inherit';
+			$html .= '<div class="moodring-field__inherit">';
+			$html .= '<input' . self::attributes(
+				array(
+					'type'  => 'checkbox',
+					'class' => 'moodring-checkbox',
+					'id'    => $box,
+					'name'  => $name . '[' . self::INHERIT . '][' . $field->name . ']',
+					'value' => '1',
+				) + self::flag( 'checked', '' !== $inherited )
+			) . '>';
+			$html .= '<label class="moodring-field__inherit-label" for="' . esc_attr( $box ) . '">' . esc_html( $inherit_label ) . '</label>';
+			$html .= '</div>';
+		}
+
+		return $html . ( $group ? '</fieldset>' : '</div>' );
+	}
+
+	/**
+	 * Builds the label's words, with "Required" in words when the field is required.
+	 *
+	 * @param Field $field The field.
+	 */
+	private static function label_text( Field $field ): string {
+		$html = '<span class="moodring-field__label-text">' . esc_html( $field->label ) . '</span>';
+
+		if ( $field->required ) {
+			$html .= ' <span class="moodring-field__required">' . esc_html( I18n::text( 'Required' ) ) . '</span>';
+		}
+
+		return $html;
+	}
+
+	/**
+	 * Builds a control that takes one label: toggle, text, textarea, number and select.
+	 *
+	 * @param Field                $field      The field.
+	 * @param string               $id         The control's id.
+	 * @param string               $input_name The name it is submitted under.
+	 * @param mixed                $value      The value to show.
+	 * @param array<string,string> $aria       Its ARIA attributes.
+	 */
+	private function control( Field $field, string $id, string $input_name, mixed $value, array $aria ): string {
+		$base = array(
+			'id'   => $id,
+			'name' => $input_name,
+		);
+		$text = is_scalar( $value ) ? (string) $value : '';
+
+		switch ( $field->type ) {
+			case 'toggle':
+				return '<input' . self::attributes(
+					array(
+						'type'  => 'checkbox',
+						'role'  => 'switch',
+						'class' => 'moodring-toggle',
+					) + $base + array( 'value' => '1' ) + self::flag( 'checked', ! empty( $value ) ) + $aria
+				) . '>';
+
+			case 'textarea':
+				return '<textarea' . self::attributes(
+					array( 'class' => 'moodring-textarea' ) + $base + array( 'rows' => '4' ) + self::optional( 'placeholder', $field->placeholder ) + $aria
+				) . '>' . esc_textarea( $text ) . '</textarea>';
+
+			case 'number':
+				return '<input' . self::attributes(
+					array(
+						'type'  => 'number',
+						'class' => 'moodring-input moodring-input--number',
+					) + $base
+					+ array( 'value' => $text )
+					+ self::optional( 'min', null === $field->min ? '' : (string) $field->min )
+					+ self::optional( 'max', null === $field->max ? '' : (string) $field->max )
+					+ self::optional( 'step', null === $field->step ? '' : (string) $field->step )
+					+ self::optional( 'placeholder', $field->placeholder )
+					+ $aria
+				) . '>';
+
+			case 'select':
+				$html = '<select' . self::attributes( array( 'class' => 'moodring-select' ) + $base + $aria ) . '>';
+				foreach ( $field->options() as $option => $label ) {
+					$html .= '<option' . self::attributes( array( 'value' => (string) $option ) + self::flag( 'selected', (string) $option === $text ) ) . '>' . esc_html( $label ) . '</option>';
+				}
+				return $html . '</select>';
+
+			default:
+				return '<input' . self::attributes(
+					array(
+						'type'  => 'text',
+						'class' => 'moodring-input',
+					) + $base + array( 'value' => $text ) + self::optional( 'placeholder', $field->placeholder ) + $aria
+				) . '>';
+		}
+	}
+
+	/**
+	 * Builds the choices of a multiselect, a radio group or choice pills, each with its own label.
+	 *
+	 * @param Field                $field      The field.
+	 * @param string               $id         The field's id. Each choice adds its place to it.
+	 * @param string               $input_name The name the field is submitted under.
+	 * @param mixed                $value      The value to show.
+	 * @param array<string,string> $invalid    `aria-invalid` when the field has an error.
+	 */
+	private function choices( Field $field, string $id, string $input_name, mixed $value, array $invalid ): string {
+		$multiple = 'multiselect' === $field->type;
+		$pills    = 'pills' === $field->type;
+		$current  = $multiple
+			? array_map( static fn( $item ): string => is_scalar( $item ) ? (string) $item : '', is_array( $value ) ? $value : array() )
+			: array( is_scalar( $value ) ? (string) $value : '' );
+
+		$html  = $pills ? '<div class="moodring-pills">' : '';
+		$index = 0;
+
+		foreach ( $field->options() as $option => $label ) {
+			$option    = (string) $option;
+			$choice_id = $id . '-' . $index;
+			++$index;
+
+			$input = '<input' . self::attributes(
+				array(
+					'type'  => $multiple ? 'checkbox' : 'radio',
+					'class' => $pills ? 'moodring-pill__input' : ( $multiple ? 'moodring-checkbox' : 'moodring-radio' ),
+					'id'    => $choice_id,
+					'name'  => $multiple ? $input_name . '[]' : $input_name,
+					'value' => $option,
+				) + self::flag( 'checked', in_array( $option, $current, true ) ) + $invalid
+			) . '>';
+
+			if ( $pills ) {
+				$html .= '<span class="moodring-pill">' . $input
+					. '<label class="moodring-pill__label" for="' . esc_attr( $choice_id ) . '">'
+					. '<svg class="moodring-pill__check" aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M6.5 11.2 3.3 8l-1 1 4.2 4.2 7.2-7.2-1-1z" fill="currentColor"/></svg>'
+					. '<span class="moodring-pill__text">' . esc_html( $label ) . '</span>'
+					. '</label></span>';
+				continue;
+			}
+
+			$html .= '<span class="moodring-choice">' . $input
+				. '<label class="moodring-choice__label" for="' . esc_attr( $choice_id ) . '">' . esc_html( $label ) . '</label>'
+				. '</span>';
+		}
+
+		return $html . ( $pills ? '</div>' : '' );
+	}
+
+	/**
+	 * Builds a tag's attributes, each value escaped.
+	 *
+	 * @param array<string,string|true> $attributes Name to value. True prints the name alone.
+	 */
+	private static function attributes( array $attributes ): string {
+		$html = '';
+
+		foreach ( $attributes as $attribute => $value ) {
+			$html .= true === $value ? ' ' . $attribute : ' ' . $attribute . '="' . esc_attr( $value ) . '"';
+		}
+
+		return $html;
+	}
+
+	/**
+	 * An attribute that is there or not, such as `checked`.
+	 *
+	 * @param string $attribute The attribute.
+	 * @param bool   $on        Whether it is there.
+	 * @return array<string,true>
+	 */
+	private static function flag( string $attribute, bool $on ): array {
+		return $on ? array( $attribute => true ) : array();
+	}
+
+	/**
+	 * An attribute that is left out when its value is empty.
+	 *
+	 * @param string $attribute The attribute.
+	 * @param string $value     Its value.
+	 * @return array<string,string>
+	 */
+	private static function optional( string $attribute, string $value ): array {
+		return '' === $value ? array() : array( $attribute => $value );
+	}
+
+	/**
+	 * Reads and checks the `name` argument.
+	 *
+	 * @param array<string,mixed> $args The arguments.
+	 * @throws InvalidArgumentException When it has another form.
+	 */
+	private static function name( array $args ): string {
+		$name = $args['name'] ?? 'moodring';
+
+		if ( ! is_string( $name ) || ! preg_match( '/^[A-Za-z0-9_-]+$/', $name ) ) {
+			throw new InvalidArgumentException( '"name" must hold only letters, digits, hyphens and underscores.' );
+		}
+
+		return $name;
+	}
+
+	/**
+	 * Reads an argument that maps field names to anything.
+	 *
+	 * @param array<string,mixed> $args The arguments.
+	 * @param string              $key  The argument.
+	 * @return array<array-key,mixed>
+	 */
+	private static function map( array $args, string $key ): array {
+		return isset( $args[ $key ] ) && is_array( $args[ $key ] ) ? $args[ $key ] : array();
+	}
+
+	/**
+	 * Reads an argument that maps field names to words, keeping only non-empty strings.
+	 *
+	 * @param array<string,mixed> $args The arguments.
+	 * @param string              $key  The argument.
+	 * @return array<array-key,string>
+	 */
+	private static function strings( array $args, string $key ): array {
+		return array_filter( self::map( $args, $key ), static fn( $value ): bool => is_string( $value ) && '' !== $value );
+	}
+
+	/**
+	 * Turns a submission's name into a part of an id.
+	 *
+	 * @param string $name The name.
+	 */
+	private static function slug( string $name ): string {
+		return strtolower( $name );
+	}
+}
