@@ -1,0 +1,14 @@
+// The few rules every component shares. Each is one mixin, so the CMB2 adapter can output it too.
+
+// The scope's own type: wp-admin's font stack at its body size.
+@mixin scope {
+	font-family: var(--moodring-font-family);
+	font-size: var(--moodring-font-size-body);
+}
+
+// A 2px ring in the lead family's step 600, set off from the control (Mood Ring spec,
+// Accessibility). An outline stays visible in forced-colors mode.
+@mixin focus-ring {
+	outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+	outline-offset: var(--moodring-focus-ring-offset);
+}

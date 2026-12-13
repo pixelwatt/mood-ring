@@ -1,0 +1,131 @@
+// Each product's scheme: one family leads and two support (Mood Ring spec, Schemes).
+// The schemes come from tokens/schemes.json, the only place that names a product.
+
+@use "sass:list";
+@use "sass:map";
+@use "sass:math";
+@use "tokens:schemes" as source;
+@use "palette";
+@use "primitives";
+
+$schemes: map.get(source.$data, "schemes");
+
+// Fills are the lead family's step 600, with white text (decision 4).
+$fill-step: map.get(source.$data, "fill_step");
+
+// The gray that stands in for each step where no scheme is set, or where data-moodring names
+// no scheme. Settled on issue 2 of the mood-ring repository: gray-70 is the fill and the focus
+// ring, and every token a scheme sets is still set, from the gray family. The steps below 600
+// take the gray nearest each step's lightness across the palette's families, and 500 is the
+// darkest gray that still passes 4.5:1 under dark text. The steps above 600 go on down from
+// gray-70, so each is darker than the one before it, and 900 and 950 share the darkest gray.
+$neutral: (
+	"50": "0",
+	"100": "2",
+	"200": "5",
+	"300": "10",
+	"400": "20",
+	"500": "30",
+	"600": "70",
+	"700": "80",
+	"800": "90",
+	"900": "100",
+	"950": "100",
+);
+
+// The most support families any scheme has. The neutral sets that many support roles.
+$support-count: 0;
+
+@each $name, $scheme in $schemes {
+	$support-count: math.max($support-count, list.length(map.get($scheme, "support")));
+}
+
+// The palette step the focus ring takes from the lead family.
+$focus-ring-step: primitives.$focus-ring-step;
+
+// One role's steps from the neutral grays, such as --moodring-lead-600: var(--moodring-gray-70).
+@mixin -neutral-role($role) {
+
+	@each $step in palette.$steps {
+
+		@if not map.has-key($neutral, $step) {
+			@error "The neutral has no gray for step #{$step}.";
+		}
+
+		--moodring-#{$role}-#{$step}: var(--moodring-gray-#{map.get($neutral, $step)});
+	}
+}
+
+// Every role a scheme sets, from the neutral grays.
+@mixin -neutral {
+	@include -neutral-role("lead");
+
+	@for $index from 1 through $support-count {
+		@include -neutral-role("support-#{$index}");
+	}
+}
+
+// Outputs the neutral scheme, and the tokens that follow from the scheme, on the scope.
+@mixin properties {
+	@include -neutral;
+
+	// Text and the background it sits on are named as a pair: --moodring-on-X sits on --moodring-X.
+	--moodring-surface: var(--moodring-white);
+	--moodring-on-surface: var(--moodring-text-dark);
+	--moodring-fill: var(--moodring-lead-#{$fill-step});
+	--moodring-on-fill: var(--moodring-text-light);
+	--moodring-focus-ring-color: var(--moodring-lead-#{$focus-ring-step});
+}
+
+// One family's steps, under a role's name, such as --moodring-lead-600.
+@mixin -role($role, $family) {
+
+	@if not map.has-key(palette.$families, $family) {
+		@error "A scheme names the family \"#{$family}\", which the palette does not have.";
+	}
+
+	@each $step in palette.$steps {
+		--moodring-#{$role}-#{$step}: var(--moodring-#{$family}-#{$step});
+	}
+}
+
+// One scheme's roles: its lead, then its support families in order.
+@mixin -scheme($scheme) {
+	@include -role("lead", map.get($scheme, "lead"));
+	$index: 1;
+
+	@each $family in map.get($scheme, "support") {
+		@include -role("support-#{$index}", $family);
+		$index: $index + 1;
+	}
+}
+
+// Outputs the scheme rules. Every rule has the same specificity, so their order decides
+// (settled on issue 2 of the mood-ring repository):
+// 1. A wrapper's data-moodring sets the scheme on a scope inside it.
+// 2. A scope's own data-moodring always decides over a wrapper's. Any value first gives the
+//    neutral, so a name with no scheme stays gray whatever wraps it...
+// 3. ...and then a known name gives its scheme.
+// A scope with no data-moodring and no wrapper keeps the neutral from the scope's own rule.
+// A scope with no data-moodring of its own takes the name around it, and every data-moodring
+// around it must give the same name: every rule that matches then sets the same scheme. When
+// the names around it differ, the scheme that comes later here wins, and that is not a promise.
+// $scope: the scope's selector.
+@mixin rules($scope) {
+
+	@each $name, $scheme in $schemes {
+		[data-moodring="#{$name}"] #{$scope} {
+			@include -scheme($scheme);
+		}
+	}
+
+	#{$scope}[data-moodring] {
+		@include -neutral;
+	}
+
+	@each $name, $scheme in $schemes {
+		#{$scope}[data-moodring="#{$name}"] {
+			@include -scheme($scheme);
+		}
+	}
+}

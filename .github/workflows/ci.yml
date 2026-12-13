@@ -25,6 +25,27 @@ jobs:
       - run: npm ci
       # Stylelint, then the Sass build.
       - run: npm run check
+      # A product copies a tagged release and runs no build, so the committed stylesheet must be
+      # the one a fresh build makes.
+      - name: dist/ matches a fresh build
+        run: |
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            git status --short -- dist
+            git diff -- dist
+            echo "::error::dist/ does not match a fresh build. Run npm run build and commit dist/."
+            exit 1
+          fi
+      # The unit tests again, here where the Node tools are installed, so that Stylelint's test
+      # and the fresh build's run. MOODRING_NODE_TESTS makes them fail rather than skip.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+      - uses: ramsey/composer-install@v3
+      - run: composer test
+        env:
+          MOODRING_NODE_TESTS: required
 
   static:
     name: Coding standards and static analysis

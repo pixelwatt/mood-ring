@@ -9,7 +9,7 @@
 		"node": ">=20"
 	},
 	"scripts": {
-		"build": "sass scss/mood-ring.scss dist/mood-ring.css --no-source-map --style=expanded",
+		"build": "node scripts/build.mjs",
 		"lint:css": "stylelint \"scss/**/*.scss\" --allow-empty-input",
 		"check": "npm run lint:css && npm run build"
 	},

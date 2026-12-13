@@ -34,6 +34,13 @@ add_action(
 - The chosen copy's `src/boot.php` returns a function. When it returns none, that is reported the same way, with the copy's folder and version, and Mood Ring does not load. No other copy is tried, because one copy's boot file has already run.
 - Below PHP 8.1 the signal never comes, so a product that draws its screens on the signal draws nothing there.
 
+The scheme is set by `data-moodring="example"`, either on the element that carries Mood Ring's scope or on an element around it.
+
+- The scope's own `data-moodring` always decides, whatever wraps it. A name with no scheme gives the neutral gray scheme, even inside a wrapper that names one.
+- A scope with no `data-moodring` of its own takes the scheme named around it, and every `data-moodring` around it must give the same name: a wrapper inside a wrapper, or a wrapper inside a scope that names its scheme. Every rule that matches then sets the same scheme.
+- When the names around a scope with none of its own differ, which scheme it takes is not defined.
+- A scope with no scheme anywhere takes the neutral gray scheme.
+
 ## Working on it
 
 ```sh

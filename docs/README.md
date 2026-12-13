@@ -32,7 +32,6 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 
 | Missing | Arrives with |
 | --- | --- |
-| The compiled stylesheet in `dist/`, and the check that it is up to date | MR-02 |
 | A local WordPress, the reference screen and browser tests | MR-08 |
 | Tagged releases, and the script a product uses to take a pinned copy | MR-09 |
 
@@ -40,7 +39,7 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 
 | Job | What it runs |
 | --- | --- |
-| Styles | `npm run check`: Stylelint, then the Sass build |
+| Styles | `npm run check`: Stylelint, then the Sass build, which `scripts/build.mjs` runs on the token files. Then it fails if `dist/` differs from what that build made |
 | Coding standards and static analysis | `composer lint` and `composer analyse` on PHP 8.1 |
 | Entry file | On PHP 7.4 and 8.0, the versions below the 8.1 floor: `php -l mood-ring.php`, the one file a site below PHP 8.1 reads, and `php tests/php/Loader/old-php.php`, which fails if that file does anything there |
 | Unit tests | `composer test` on every PHP version from 8.1 to 8.6 |
