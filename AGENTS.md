@@ -30,8 +30,10 @@ tokens/                 the decided values, as data
 scss/                   the stylesheet's source
 scss/tokens/            the only place a raw color, spacing or radius value may appear
 scss/adapters/cmb2/     the same components, output under CMB2's selectors
+mood-ring.php           the entry file every copy carries: PHP 7.4 must read it, and its code never changes once a release has shipped
 src/                    the PHP helpers                namespace MoodRing\V1\
 tests/php/Unit/         tests that need no WordPress
+tests/php/Loader/       what the loader's tests run: a stand-in site, and the check of the entry file below PHP 8.1
 dist/                   the compiled stylesheet, built by `npm run build` and committed (never edit by hand)
 ```
 

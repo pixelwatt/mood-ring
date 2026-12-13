@@ -15,14 +15,26 @@
  * fires `mood_ring_1_loaded`, once. No other copy's PHP runs. A product draws its screens on
  * that signal, and so draws nothing when the signal never comes.
  *
- * Three things hold for every copy of major version 1:
+ * Five things hold for every copy of major version 1:
  *
  * - PHP 7.4 can read this file, and below PHP 8.1 it does nothing: nothing is recorded, no
- *   hook is added and no other file is read.
+ *   hook is added, no other file is read and nothing is reported.
  * - The code below never changes. Every copy carries it, and the first copy included defines
  *   it for all of them, so an old copy's code may be the one that chooses a newer copy.
- * - A copy states its version in the header above, and its `src/boot.php` returns a function
- *   that takes the version, the folder and the address of the chosen copy.
+ * - A copy states its version in the header above. The version is three numbers, and the
+ *   first of them, the major, is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or
+ *   `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. No number in it has a
+ *   leading zero. Because the code below never changes, this form can never widen.
+ * - A copy's `src/boot.php` returns a function that takes the version, the folder and the
+ *   address of the chosen copy. When the chosen copy's returns no function, that is reported
+ *   and Mood Ring does not load. No other copy is tried, because one copy's boot file has
+ *   already run.
+ * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
+ *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
+ *   is not a string or is empty, an announcement that comes too late, a folder that lacks this
+ *   file or `src/boot.php`, and a version of any other form. One late copy is ignored without
+ *   a report: one announced where WordPress has defined `WP_SANDBOX_SCRAPING`, as it does
+ *   before it includes a plugin in order to activate it. That product did nothing wrong.
  *
  * @package MoodRing
  */
@@ -33,7 +45,17 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 * Announces one bundled copy of Mood Ring 1.
 	 *
 	 * Call it before `after_setup_theme` fires. A copy announced later is ignored. So is a folder
-	 * that does not hold a whole copy: this file with its version, and `src/boot.php`.
+	 * that does not hold a whole copy, which is this file and `src/boot.php`, and so is a copy
+	 * whose version is not one that major 1 accepts.
+	 *
+	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
+	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
+	 * and a folder or a version when the choice is made. A late copy is not reported where
+	 * WordPress has defined `WP_SANDBOX_SCRAPING`: it includes a plugin late in order to activate
+	 * it, so that copy is late through no fault of its product. It is ignored all the same.
+	 *
+	 * The chosen copy is reported too when its `src/boot.php` returns no function. Mood Ring
+	 * does not load then, and no other copy is tried.
 	 *
 	 * The version is read from the copy, never passed in, so that what a product says and what
 	 * it bundles cannot disagree. Of two copies with the same version, the first announced runs.
@@ -56,11 +78,35 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 		}
 
 		if ( ! is_string( $folder ) || ! is_string( $address ) || '' === $folder || '' === $address ) {
+			_doing_it_wrong(
+				'mood_ring_1_announce',
+				sprintf(
+					'Mood Ring 1 ignored a copy, because the folder and the address it is announced with must each be a string that is not empty. It was given %1$s as the folder and %2$s as the address.',
+					is_string( $folder ) ? '"' . esc_html( $folder ) . '"' : 'a value of type ' . esc_html( gettype( $folder ) ),
+					is_string( $address ) ? '"' . esc_html( $address ) . '"' : 'a value of type ' . esc_html( gettype( $address ) )
+				),
+				''
+			);
+
 			return;
 		}
 
 		// Too late. The choice is made as this hook starts to fire.
 		if ( false === $copies || did_action( 'after_setup_theme' ) ) {
+			// WordPress defines this constant before it includes a plugin in order to activate it,
+			// which it does after the hook. The constant decides only whether the report is made:
+			// the one return below is outside it, so a late copy is ignored either way.
+			if ( ! defined( 'WP_SANDBOX_SCRAPING' ) || ! constant( 'WP_SANDBOX_SCRAPING' ) ) {
+				_doing_it_wrong(
+					'mood_ring_1_announce',
+					sprintf(
+						'Mood Ring 1 ignored the copy in %s, because it was announced after the after_setup_theme hook began to fire. A copy is announced as its plugin\'s file or its theme\'s functions.php is included.',
+						esc_html( $folder )
+					),
+					''
+				);
+			}
+
 			return;
 		}
 
@@ -96,13 +142,35 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 						$entry = $copy['folder'] . '/mood-ring.php';
 
 						if ( ! is_readable( $entry ) || ! is_readable( $copy['folder'] . '/src/boot.php' ) ) {
+							_doing_it_wrong(
+								'mood_ring_1_announce',
+								sprintf(
+									'Mood Ring 1 ignored the copy in %s, because mood-ring.php or src/boot.php is missing from that folder or cannot be read.',
+									esc_html( $copy['folder'] )
+								),
+								''
+							);
+
 							continue;
 						}
 
 						// Read, not run: an entry file runs only when its own product includes it.
 						$stated = get_file_data( $entry, array( 'version' => 'Version' ) );
 
-						if ( 1 !== preg_match( '/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/D', $stated['version'] ) ) {
+						// Three numbers, the first of them 0 or 1, then at most -alpha, -beta or -rc and
+						// a number. None of the numbers has a leading zero. One pattern holds the form
+						// and the major, so neither can pass alone.
+						if ( 1 !== preg_match( '/^[01]\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.?(?:0|[1-9]\d*))?$/D', $stated['version'] ) ) {
+							_doing_it_wrong(
+								'mood_ring_1_announce',
+								sprintf(
+									'Mood Ring 1 ignored the copy in %1$s, whose version is "%2$s". A copy\'s version is three numbers, the first of them 0 or 1, and nothing may follow them but -alpha, -beta or -rc and a number: 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2. No number in it may have a leading zero.',
+									esc_html( $copy['folder'] ),
+									esc_html( $stated['version'] )
+								),
+								''
+							);
+
 							continue;
 						}
 
@@ -121,9 +189,22 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 
 					$boot = require $chosen['folder'] . '/src/boot.php';
 
-					if ( is_callable( $boot ) ) {
-						$boot( $chosen['version'], $chosen['folder'], $chosen['address'] );
+					// No other copy is tried, because one copy's boot file has already run.
+					if ( ! is_callable( $boot ) ) {
+						_doing_it_wrong(
+							'mood_ring_1_announce',
+							sprintf(
+								'Mood Ring 1 did not load. It chose the copy in %1$s, whose version is "%2$s", and that copy\'s src/boot.php did not return a function. No other copy was tried, because one copy\'s src/boot.php had already run.',
+								esc_html( $chosen['folder'] ),
+								esc_html( $chosen['version'] )
+							),
+							''
+						);
+
+						return;
 					}
+
+					$boot( $chosen['version'], $chosen['folder'], $chosen['address'] );
 				},
 				0
 			);

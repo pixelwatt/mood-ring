@@ -12,6 +12,8 @@ namespace MoodRing\V1;
 /**
  * Mood Ring applies only on screens a product marks. It never restyles a core screen or
  * another plugin's.
+ *
+ * A product calls `mark()` and nothing else here. The rest is marked `@internal`.
  */
 final class Screens {
 
@@ -56,6 +58,9 @@ final class Screens {
 	/**
 	 * Whether a product has marked this screen.
 	 *
+	 * @internal For Mood Ring's own use. It is not among the calls a product makes, and it can
+	 *           change or go in any release.
+	 *
 	 * @param string $screen The screen's id.
 	 */
 	public static function is_marked( string $screen ): bool {
@@ -67,6 +72,9 @@ final class Screens {
 	 *
 	 * More than one product can mark the same screen, such as an editor that holds a box from
 	 * each of them.
+	 *
+	 * @internal For Mood Ring's own use. It is not among the calls a product makes, and it can
+	 *           change or go in any release.
 	 *
 	 * @param string $screen The screen's id.
 	 * @return list<string>
