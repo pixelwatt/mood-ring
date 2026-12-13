@@ -140,6 +140,30 @@ final class StandInTest extends TestCase {
 	}
 
 	/**
+	 * Left out, the rules inside a condition stop applying and the others still do, in order. The
+	 * stylesheet itself keeps them, so the two views can tell a ring that is always there from one
+	 * that only a condition gives.
+	 */
+	public function test_rules_inside_a_condition_can_be_left_out(): void {
+		$css  = new Stylesheet( '.s { --a: base; --b: base; } @supports not (display: grid) { .s { --a: gated; } } .s { --c: after; } @media print { @supports (x: y) { .s { --b: deep; } } }' );
+		$bare = $css->without_conditions();
+		$path = self::scoped( 'x' );
+
+		$this->assertSame( 'gated', $css->custom_properties( $path )['--a'] );
+		$this->assertSame( 'deep', $css->custom_properties( $path )['--b'] );
+		$this->assertSame(
+			array(
+				'--a' => 'base',
+				'--b' => 'base',
+				'--c' => 'after',
+			),
+			$bare->custom_properties( $path )
+		);
+		$this->assertCount( 4, $css->rules, 'Leaving the conditions out does not change the stylesheet it came from.' );
+		$this->assertCount( 2, $bare->rules );
+	}
+
+	/**
 	 * A rule inside an at-rule the stand-in cannot read throws, so that it is never skipped in
 	 * silence. A statement at-rule it does not know throws too, and so does a nested rule.
 	 *

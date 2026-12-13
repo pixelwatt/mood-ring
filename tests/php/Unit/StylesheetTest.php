@@ -15,6 +15,7 @@ declare( strict_types=1 );
 namespace MoodRing\Tests\Unit;
 
 use MoodRing\Tests\Unit\Css\Stylesheet;
+use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
 
 // phpcs:disable WordPress.PHP.DiscouragedPHPFunctions -- Stylelint, git and the CI step run in their own processes.
@@ -78,6 +79,21 @@ final class StylesheetTest extends TestCase {
 	private static ?Stylesheet $css = null;
 
 	/**
+	 * The compiled stylesheet with every rule inside @media or @supports left out.
+	 *
+	 * @var Stylesheet|null
+	 */
+	private static ?Stylesheet $unconditional = null;
+
+	/**
+	 * Whether css() gives the stylesheet with its conditional rules left out. Set only by
+	 * holds_with_and_without_conditions().
+	 *
+	 * @var bool
+	 */
+	private static bool $conditions_left_out = false;
+
+	/**
 	 * The repository's root.
 	 */
 	private static function root(): string {
@@ -85,11 +101,51 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
-	 * The compiled stylesheet, read once.
+	 * The compiled stylesheet, read once, with every rule in it. A test that scans the rules
+	 * reads this one, so that a rule inside a condition is scanned too.
 	 */
-	private static function css(): Stylesheet {
+	private static function compiled(): Stylesheet {
 		self::$css ??= Stylesheet::from_file( self::root() . '/dist/mood-ring.css' );
 		return self::$css;
+	}
+
+	/**
+	 * The stylesheet a value is read from: every rule applied, or, inside
+	 * holds_with_and_without_conditions(), the rules inside a condition left out.
+	 */
+	private static function css(): Stylesheet {
+		if ( self::$conditions_left_out ) {
+			self::$unconditional ??= self::compiled()->without_conditions();
+			return self::$unconditional;
+		}
+		return self::compiled();
+	}
+
+	/**
+	 * Runs a check twice: with every rule inside @media or @supports applied, and with them all
+	 * left out. The stand-in does not evaluate a condition, so a value that must hold has to be
+	 * right at both ends: a ring or a scheme that only a condition gives fails the second run,
+	 * and one that a condition takes away fails the first (second review of pull request 16,
+	 * finding 1).
+	 *
+	 * @param callable $check The assertions. It reads the stylesheet through css().
+	 * @phpstan-param callable(): void $check
+	 * @throws ExpectationFailedException When the check fails in either view, with the view named.
+	 */
+	private function holds_with_and_without_conditions( callable $check ): void {
+		foreach ( array(
+			'With the rules in @media and @supports applied' => false,
+			'With the rules in @media and @supports left out' => true,
+		) as $view => $left_out ) {
+			self::$conditions_left_out = $left_out;
+			try {
+				$check();
+			} catch ( ExpectationFailedException $failure ) {
+				throw new ExpectationFailedException( "$view: " . $failure->getMessage(), $failure->getComparisonFailure(), $failure );
+			} finally {
+				self::$conditions_left_out = false;
+			}
+		}
 	}
 
 	/**
@@ -271,20 +327,78 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
-	 * Every place a scope can stand: with each scheme, with no scheme, and with a name that has
-	 * no scheme. Each gives the lead's step 600 it must take.
+	 * Every place a scope can stand: with no scheme, with a name that has none, and with each
+	 * scheme, the name on a wrapper, on the scope itself, and on the scope inside a wrapper that
+	 * names another. Each gives the lead's step 600 it must take. Since round two the scope's own
+	 * attribute has rules of its own, so each name is placed on both (second review of pull
+	 * request 16, finding 3).
 	 *
 	 * @return array<string, array{0: list<Node>, 1: string}>
 	 */
 	private static function contexts(): array {
-		$out = array(
-			'no scheme'      => array( self::path( null ), self::NEUTRAL_LEAD ),
-			'unknown scheme' => array( self::path( 'acme' ), self::NEUTRAL_LEAD ),
+		$names = array_keys( self::schemes() );
+		$out   = array(
+			'no scheme'                                => array( self::path( null ), self::NEUTRAL_LEAD ),
+			'an unknown name on a wrapper'             => array( self::path( 'acme' ), self::NEUTRAL_LEAD ),
+			'an unknown name on the scope'             => array( self::path( 'acme', 'scope' ), self::NEUTRAL_LEAD ),
+			"an unknown name in a {$names[0]} wrapper" => array( self::nested( null, $names[0], 'acme' ), self::NEUTRAL_LEAD ),
 		);
-		foreach ( self::schemes() as $name => $scheme ) {
-			$out[ $name ] = array( self::path( $name ), self::palette_families()[ $scheme['lead'] ]['600'] ?? '' );
+		foreach ( $names as $index => $name ) {
+			$lead                                   = self::lead_600( $name );
+			$other                                  = $names[ ( $index + 1 ) % count( $names ) ];
+			$out[ "$name on a wrapper" ]            = array( self::path( $name ), $lead );
+			$out[ "$name on the scope" ]            = array( self::path( $name, 'scope' ), $lead );
+			$out[ "$name on the scope, in $other" ] = array( self::nested( null, $other, $name ), $lead );
 		}
 		return $out;
+	}
+
+	/**
+	 * A scheme's lead at step 600, in lower case.
+	 *
+	 * @param string $scheme A product's name.
+	 */
+	private static function lead_600( string $scheme ): string {
+		return strtolower( self::palette_families()[ self::schemes()[ $scheme ]['lead'] ]['600'] ?? '' );
+	}
+
+	/**
+	 * The lead's step 600 that the README's rules for data-moodring give the nearest scope on a
+	 * path: the scope's own name decides, and a name with no scheme is the neutral gray. With
+	 * none of its own, the names around it decide when they are all the same, and a scope with
+	 * no name anywhere is neutral. Null where the names around it differ, which the README
+	 * leaves undefined, or where the path has no scope.
+	 *
+	 * @param array $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function expected_lead( array $path ): ?string {
+		$scope = null;
+		foreach ( $path as $index => $node ) {
+			$scope = in_array( self::SCOPE, $node['classes'], true ) ? $index : $scope;
+		}
+		if ( null === $scope ) {
+			return null;
+		}
+		$known = array_keys( self::schemes() );
+		$own   = $path[ $scope ]['attrs']['data-moodring'] ?? null;
+		if ( null !== $own ) {
+			return in_array( $own, $known, true ) ? self::lead_600( $own ) : self::NEUTRAL_LEAD;
+		}
+		$around = array();
+		foreach ( array_slice( $path, 0, $scope ) as $node ) {
+			if ( isset( $node['attrs']['data-moodring'] ) ) {
+				$around[ $node['attrs']['data-moodring'] ] = true;
+			}
+		}
+		if ( array() === $around ) {
+			return self::NEUTRAL_LEAD;
+		}
+		if ( count( $around ) > 1 ) {
+			return null;
+		}
+		$name = (string) array_key_first( $around );
+		return in_array( $name, $known, true ) ? self::lead_600( $name ) : self::NEUTRAL_LEAD;
 	}
 
 	/**
@@ -304,30 +418,34 @@ final class StylesheetTest extends TestCase {
 	 * and Palette).
 	 */
 	public function test_every_palette_step_gray_and_status_color_is_a_moodring_custom_property(): void {
-		$palette = self::tokens( 'palette' );
-		$props   = self::props( self::path( null ) );
-		$checked = 0;
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$palette = self::tokens( 'palette' );
+				$props   = self::props( self::path( null ) );
+				$checked = 0;
 
-		foreach ( self::palette_families() as $family => $steps ) {
-			$this->assertCount( 11, $steps, "The palette gives $family eleven steps." );
-			foreach ( $steps as $step => $hex ) {
-				$this->assertSame( strtolower( $hex ), $props[ "--moodring-$family-$step" ] ?? null, "--moodring-$family-$step" );
-				++$checked;
+				foreach ( self::palette_families() as $family => $steps ) {
+					$this->assertCount( 11, $steps, "The palette gives $family eleven steps." );
+					foreach ( $steps as $step => $hex ) {
+						$this->assertSame( strtolower( $hex ), $props[ "--moodring-$family-$step" ] ?? null, "--moodring-$family-$step" );
+						++$checked;
+					}
+				}
+				foreach ( $palette['neutral']['gray'] as $step => $hex ) {
+					$this->assertSame( strtolower( $hex ), $props[ "--moodring-gray-$step" ] ?? null, "--moodring-gray-$step" );
+					++$checked;
+				}
+				$this->assertSame( strtolower( $palette['neutral']['white'] ), $props['--moodring-white'] ?? null, '--moodring-white' );
+				foreach ( $palette['status'] as $name => $hex ) {
+					$this->assertSame( strtolower( $hex ), $props[ "--moodring-status-$name" ] ?? null, "--moodring-status-$name" );
+					++$checked;
+				}
+				foreach ( $palette['text'] as $name => $hex ) {
+					$this->assertSame( strtolower( $hex ), $props[ "--moodring-text-$name" ] ?? null, "--moodring-text-$name" );
+				}
+				$this->assertSame( 9 * 11 + 13 + 4, $checked, 'Nine families of eleven steps, thirteen grays and four status colors.' );
 			}
-		}
-		foreach ( $palette['neutral']['gray'] as $step => $hex ) {
-			$this->assertSame( strtolower( $hex ), $props[ "--moodring-gray-$step" ] ?? null, "--moodring-gray-$step" );
-			++$checked;
-		}
-		$this->assertSame( strtolower( $palette['neutral']['white'] ), $props['--moodring-white'] ?? null, '--moodring-white' );
-		foreach ( $palette['status'] as $name => $hex ) {
-			$this->assertSame( strtolower( $hex ), $props[ "--moodring-status-$name" ] ?? null, "--moodring-status-$name" );
-			++$checked;
-		}
-		foreach ( $palette['text'] as $name => $hex ) {
-			$this->assertSame( strtolower( $hex ), $props[ "--moodring-text-$name" ] ?? null, "--moodring-text-$name" );
-		}
-		$this->assertSame( 9 * 11 + 13 + 4, $checked, 'Nine families of eleven steps, thirteen grays and four status colors.' );
+		);
 	}
 
 	/**
@@ -337,48 +455,52 @@ final class StylesheetTest extends TestCase {
 	 * Tokens, decisions 7 and 14).
 	 */
 	public function test_spacing_type_weights_radius_and_control_height_are_custom_properties_with_the_decided_values(): void {
-		$primitives = self::tokens( 'primitives' );
-		$props      = self::props( self::path( null ) );
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$primitives = self::tokens( 'primitives' );
+				$props      = self::props( self::path( null ) );
 
-		$this->assertSame( array( '4px', '8px', '12px', '16px', '24px', '32px', '48px' ), $primitives['spacing'], 'Decision 14 spacing.' );
-		$this->assertSame( array( '12px', '13px', '14px', '16px', '23px' ), $primitives['type']['sizes'], 'Decision 14 type sizes.' );
+				$this->assertSame( array( '4px', '8px', '12px', '16px', '24px', '32px', '48px' ), $primitives['spacing'], 'Decision 14 spacing.' );
+				$this->assertSame( array( '12px', '13px', '14px', '16px', '23px' ), $primitives['type']['sizes'], 'Decision 14 type sizes.' );
 
-		foreach ( $primitives['spacing'] as $index => $value ) {
-			$this->assertSame( $value, $props[ '--moodring-space-' . ( $index + 1 ) ] ?? null, 'Spacing step ' . ( $index + 1 ) );
-		}
-		$this->assertArrayNotHasKey( '--moodring-space-' . ( count( $primitives['spacing'] ) + 1 ), $props, 'No spacing step beyond the decided ones.' );
+				foreach ( $primitives['spacing'] as $index => $value ) {
+					$this->assertSame( $value, $props[ '--moodring-space-' . ( $index + 1 ) ] ?? null, 'Spacing step ' . ( $index + 1 ) );
+				}
+				$this->assertArrayNotHasKey( '--moodring-space-' . ( count( $primitives['spacing'] ) + 1 ), $props, 'No spacing step beyond the decided ones.' );
 
-		foreach ( $primitives['type']['sizes'] as $index => $value ) {
-			$this->assertSame( $value, $props[ '--moodring-font-size-' . ( $index + 1 ) ] ?? null, 'Type size ' . ( $index + 1 ) );
-		}
-		$this->assertArrayNotHasKey( '--moodring-font-size-' . ( count( $primitives['type']['sizes'] ) + 1 ), $props, 'No type size beyond the decided ones.' );
-		$this->assertSame( $primitives['type']['body_size'], $props['--moodring-font-size-body'] ?? null );
-		$this->assertSame( $primitives['type']['page_title_size'], $props['--moodring-font-size-page-title'] ?? null );
+				foreach ( $primitives['type']['sizes'] as $index => $value ) {
+					$this->assertSame( $value, $props[ '--moodring-font-size-' . ( $index + 1 ) ] ?? null, 'Type size ' . ( $index + 1 ) );
+				}
+				$this->assertArrayNotHasKey( '--moodring-font-size-' . ( count( $primitives['type']['sizes'] ) + 1 ), $props, 'No type size beyond the decided ones.' );
+				$this->assertSame( $primitives['type']['body_size'], $props['--moodring-font-size-body'] ?? null );
+				$this->assertSame( $primitives['type']['page_title_size'], $props['--moodring-font-size-page-title'] ?? null );
 
-		$this->assertSame( array( 400, 600 ), $primitives['type']['weights'], 'Spec, Tokens: weights 400 and 600.' );
-		$this->assertSame(
-			array(
-				'control' => '2px',
-				'panel'   => '3px',
-			),
-			$primitives['radius'],
-			'Decision 7: 2px on controls, 3px on panels.'
+				$this->assertSame( array( 400, 600 ), $primitives['type']['weights'], 'Spec, Tokens: weights 400 and 600.' );
+				$this->assertSame(
+					array(
+						'control' => '2px',
+						'panel'   => '3px',
+					),
+					$primitives['radius'],
+					'Decision 7: 2px on controls, 3px on panels.'
+				);
+				$this->assertSame( '24px', $primitives['target_size']['min'], 'Spec, Accessibility: targets of at least 24 by 24 pixels.' );
+
+				foreach ( $primitives['type']['weights'] as $weight ) {
+					$this->assertSame( (string) $weight, $props[ "--moodring-font-weight-$weight" ] ?? null, "Weight $weight" );
+				}
+
+				$this->assertSame( '40px', $primitives['control_height'] );
+				$this->assertSame( $primitives['control_height'], $props['--moodring-control-height'] ?? null );
+				$this->assertSame( '2px', $props['--moodring-radius-control'] ?? null );
+				$this->assertSame( '3px', $props['--moodring-radius-panel'] ?? null );
+				$this->assertSame( '24px', $props['--moodring-target-min'] ?? null );
+				$this->assertSame( '400', $props['--moodring-font-weight-400'] ?? null );
+				$this->assertSame( '600', $props['--moodring-font-weight-600'] ?? null );
+				$this->assertSame( $primitives['focus_ring']['width'], $props['--moodring-focus-ring-width'] ?? null );
+				$this->assertSame( $primitives['focus_ring']['offset'], $props['--moodring-focus-ring-offset'] ?? null );
+			}
 		);
-		$this->assertSame( '24px', $primitives['target_size']['min'], 'Spec, Accessibility: targets of at least 24 by 24 pixels.' );
-
-		foreach ( $primitives['type']['weights'] as $weight ) {
-			$this->assertSame( (string) $weight, $props[ "--moodring-font-weight-$weight" ] ?? null, "Weight $weight" );
-		}
-
-		$this->assertSame( '40px', $primitives['control_height'] );
-		$this->assertSame( $primitives['control_height'], $props['--moodring-control-height'] ?? null );
-		$this->assertSame( '2px', $props['--moodring-radius-control'] ?? null );
-		$this->assertSame( '3px', $props['--moodring-radius-panel'] ?? null );
-		$this->assertSame( '24px', $props['--moodring-target-min'] ?? null );
-		$this->assertSame( '400', $props['--moodring-font-weight-400'] ?? null );
-		$this->assertSame( '600', $props['--moodring-font-weight-600'] ?? null );
-		$this->assertSame( $primitives['focus_ring']['width'], $props['--moodring-focus-ring-width'] ?? null );
-		$this->assertSame( $primitives['focus_ring']['offset'], $props['--moodring-focus-ring-offset'] ?? null );
 	}
 
 	/**
@@ -386,9 +508,13 @@ final class StylesheetTest extends TestCase {
 	 * Spec, Tokens).
 	 */
 	public function test_the_font_is_wp_admins_own_stack_at_the_body_size(): void {
-		$scope = self::path( null );
-		$this->assertSame( self::WP_ADMIN_FONT, self::css()->value( $scope, 'font-family' ) );
-		$this->assertSame( '13px', self::css()->value( $scope, 'font-size' ) );
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$scope = self::path( null );
+				$this->assertSame( self::WP_ADMIN_FONT, self::css()->value( $scope, 'font-family' ) );
+				$this->assertSame( '13px', self::css()->value( $scope, 'font-size' ) );
+			}
+		);
 	}
 
 	/**
@@ -404,12 +530,16 @@ final class StylesheetTest extends TestCase {
 	 * @phpstan-param list<string> $classes
 	 */
 	public function test_the_font_is_wp_admins_own_stack_on_everything_in_the_scope( string $tag, array $classes ): void {
-		foreach ( self::contexts() as $name => [ $scope ] ) {
-			foreach ( array( array(), array( 'hover' ), array( 'focus', 'focus-visible' ), array( 'checked' ), array( 'disabled' ) ) as $states ) {
-				$path = array_merge( $scope, array( Stylesheet::node( 'div', array( 'moodring-field' ) ), Stylesheet::node( $tag, $classes, array(), $states ) ) );
-				$this->assertSame( self::WP_ADMIN_FONT, self::css()->inherited_value( $path, 'font-family' ), "$name: a $tag (" . implode( ' ', $states ) . ") is in wp-admin's stack." );
+		$this->holds_with_and_without_conditions(
+			function () use ( $tag, $classes ): void {
+				foreach ( self::contexts() as $name => [ $scope ] ) {
+					foreach ( array( array(), array( 'hover' ), array( 'focus', 'focus-visible' ), array( 'checked' ), array( 'disabled' ) ) as $states ) {
+						$path = array_merge( $scope, array( Stylesheet::node( 'div', array( 'moodring-field' ) ), Stylesheet::node( $tag, $classes, array(), $states ) ) );
+						$this->assertSame( self::WP_ADMIN_FONT, self::css()->inherited_value( $path, 'font-family' ), "$name: a $tag (" . implode( ' ', $states ) . ") is in wp-admin's stack." );
+					}
+				}
 			}
-		}
+		);
 	}
 
 	/**
@@ -480,26 +610,30 @@ final class StylesheetTest extends TestCase {
 	 * @param string $where  Where data-moodring sits.
 	 */
 	public function test_a_scheme_sets_the_lead_and_support_tokens_inside_its_wrapper( string $scheme, string $where ): void {
-		$families = self::palette_families();
-		$chosen   = self::schemes()[ $scheme ];
-		$this->assertCount( 2, $chosen['support'] );
+		$this->holds_with_and_without_conditions(
+			function () use ( $scheme, $where ): void {
+				$families = self::palette_families();
+				$chosen   = self::schemes()[ $scheme ];
+				$this->assertCount( 2, $chosen['support'] );
 
-		$named = array(
-			'lead'      => $chosen['lead'],
-			'support-1' => $chosen['support'][0],
-			'support-2' => $chosen['support'][1],
-		);
-		foreach ( array(
-			'the scope'       => array(),
-			'a control in it' => array( Stylesheet::node( 'input' ) ),
-		) as $what => $inside ) {
-			$props = self::props( self::path( $scheme, $where, $inside ) );
-			foreach ( $named as $role => $family ) {
-				foreach ( $families[ $family ] as $step => $hex ) {
-					$this->assertSame( strtolower( $hex ), $props[ "--moodring-$role-$step" ] ?? null, "$scheme, $what: --moodring-$role-$step is $family $step" );
+				$named = array(
+					'lead'      => $chosen['lead'],
+					'support-1' => $chosen['support'][0],
+					'support-2' => $chosen['support'][1],
+				);
+				foreach ( array(
+					'the scope'       => array(),
+					'a control in it' => array( Stylesheet::node( 'input' ) ),
+				) as $what => $inside ) {
+					$props = self::props( self::path( $scheme, $where, $inside ) );
+					foreach ( $named as $role => $family ) {
+						foreach ( $families[ $family ] as $step => $hex ) {
+							$this->assertSame( strtolower( $hex ), $props[ "--moodring-$role-$step" ] ?? null, "$scheme, $what: --moodring-$role-$step is $family $step" );
+						}
+					}
 				}
 			}
-		}
+		);
 	}
 
 	/**
@@ -527,23 +661,27 @@ final class StylesheetTest extends TestCase {
 	 * @param string $scheme The product's name.
 	 */
 	public function test_a_scheme_sets_nothing_outside_its_wrapper( string $scheme ): void {
-		$wrapper = array(
-			Stylesheet::node( 'html' ),
-			Stylesheet::node( 'body', array( 'wp-admin' ) ),
-			Stylesheet::node( 'div', array( 'wrap' ), array( 'data-moodring' => $scheme ) ),
-		);
-		$this->assertSame( array(), self::props( $wrapper ), 'The wrapper itself, with no scope, takes no --moodring- token.' );
+		$this->holds_with_and_without_conditions(
+			function () use ( $scheme ): void {
+				$wrapper = array(
+					Stylesheet::node( 'html' ),
+					Stylesheet::node( 'body', array( 'wp-admin' ) ),
+					Stylesheet::node( 'div', array( 'wrap' ), array( 'data-moodring' => $scheme ) ),
+				);
+				$this->assertSame( array(), self::props( $wrapper ), 'The wrapper itself, with no scope, takes no --moodring- token.' );
 
-		$beside = array_merge( $wrapper, array( Stylesheet::node( 'div', array( 'postbox' ) ), Stylesheet::node( 'input' ) ) );
-		$this->assertSame( array(), self::props( $beside ), 'A control in the wrapper but outside a scope takes no --moodring- token.' );
+				$beside = array_merge( $wrapper, array( Stylesheet::node( 'div', array( 'postbox' ) ), Stylesheet::node( 'input' ) ) );
+				$this->assertSame( array(), self::props( $beside ), 'A control in the wrapper but outside a scope takes no --moodring- token.' );
 
-		$sibling = array(
-			Stylesheet::node( 'html' ),
-			Stylesheet::node( 'body', array( 'wp-admin' ) ),
-			Stylesheet::node( 'div', array( self::SCOPE ) ),
+				$sibling = array(
+					Stylesheet::node( 'html' ),
+					Stylesheet::node( 'body', array( 'wp-admin' ) ),
+					Stylesheet::node( 'div', array( self::SCOPE ) ),
+				);
+				$this->assertSame( self::NEUTRAL_LEAD, self::props( $sibling )['--moodring-lead-600'] ?? null, 'A scope outside the wrapper keeps the neutral lead.' );
+				$this->assert_scheme( null, $sibling, "A scope outside the $scheme wrapper" );
+			}
 		);
-		$this->assertSame( self::NEUTRAL_LEAD, self::props( $sibling )['--moodring-lead-600'] ?? null, 'A scope outside the wrapper keeps the neutral lead.' );
-		$this->assert_scheme( null, $sibling, "A scope outside the $scheme wrapper" );
 	}
 
 	/**
@@ -557,12 +695,16 @@ final class StylesheetTest extends TestCase {
 	 * @phpstan-param list<Node> $path
 	 */
 	public function test_a_scope_with_no_scheme_takes_the_neutral_gray_70_lead( array $path ): void {
-		$props = self::props( $path );
-		$this->assertSame( self::NEUTRAL_LEAD, strtolower( self::tokens( 'palette' )['neutral']['gray']['70'] ) );
-		$this->assertSame( self::NEUTRAL_LEAD, $props['--moodring-lead-600'] ?? null );
-		$this->assertSame( self::NEUTRAL_LEAD, $props['--moodring-fill'] ?? null );
-		$this->assertSame( '#ffffff', $props['--moodring-on-fill'] ?? null );
-		$this->assertSame( self::NEUTRAL_LEAD, $props['--moodring-focus-ring-color'] ?? null );
+		$this->holds_with_and_without_conditions(
+			function () use ( $path ): void {
+				$props = self::props( $path );
+				$this->assertSame( self::NEUTRAL_LEAD, strtolower( self::tokens( 'palette' )['neutral']['gray']['70'] ) );
+				$this->assertSame( self::NEUTRAL_LEAD, $props['--moodring-lead-600'] ?? null );
+				$this->assertSame( self::NEUTRAL_LEAD, $props['--moodring-fill'] ?? null );
+				$this->assertSame( '#ffffff', $props['--moodring-on-fill'] ?? null );
+				$this->assertSame( self::NEUTRAL_LEAD, $props['--moodring-focus-ring-color'] ?? null );
+			}
+		);
 	}
 
 	/**
@@ -598,20 +740,24 @@ final class StylesheetTest extends TestCase {
 	 * @phpstan-param list<Node> $path
 	 */
 	public function test_a_scope_with_no_scheme_sets_every_scheme_token_from_the_grays( array $path ): void {
-		$props   = self::props( $path );
-		$grays   = array_map( 'strtolower', self::tokens( 'palette' )['neutral']['gray'] );
-		$schemed = self::props( self::path( 'method' ) );
-		foreach ( array_keys( $schemed ) as $token ) {
-			$this->assertArrayHasKey( $token, $props, "A Method scope has $token, so a scope with no scheme has it too." );
-		}
-		foreach ( self::ROLES as $role ) {
-			foreach ( array_keys( self::NEUTRAL_STEPS ) as $step ) {
-				$this->assertContains( $props[ "--moodring-$role-$step" ] ?? null, $grays, "--moodring-$role-$step is one of wp-admin's grays." );
+		$this->holds_with_and_without_conditions(
+			function () use ( $path ): void {
+				$props   = self::props( $path );
+				$grays   = array_map( 'strtolower', self::tokens( 'palette' )['neutral']['gray'] );
+				$schemed = self::props( self::path( 'method' ) );
+				foreach ( array_keys( $schemed ) as $token ) {
+					$this->assertArrayHasKey( $token, $props, "A Method scope has $token, so a scope with no scheme has it too." );
+				}
+				foreach ( self::ROLES as $role ) {
+					foreach ( array_keys( self::NEUTRAL_STEPS ) as $step ) {
+						$this->assertContains( $props[ "--moodring-$role-$step" ] ?? null, $grays, "--moodring-$role-$step is one of wp-admin's grays." );
+					}
+				}
+				$this->assertSame( self::NEUTRAL_LEAD, $grays['70'] );
+				$this->assertSame( '70', self::NEUTRAL_STEPS['600'], 'Gray-70 is the neutral step 600, as settled.' );
+				$this->assert_scheme( null, $path, 'A scope with no scheme' );
 			}
-		}
-		$this->assertSame( self::NEUTRAL_LEAD, $grays['70'] );
-		$this->assertSame( '70', self::NEUTRAL_STEPS['600'], 'Gray-70 is the neutral step 600, as settled.' );
-		$this->assert_scheme( null, $path, 'A scope with no scheme' );
+		);
 	}
 
 	/**
@@ -620,19 +766,23 @@ final class StylesheetTest extends TestCase {
 	 * lighter than the one before it (Spec, Palette).
 	 */
 	public function test_the_neutral_steps_keep_the_palettes_text_rules_and_order(): void {
-		$props = self::props( self::path( null ) );
-		$dark  = strtolower( self::tokens( 'palette' )['text']['dark'] );
-		$last  = null;
-		foreach ( array_keys( self::NEUTRAL_STEPS ) as $step ) {
-			$hex   = $props[ "--moodring-lead-$step" ] ?? '';
-			$text  = (int) $step <= 500 ? $dark : '#ffffff';
-			$ratio = self::contrast( $text, $hex );
-			$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( 'Step %s, %s, with %s text: %.2f:1.', $step, $hex, $text, $ratio ) );
-			if ( null !== $last ) {
-				$this->assertLessThanOrEqual( $last, self::luminance( $hex ), "Step $step is no lighter than the step before it." );
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$props = self::props( self::path( null ) );
+				$dark  = strtolower( self::tokens( 'palette' )['text']['dark'] );
+				$last  = null;
+				foreach ( array_keys( self::NEUTRAL_STEPS ) as $step ) {
+					$hex   = $props[ "--moodring-lead-$step" ] ?? '';
+					$text  = (int) $step <= 500 ? $dark : '#ffffff';
+					$ratio = self::contrast( $text, $hex );
+					$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( 'Step %s, %s, with %s text: %.2f:1.', $step, $hex, $text, $ratio ) );
+					if ( null !== $last ) {
+						$this->assertLessThanOrEqual( $last, self::luminance( $hex ), "Step $step is no lighter than the step before it." );
+					}
+					$last = self::luminance( $hex );
+				}
 			}
-			$last = self::luminance( $hex );
-		}
+		);
 	}
 
 	/**
@@ -646,14 +796,18 @@ final class StylesheetTest extends TestCase {
 	 * @param string|null $wrapper The wrapper's data-moodring.
 	 */
 	public function test_a_scopes_own_scheme_decides_whatever_wraps_it( string $own, ?string $wrapper ): void {
-		$label = 'A ' . ( $wrapper ?? 'plain' ) . " wrapper around a $own scope";
-		foreach ( array(
-			'parent'      => self::nested( null, $wrapper, $own ),
-			'further out' => self::nested( $wrapper, null, $own ),
-		) as $where => $path ) {
-			$this->assert_scheme( $own, $path, "$label, wrapper as its $where" );
-			$this->assert_scheme( $own, array_merge( $path, array( Stylesheet::node( 'input' ) ) ), "$label, wrapper as its $where, a control in it" );
-		}
+		$this->holds_with_and_without_conditions(
+			function () use ( $own, $wrapper ): void {
+				$label = 'A ' . ( $wrapper ?? 'plain' ) . " wrapper around a $own scope";
+				foreach ( array(
+					'parent'      => self::nested( null, $wrapper, $own ),
+					'further out' => self::nested( $wrapper, null, $own ),
+				) as $where => $path ) {
+					$this->assert_scheme( $own, $path, "$label, wrapper as its $where" );
+					$this->assert_scheme( $own, array_merge( $path, array( Stylesheet::node( 'input' ) ) ), "$label, wrapper as its $where, a control in it" );
+				}
+			}
+		);
 	}
 
 	/**
@@ -681,15 +835,66 @@ final class StylesheetTest extends TestCase {
 	 * @param string $wrapper The wrapper's scheme.
 	 */
 	public function test_a_wrapper_decides_only_for_a_scope_with_no_attribute_of_its_own( string $wrapper ): void {
-		$this->assert_scheme( $wrapper, self::nested( null, $wrapper, null ), "A plain scope in a $wrapper wrapper" );
-		foreach ( array( 'acme', '', strtoupper( $wrapper ), "$wrapper-x" ) as $own ) {
-			foreach ( array(
-				'parent'      => self::nested( null, $wrapper, $own ),
-				'further out' => self::nested( $wrapper, null, $own ),
-			) as $where => $path ) {
-				$this->assert_scheme( null, $path, "A scope named \"$own\" with a $wrapper wrapper as its $where" );
+		$this->holds_with_and_without_conditions(
+			function () use ( $wrapper ): void {
+				$this->assert_scheme( $wrapper, self::nested( null, $wrapper, null ), "A plain scope in a $wrapper wrapper" );
+				foreach ( array( 'acme', '', strtoupper( $wrapper ), "$wrapper-x" ) as $own ) {
+					foreach ( array(
+						'parent'      => self::nested( null, $wrapper, $own ),
+						'further out' => self::nested( $wrapper, null, $own ),
+					) as $where => $path ) {
+						$this->assert_scheme( null, $path, "A scope named \"$own\" with a $wrapper wrapper as its $where" );
+					}
+				}
 			}
-		}
+		);
+	}
+
+	/**
+	 * Nesting is supported when every data-moodring around and on a scope gives the same name: a
+	 * wrapper inside a wrapper, a wrapper inside a scope that names its scheme, and a scope with
+	 * no name of its own inside either. The scope, a control in it and the ring on a focused
+	 * control all take that scheme, and so does every scope on the way down (issue 2, "Settled
+	 * after the second review". README, data-moodring).
+	 *
+	 * @dataProvider scheme_names
+	 *
+	 * @param string $scheme The name every data-moodring gives.
+	 */
+	public function test_the_same_name_nested_gives_that_scheme( string $scheme ): void {
+		$this->holds_with_and_without_conditions(
+			function () use ( $scheme ): void {
+				$lead    = self::lead_600( $scheme );
+				$named   = array( 'data-moodring' => $scheme );
+				$wrapper = Stylesheet::node( 'div', array( 'postbox' ), $named );
+				$plain   = Stylesheet::node( 'div', array( self::SCOPE ) );
+				$scope   = Stylesheet::node( 'div', array( self::SCOPE ), $named );
+				$cases   = array(
+					'a wrapper inside a wrapper, around a plain scope'      => array( $wrapper, $wrapper, $plain ),
+					'a wrapper inside a wrapper, around a scope naming it' => array( $wrapper, $wrapper, $scope ),
+					'a plain scope inside a scope that names it'           => array( $scope, $plain ),
+					'a wrapper inside a scope that names it, around a plain scope' => array( $scope, $wrapper, $plain ),
+					'a scope naming it inside a scope that names it'       => array( $scope, $scope ),
+					'a plain scope inside a plain scope inside a wrapper'  => array( $wrapper, $plain, $plain ),
+					'a plain scope inside a wrapper inside a scope inside a wrapper' => array( $wrapper, $scope, $wrapper, $plain ),
+				);
+				foreach ( $cases as $label => $nodes ) {
+					$path = array_merge( array( Stylesheet::node( 'html' ), Stylesheet::node( 'body', array( 'wp-admin' ) ) ), $nodes );
+					$this->assertSame( $lead, self::expected_lead( $path ), "The README's rules give $label the $scheme lead." );
+					$length = count( $path );
+					for ( $depth = 3; $depth <= $length; $depth++ ) {
+						$prefix = array_slice( $path, 0, $depth );
+						if ( in_array( self::SCOPE, end( $prefix )['classes'], true ) ) {
+							$this->assert_scheme( $scheme, $prefix, "$scheme, $label, the scope at depth $depth" );
+						}
+					}
+					$this->assert_scheme( $scheme, array_merge( $path, array( Stylesheet::node( 'input' ) ) ), "$scheme, $label, a control in it" );
+					$focused = array_merge( $path, array( Stylesheet::node( 'div', array( 'moodring-field' ) ), Stylesheet::node( 'button', array(), array(), array( 'focus', 'focus-visible' ) ) ) );
+					$this->assert_ring( $focused, $lead, "$scheme, $label, a focused button" );
+					$this->assert_ring( array_merge( array_slice( $path, 0, -1 ), array( Stylesheet::node( 'div', end( $path )['classes'], end( $path )['attrs'], array( 'focus', 'focus-visible' ) ) ) ), $lead, "$scheme, $label, the focused scope" );
+				}
+			}
+		);
 	}
 
 	/**
@@ -701,13 +906,17 @@ final class StylesheetTest extends TestCase {
 	 * @param string $scheme The product's name.
 	 */
 	public function test_the_fill_is_the_lead_step_600_with_white_text( string $scheme ): void {
-		$this->assertSame( '600', self::tokens( 'schemes' )['fill_step'] );
-		$lead = self::schemes()[ $scheme ]['lead'];
-		foreach ( array( 'scope', 'wrapper' ) as $where ) {
-			$props = self::props( self::path( $scheme, $where ) );
-			$this->assertSame( strtolower( self::palette_families()[ $lead ]['600'] ?? '' ), $props['--moodring-fill'] ?? null, "$scheme on the $where: the fill is $lead 600." );
-			$this->assertSame( '#ffffff', $props['--moodring-on-fill'] ?? null, "$scheme on the $where: text on the fill is white." );
-		}
+		$this->holds_with_and_without_conditions(
+			function () use ( $scheme ): void {
+				$this->assertSame( '600', self::tokens( 'schemes' )['fill_step'] );
+				$lead = self::schemes()[ $scheme ]['lead'];
+				foreach ( array( 'scope', 'wrapper' ) as $where ) {
+					$props = self::props( self::path( $scheme, $where ) );
+					$this->assertSame( strtolower( self::palette_families()[ $lead ]['600'] ?? '' ), $props['--moodring-fill'] ?? null, "$scheme on the $where: the fill is $lead 600." );
+					$this->assertSame( '#ffffff', $props['--moodring-on-fill'] ?? null, "$scheme on the $where: text on the fill is white." );
+				}
+			}
+		);
 	}
 
 	/**
@@ -776,15 +985,19 @@ final class StylesheetTest extends TestCase {
 	 * @param string $tag The focused element.
 	 */
 	public function test_the_focus_ring_is_2px_in_the_lead_step_600_and_set_off_from_the_control( string $tag ): void {
-		$ring = self::tokens( 'primitives' )['focus_ring'];
-		$this->assertSame( '2px', $ring['width'] );
-		$this->assertSame( '600', $ring['step'] );
-		$this->assertSame( '2px', $ring['offset'] );
+		$this->holds_with_and_without_conditions(
+			function () use ( $tag ): void {
+				$ring = self::tokens( 'primitives' )['focus_ring'];
+				$this->assertSame( '2px', $ring['width'] );
+				$this->assertSame( '600', $ring['step'] );
+				$this->assertSame( '2px', $ring['offset'] );
 
-		foreach ( self::contexts() as $name => [ $scope, $lead ] ) {
-			$path = array_merge( $scope, array( Stylesheet::node( 'div', array( 'moodring-field' ) ), Stylesheet::node( $tag, array(), array(), array( 'focus', 'focus-visible' ) ) ) );
-			$this->assert_ring( $path, $lead, "$name: a focused $tag" );
-		}
+				foreach ( self::contexts() as $name => [ $scope, $lead ] ) {
+					$path = array_merge( $scope, array( Stylesheet::node( 'div', array( 'moodring-field' ) ), Stylesheet::node( $tag, array(), array(), array( 'focus', 'focus-visible' ) ) ) );
+					$this->assert_ring( $path, $lead, "$name: a focused $tag" );
+				}
+			}
+		);
 	}
 
 	/**
@@ -809,24 +1022,122 @@ final class StylesheetTest extends TestCase {
 	 * Spec, Accessibility: "on every focusable element").
 	 */
 	public function test_a_focused_scope_element_gets_the_ring(): void {
-		$cases = array(
-			'no scheme'      => array( array( null, null, null ), self::NEUTRAL_LEAD ),
-			'unknown scheme' => array( array( null, null, 'acme' ), self::NEUTRAL_LEAD ),
-			'acme in method' => array( array( null, 'method', 'acme' ), self::NEUTRAL_LEAD ),
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$cases = array(
+					'no scheme'      => array( array( null, null, null ), self::NEUTRAL_LEAD ),
+					'unknown scheme' => array( array( null, null, 'acme' ), self::NEUTRAL_LEAD ),
+					'acme in method' => array( array( null, 'method', 'acme' ), self::NEUTRAL_LEAD ),
+				);
+				foreach ( self::schemes() as $name => $scheme ) {
+					$lead                          = self::palette_families()[ $scheme['lead'] ]['600'] ?? '';
+					$cases[ "$name on the scope" ] = array( array( null, null, $name ), $lead );
+					$cases[ "$name on a wrapper" ] = array( array( null, $name, null ), $lead );
+					$cases[ "$name further out" ]  = array( array( $name, null, null ), $lead );
+					$cases[ "$name in acme" ]      = array( array( null, 'acme', $name ), $lead );
+				}
+				foreach ( $cases as $name => [ [ $outer, $wrapper, $own ], $lead ] ) {
+					$this->assert_ring( self::nested( $outer, $wrapper, $own, array(), array( 'focus', 'focus-visible' ) ), $lead, "$name: the focused scope" );
+					$clicked = self::nested( $outer, $wrapper, $own, array(), array( 'focus' ) );
+					$this->assertNull( self::css()->value( $clicked, 'outline-style' ), "$name: a scope with :focus alone has no ring." );
+					$this->assertNull( self::css()->value( $clicked, 'outline-offset' ), "$name: a scope with :focus alone has no offset." );
+				}
+			}
 		);
-		foreach ( self::schemes() as $name => $scheme ) {
-			$lead                          = self::palette_families()[ $scheme['lead'] ]['600'] ?? '';
-			$cases[ "$name on the scope" ] = array( array( null, null, $name ), $lead );
-			$cases[ "$name on a wrapper" ] = array( array( null, $name, null ), $lead );
-			$cases[ "$name further out" ]  = array( array( $name, null, null ), $lead );
-			$cases[ "$name in acme" ]      = array( array( null, 'acme', $name ), $lead );
+	}
+
+	/**
+	 * No rule in the stylesheet takes the ring off the element it is keyed to. For every selector
+	 * of every rule, including a rule inside a condition, a focused element is built that the
+	 * selector matches, with each class, attribute and state the selector asks for, inside scopes
+	 * with each scheme and with none. Each one gets the whole ring. A component's rule reaches
+	 * 0,2,0, as the ring's does, so a rule keyed on a class can beat the ring by coming later.
+	 * The tests above focus elements with no class, and would not see it (spec, Accessibility:
+	 * "on every focusable element". Second review of pull request 16, finding 2).
+	 */
+	public function test_no_rule_takes_the_ring_off_the_element_it_is_keyed_to(): void {
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$checked = 0;
+				foreach ( self::compiled()->rules as $rule ) {
+					foreach ( $rule['selectors'] as $selector ) {
+						foreach ( self::focused_witnesses( $selector ) as $label => [ $path, $lead ] ) {
+							$this->assertTrue( Stylesheet::matches( $selector, $path ), "The element built for \"$selector\" ($label) matches it." );
+							$this->assert_ring( $path, $lead, "\"$selector\", $label" );
+							++$checked;
+						}
+					}
+				}
+				$this->assertGreaterThan( 0, $checked );
+			}
+		);
+	}
+
+	/**
+	 * Focused elements that one selector matches, each inside a scope whose scheme is named in a
+	 * different place, with the lead's step 600 the ring must take there. The selector's own
+	 * compounds give each element its tag, classes, attributes and states. The subject is also
+	 * focused from the keyboard, and is a button where the selector names no tag. A subject that
+	 * must be disabled cannot take focus, so it has no witness. Where the names around a scope
+	 * differ, which the README leaves undefined, there is no witness either.
+	 *
+	 * @param string $selector One complex selector from the stylesheet.
+	 * @return array<string, array{0: list<Node>, 1: string}>
+	 */
+	private static function focused_witnesses( string $selector ): array {
+		$steps = Stylesheet::parse_selector( $selector );
+		$last  = count( $steps ) - 1;
+		$scope = null;
+		foreach ( $steps as $index => $step ) {
+			if ( null === $scope && in_array( self::SCOPE, $step['compound']['classes'], true ) ) {
+				$scope = $index;
+			}
 		}
-		foreach ( $cases as $name => [ [ $outer, $wrapper, $own ], $lead ] ) {
-			$this->assert_ring( self::nested( $outer, $wrapper, $own, array(), array( 'focus', 'focus-visible' ) ), $lead, "$name: the focused scope" );
-			$clicked = self::nested( $outer, $wrapper, $own, array(), array( 'focus' ) );
-			$this->assertNull( self::css()->value( $clicked, 'outline-style' ), "$name: a scope with :focus alone has no ring." );
-			$this->assertNull( self::css()->value( $clicked, 'outline-offset' ), "$name: a scope with :focus alone has no offset." );
+		if ( null === $scope || in_array( 'disabled', $steps[ $last ]['compound']['pseudos'], true ) ) {
+			return array();
 		}
+		$element = static function ( array $compound, string $tag, array $states ): array {
+			$attrs = array();
+			foreach ( $compound['attrs'] as [ $name, $value ] ) {
+				$attrs[ $name ] = $value ?? '';
+			}
+			$type = null === $compound['type'] || '*' === $compound['type'] ? $tag : $compound['type'];
+			return Stylesheet::node( $type, $compound['classes'], $attrs, array_values( array_unique( array_merge( array_diff( $compound['pseudos'], array( 'root' ) ), $states ) ) ) );
+		};
+
+		$names  = array_keys( self::schemes() );
+		$places = array(
+			'no scheme'                      => array( null, null ),
+			'an unknown name on it'          => array( null, 'acme' ),
+			"an unknown name in {$names[0]}" => array( $names[0], 'acme' ),
+		);
+		foreach ( $names as $index => $name ) {
+			$places[ "$name on a wrapper" ] = array( $name, null );
+			$places[ "$name on the scope" ] = array( null, $name );
+			$places[ "$name in another" ]   = array( $names[ ( $index + 1 ) % count( $names ) ], $name );
+		}
+
+		$out = array();
+		foreach ( $places as $label => [ $wrapper, $own ] ) {
+			$path = array(
+				Stylesheet::node( 'html' ),
+				Stylesheet::node( 'body', array( 'wp-admin', 'wp-core-ui' ) ),
+				Stylesheet::node( 'div', array( 'wrap' ), null === $wrapper ? array() : array( 'data-moodring' => $wrapper ) ),
+			);
+			foreach ( $steps as $index => $step ) {
+				$states = $index === $last ? array( 'focus', 'focus-visible' ) : array();
+				$node   = $element( $step['compound'], $index === $last ? 'button' : 'div', $states );
+				if ( $index === $scope && null !== $own && ! array_key_exists( 'data-moodring', $node['attrs'] ) ) {
+					$node['attrs']['data-moodring'] = $own;
+				}
+				$path[] = $node;
+			}
+			$lead = self::expected_lead( $path );
+			if ( null !== $lead ) {
+				$out[ $label ] = array( $path, $lead );
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -849,61 +1160,74 @@ final class StylesheetTest extends TestCase {
 	 * click that leaves only :focus (issue 2, Rob Clark's third answer). Nothing unfocused gets it.
 	 */
 	public function test_the_focus_ring_shows_on_focus_visible_and_not_on_focus_alone(): void {
-		$scope = self::path( 'method' );
-		foreach ( array( 'focus-visible' => array( 'focus', 'focus-visible' ) ) as $why => $states ) {
-			$this->assertSame( 'solid', self::css()->value( array_merge( $scope, array( Stylesheet::node( 'button', array(), array(), $states ) ) ), 'outline-style' ), $why );
-		}
-		foreach ( array(
-			'clicked, :focus alone' => array( 'focus' ),
-			'hovered'               => array( 'hover' ),
-			'at rest'               => array(),
-		) as $why => $states ) {
-			$path = array_merge( $scope, array( Stylesheet::node( 'button', array(), array(), $states ) ) );
-			$this->assertNull( self::css()->value( $path, 'outline-style' ), "A button $why has no ring." );
-			$this->assertNull( self::css()->value( $path, 'outline-color' ), "A button $why has no ring color." );
-			$this->assertNull( self::css()->value( $path, 'outline-offset' ), "A button $why has no offset." );
-		}
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$scope = self::path( 'method' );
+				foreach ( array( 'focus-visible' => array( 'focus', 'focus-visible' ) ) as $why => $states ) {
+					$this->assertSame( 'solid', self::css()->value( array_merge( $scope, array( Stylesheet::node( 'button', array(), array(), $states ) ) ), 'outline-style' ), $why );
+				}
+				foreach ( array(
+					'clicked, :focus alone' => array( 'focus' ),
+					'hovered'               => array( 'hover' ),
+					'at rest'               => array(),
+				) as $why => $states ) {
+					$path = array_merge( $scope, array( Stylesheet::node( 'button', array(), array(), $states ) ) );
+					$this->assertNull( self::css()->value( $path, 'outline-style' ), "A button $why has no ring." );
+					$this->assertNull( self::css()->value( $path, 'outline-color' ), "A button $why has no ring color." );
+					$this->assertNull( self::css()->value( $path, 'outline-offset' ), "A button $why has no offset." );
+				}
+			}
+		);
 	}
 
 	/**
 	 * The focus ring passes 3:1 on white in every scheme and with none (Spec, Accessibility).
 	 */
 	public function test_the_focus_ring_passes_3_to_1_on_white(): void {
-		foreach ( self::contexts() as $name => [ $scope ] ) {
-			$color = self::props( $scope )['--moodring-focus-ring-color'] ?? '';
-			$this->assertGreaterThanOrEqual( 3.0, self::contrast( $color, '#ffffff' ), "$name: the ring, $color, on white." );
-		}
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				foreach ( self::contexts() as $name => [ $scope ] ) {
+					$color = self::props( $scope )['--moodring-focus-ring-color'] ?? '';
+					$this->assertGreaterThanOrEqual( 3.0, self::contrast( $color, '#ffffff' ), "$name: the ring, $color, on white." );
+				}
+			}
+		);
 	}
 
 	/**
 	 * Every text and background token pair the stylesheet defines, --moodring-on-X on
-	 * --moodring-X, passes 4.5:1 in every scheme and with none. The pairs are found in the
-	 * stylesheet, so a new one is checked without a change here (brief MR-02. Spec, Testing and
-	 * Accessibility).
+	 * --moodring-X, passes 4.5:1 in every scheme and with none, with the name on a wrapper and on
+	 * the scope itself. The pairs are found in every rule of the stylesheet, so a new one is
+	 * checked without a change here (brief MR-02. Spec, Testing and Accessibility. Second review
+	 * of pull request 16, finding 3).
 	 */
 	public function test_every_text_and_background_token_pair_passes_4_5_to_1(): void {
-		$pairs = array();
-		foreach ( self::css()->rules as $rule ) {
-			foreach ( $rule['declarations'] as [ $name ] ) {
-				if ( preg_match( '/^--moodring-on-(.+)$/', $name, $m ) ) {
-					$pairs[ $m[1] ] = true;
+		$this->holds_with_and_without_conditions(
+			function (): void {
+				$pairs = array();
+				foreach ( self::compiled()->rules as $rule ) {
+					foreach ( $rule['declarations'] as [ $name ] ) {
+						if ( preg_match( '/^--moodring-on-(.+)$/', $name, $m ) ) {
+							$pairs[ $m[1] ] = true;
+						}
+					}
+				}
+				$this->assertArrayHasKey( 'fill', $pairs, 'The stylesheet defines text on a fill.' );
+				$this->assertArrayHasKey( 'surface', $pairs, 'The stylesheet defines text on a surface.' );
+
+				foreach ( self::contexts() as $context => [ $scope ] ) {
+					$props = self::props( $scope );
+					foreach ( array_keys( $pairs ) as $background ) {
+						$text = $props[ "--moodring-on-$background" ] ?? null;
+						$back = $props[ "--moodring-$background" ] ?? null;
+						$this->assertNotNull( $text, "$context: --moodring-on-$background is set." );
+						$this->assertNotNull( $back, "$context: --moodring-on-$background has a --moodring-$background to sit on." );
+						$ratio = self::contrast( $text, $back );
+						$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s on %s is %.2f:1.', $context, $text, $back, $ratio ) );
+					}
 				}
 			}
-		}
-		$this->assertArrayHasKey( 'fill', $pairs, 'The stylesheet defines text on a fill.' );
-		$this->assertArrayHasKey( 'surface', $pairs, 'The stylesheet defines text on a surface.' );
-
-		foreach ( self::contexts() as $context => [ $scope ] ) {
-			$props = self::props( $scope );
-			foreach ( array_keys( $pairs ) as $background ) {
-				$text = $props[ "--moodring-on-$background" ] ?? null;
-				$back = $props[ "--moodring-$background" ] ?? null;
-				$this->assertNotNull( $text, "$context: --moodring-on-$background is set." );
-				$this->assertNotNull( $back, "$context: --moodring-on-$background has a --moodring-$background to sit on." );
-				$ratio = self::contrast( $text, $back );
-				$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s on %s is %.2f:1.', $context, $text, $back, $ratio ) );
-			}
-		}
+		);
 	}
 
 	/**
@@ -979,6 +1303,40 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
+	 * In the compiled stylesheet, a --moodring- token that tokens/ does not decide holds nothing
+	 * but one var() of another --moodring- token, so a raw value cannot pass in a unit or a form
+	 * that a list of refused ones leaves out, such as 0.375pc. A token tokens/ decides holds its
+	 * value from there, or a var(). The weights are decided in tokens/primitives.json. The font
+	 * stack is not held there, so it is held here to wp-admin's own (brief MR-02. AGENTS.md rule
+	 * 4. Second review of pull request 16, follow-up 6).
+	 */
+	public function test_a_token_that_tokens_does_not_decide_holds_only_a_var(): void {
+		$decided = self::decided_tokens();
+		foreach ( self::tokens( 'primitives' )['type']['weights'] as $weight ) {
+			$decided[ "--moodring-font-weight-$weight" ] = (string) $weight;
+		}
+		$decided['--moodring-font-family'] = strtolower( self::WP_ADMIN_FONT );
+
+		$only_var = '/^var\(\s*--moodring-[a-z0-9-]+\s*\)$/';
+		$found    = 0;
+		foreach ( self::compiled()->rules as $rule ) {
+			foreach ( $rule['declarations'] as [ $name, $value ] ) {
+				if ( ! str_starts_with( $name, '--' ) ) {
+					continue;
+				}
+				++$found;
+				$value = trim( $value );
+				if ( preg_match( $only_var, $value ) ) {
+					continue;
+				}
+				$this->assertArrayHasKey( $name, $decided, "$name is not decided in tokens/, so it may hold only a var(), not $value." );
+				$this->assertSame( $decided[ $name ] ?? null, strtolower( $value ), "$name holds a value that is not the one tokens/ decides." );
+			}
+		}
+		$this->assertGreaterThan( 0, $found );
+	}
+
+	/**
 	 * In the Sass source, no raw color, spacing or radius value appears outside scss/tokens/
 	 * (brief MR-02. AGENTS.md rule 4. Spec, Markup and CSS rules).
 	 */
@@ -1002,7 +1360,8 @@ final class StylesheetTest extends TestCase {
 			// A custom property or a Sass variable defined here is a token outside scss/tokens/.
 			preg_match_all( '/(?:^|[;{])\s*((?:--|\$)[\w-]+)\s*:\s*([^;{}]*)/m', $text, $defined, PREG_SET_ORDER );
 			foreach ( $defined as [ , $name, $value ] ) {
-				$this->assertDoesNotMatchRegularExpression( '/(?<![\w-])-?\d*\.?\d+(px|rem|em|ch|pt|vw|vh|%)\b/i', $value, "$path defines $name with a raw length outside scss/tokens/." );
+				// Any number with a unit, so that no unit is left off a list (follow-up 6).
+				$this->assertDoesNotMatchRegularExpression( '/(?<![\w-])-?\d*\.?\d+([a-z]+|%)/i', $value, "$path defines $name with a raw length outside scss/tokens/." );
 				$this->assertDoesNotMatchRegularExpression( '/(?<![\w-])(white|black|red|green|blue|gray|grey|orange|purple|teal|silver|navy)(?![\w-])/i', $value, "$path defines $name with a raw color outside scss/tokens/." );
 			}
 		}

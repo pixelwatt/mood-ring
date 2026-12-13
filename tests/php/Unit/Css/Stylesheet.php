@@ -102,6 +102,21 @@ final class Stylesheet {
 	}
 
 	/**
+	 * The same stylesheet with every rule inside an at-rule left out, as on a screen where none
+	 * of their conditions holds.
+	 *
+	 * The stand-in does not evaluate a condition, so this and the stylesheet itself are the two
+	 * ends a value that must hold has to be right at: with every conditional rule applied, and
+	 * with none. A rule inside @layer is left out too, because the stand-in does not order
+	 * layers either.
+	 */
+	public function without_conditions(): self {
+		$copy        = clone $this;
+		$copy->rules = array_values( array_filter( $this->rules, static fn ( array $rule ): bool => '' === $rule['within'] ) );
+		return $copy;
+	}
+
+	/**
 	 * Makes a node.
 	 *
 	 * @param string                $tag     The element's name.
