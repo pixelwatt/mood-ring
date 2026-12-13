@@ -30,6 +30,12 @@ final class StylesheetTest extends TestCase {
 	private const SCOPE = 'moodring';
 
 	/**
+	 * A number followed by any unit or a percent sign, such as 8px, 0.5pc, 1cqi or 50%. It is
+	 * the dimension itself that is refused, so no unit can be left off a list.
+	 */
+	private const NUMBER_WITH_A_UNIT = '/(?<![\w#$.-])[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:[a-z_\\\\][\w-]*|%)/i';
+
+	/**
 	 * The neutral lead of a scope with no scheme, settled on issue 2: wp-admin's gray-70.
 	 */
 	private const NEUTRAL_LEAD = '#3c434a';
@@ -1352,11 +1358,12 @@ final class StylesheetTest extends TestCase {
 			$text = (string) file_get_contents( $path );
 			$text = (string) preg_replace( '#/\*.*?\*/|//[^\n]*#s', '', $text );
 			$this->assertDoesNotMatchRegularExpression( '/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark)\s*\(/i', $text, "$path has a raw color." );
-			$this->assertDoesNotMatchRegularExpression(
-				'/^\s*(margin|padding|gap|row-gap|column-gap|inset|top|bottom|left|right|outline|border|[\w-]*radius)[\w-]*\s*:[^;{]*(?<![\w-])-?\d*\.?\d+(px|rem|em|ch|pt|vw|vh)\b/mi',
-				$text,
-				"$path has a raw spacing, ring or radius value."
-			);
+			// An ordinary declaration, of any property, holds no number with a unit, whatever the
+			// unit, so that none is left off a list (third review of pull request 16, follow-up 3).
+			preg_match_all( '/(?:^|[;{])\s*([a-z][\w-]*)\s*:\s*([^;{}]*)(?=[;}])/mi', $text, $ordinary, PREG_SET_ORDER );
+			foreach ( $ordinary as [ , $name, $value ] ) {
+				$this->assertDoesNotMatchRegularExpression( self::NUMBER_WITH_A_UNIT, $value, "$path has a raw value in $name: $value" );
+			}
 			// A custom property or a Sass variable defined here is a token outside scss/tokens/.
 			preg_match_all( '/(?:^|[;{])\s*((?:--|\$)[\w-]+)\s*:\s*([^;{}]*)/m', $text, $defined, PREG_SET_ORDER );
 			foreach ( $defined as [ , $name, $value ] ) {
@@ -1366,6 +1373,171 @@ final class StylesheetTest extends TestCase {
 			}
 		}
 		$this->assertGreaterThan( 0, $read, 'Some Sass sits outside scss/tokens/.' );
+	}
+
+	/**
+	 * Whether a rule is the scope's own: each of its selectors is made of nothing but the scope
+	 * class and data-moodring attributes, and its subject carries the scope class. A rule keyed
+	 * on any other class, on an element or on a state, such as :focus-visible, is not.
+	 *
+	 * @param array $rule A rule of the stylesheet.
+	 * @phpstan-param array{selectors: list<string>, declarations: list<array{0: string, 1: string}>, within: string, order: int} $rule
+	 */
+	private static function is_the_scopes_rule( array $rule ): bool {
+		foreach ( $rule['selectors'] as $selector ) {
+			$steps = Stylesheet::parse_selector( $selector );
+			if ( ! in_array( self::SCOPE, $steps[ count( $steps ) - 1 ]['compound']['classes'], true ) ) {
+				return false;
+			}
+			foreach ( $steps as $step ) {
+				$compound = $step['compound'];
+				if ( null !== $compound['type'] || array() !== $compound['ids'] || array() !== $compound['pseudos'] || array() !== array_diff( $compound['classes'], array( self::SCOPE ) ) ) {
+					return false;
+				}
+				foreach ( $compound['attrs'] as [ $attribute ] ) {
+					if ( 'data-moodring' !== $attribute ) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The reader of a scope's own rule tells the scope from everything a rule may be keyed on
+	 * besides it, so the test below cannot pass a class, an element or a state as the scope.
+	 */
+	public function test_only_the_scope_and_data_moodring_make_a_scopes_own_rule(): void {
+		$rule = static fn ( string $selector ): array => array(
+			'selectors'    => array( $selector ),
+			'declarations' => array(),
+			'within'       => '',
+			'order'        => 0,
+		);
+		foreach ( array( '.moodring', '.moodring[data-moodring]', '.moodring[data-moodring="method"]', '[data-moodring="capstan"] .moodring', '[data-moodring] > .moodring', '.moodring .moodring' ) as $selector ) {
+			$this->assertTrue( self::is_the_scopes_rule( $rule( $selector ) ), "\"$selector\" is the scope's own rule." );
+		}
+		foreach ( array( '.moodring .moodring-notice', '.moodring.moodring-button', '.moodring:focus-visible', '.moodring:hover', 'div.moodring', '.moodring input', '.moodring[aria-busy]', '.is-active .moodring', 'body .moodring', '.moodring-field .moodring', '.moodring > .moodring-button' ) as $selector ) {
+			$this->assertFalse( self::is_the_scopes_rule( $rule( $selector ) ), "\"$selector\" is keyed on more than the scope." );
+		}
+		$this->assertFalse(
+			self::is_the_scopes_rule(
+				array(
+					'selectors'    => array( '.moodring', '.moodring .moodring-button' ),
+					'declarations' => array(),
+					'within'       => '',
+					'order'        => 0,
+				)
+			),
+			'A rule with one selector keyed on a class is not the scope\'s own.'
+		);
+	}
+
+	/**
+	 * A token the scope sets is declared only in the scope's own rules. No rule keyed on a class,
+	 * an element or a state declares it again: not a pair such as --moodring-on-surface, not the
+	 * fill, and not a decided value such as --moodring-radius-control. Every declaration in the
+	 * stylesheet is read, in every rule. A component's own token, under a name the scope does not
+	 * set, may sit on a class (decision 23. Third review of pull request 16, follow-up 1).
+	 */
+	public function test_a_token_the_scope_sets_is_declared_only_in_the_scopes_own_rules(): void {
+		$set_by_the_scope = array();
+		foreach ( self::compiled()->rules as $rule ) {
+			if ( self::is_the_scopes_rule( $rule ) ) {
+				foreach ( $rule['declarations'] as [ $name ] ) {
+					$set_by_the_scope[ $name ] = true;
+				}
+			}
+		}
+		foreach ( array( '--moodring-fill', '--moodring-on-fill', '--moodring-surface', '--moodring-on-surface', '--moodring-lead-600', '--moodring-focus-ring-color', '--moodring-radius-control', '--moodring-space-1' ) as $token ) {
+			$this->assertArrayHasKey( $token, $set_by_the_scope, "The scope sets $token." );
+		}
+		foreach ( self::compiled()->rules as $rule ) {
+			if ( self::is_the_scopes_rule( $rule ) ) {
+				continue;
+			}
+			foreach ( $rule['declarations'] as [ $name ] ) {
+				$this->assertArrayNotHasKey( $name, $set_by_the_scope, sprintf( '"%s" declares %s, which the scope sets.', implode( ', ', $rule['selectors'] ), $name ) );
+			}
+		}
+	}
+
+	/**
+	 * The compiled stylesheet holds no at-rule of any kind, such as a media or supports query, a
+	 * container query, a layer or a registered property. The stand-in applies every conditional rule or none, so two rules
+	 * under opposite conditions could cancel each other in both views. A brief that needs an
+	 * at-rule changes this test and says which conditions its tests read (Rob Clark on issue 2,
+	 * "Settled after the third review". Third review of pull request 16, follow-up 2).
+	 */
+	public function test_the_compiled_stylesheet_holds_no_at_rule(): void {
+		$text = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
+		$this->assertNotSame( '', trim( $text ) );
+		// Comments and quoted strings are the only places an @ may sit without being an at-rule.
+		$text = (string) preg_replace( '#/\*.*?\*/|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'#s', '', $text );
+		$this->assertStringNotContainsString( '@', $text, 'dist/mood-ring.css holds an at-rule.' );
+		$this->assertSame( array(), self::compiled()->at_rules, 'The stand-in reads no at-rule.' );
+		foreach ( self::compiled()->rules as $rule ) {
+			$this->assertSame( '', $rule['within'], implode( ', ', $rule['selectors'] ) . ' sits inside an at-rule.' );
+		}
+	}
+
+	/**
+	 * In the compiled stylesheet, an ordinary declaration, one that is not a custom property,
+	 * holds only var() of a --moodring- token, keywords, unitless numbers, quoted strings, calc(),
+	 * min(), max() and clamp(), commas, slashes and operators. Anything else fails, so a raw
+	 * spacing or radius value is refused whatever its unit, such as row-gap: 0.5pc (AGENTS.md
+	 * rule 4. Third review of pull request 16, follow-up 3).
+	 */
+	public function test_an_ordinary_declaration_holds_only_tokens_keywords_and_unitless_numbers(): void {
+		$allowed = '/\G\s*(?:var\(\s*--moodring-[a-z0-9-]+\s*\)|(?:calc|min|max|clamp)\(|-?[a-z_][a-z0-9_-]*(?![\w(\\\\])|[+-]?(?:\d+\.?\d*|\.\d+)(?![\w%.\\\\])|"[^"\\\\]*"|\'[^\'\\\\]*\'|[(),\/*+-])/i';
+		$read    = 0;
+		foreach ( self::compiled()->rules as $rule ) {
+			foreach ( $rule['declarations'] as [ $name, $value ] ) {
+				if ( str_starts_with( $name, '--' ) ) {
+					continue;
+				}
+				++$read;
+				$rest = (string) preg_replace( $allowed, '', $value );
+				$this->assertSame( '', trim( $rest ), sprintf( '"%s" { %s: %s } holds "%s", which is not a token, a keyword or a unitless number.', implode( ', ', $rule['selectors'] ), $name, $value, trim( $rest ) ) );
+			}
+		}
+		$this->assertGreaterThan( 0, $read );
+	}
+
+	/**
+	 * The pattern above refuses a raw length in every unit a list could leave out, and passes
+	 * what a declaration may hold (third review of pull request 16, follow-up 3).
+	 */
+	public function test_a_number_with_any_unit_is_refused_and_a_unitless_one_is_not(): void {
+		foreach ( array( '8px', '0.5pc', '.5pc', '-1pc', '1ex', '1lh', '2cqi', '1svh', '1Q', '50%', '1e1px', 'calc(1pc + 2px)' ) as $raw ) {
+			$this->assertMatchesRegularExpression( self::NUMBER_WITH_A_UNIT, $raw, "$raw is a raw length." );
+		}
+		foreach ( array( '0', '1.5', 'var(--moodring-space-1)', 'var(--moodring-gray-5)', '$space-1', 'tokens.$radius-2', '#1d2327', 'moodring-h2' ) as $fine ) {
+			$this->assertDoesNotMatchRegularExpression( self::NUMBER_WITH_A_UNIT, $fine, "$fine is not a raw length." );
+		}
+	}
+
+	/**
+	 * --moodring-surface is white and --moodring-on-surface is the dark text color, in every
+	 * scheme and with none, from tokens/palette.json (decision 23. Third review of pull request
+	 * 16, follow-up 5).
+	 */
+	public function test_the_surface_is_white_and_the_text_on_it_is_the_dark_text_color(): void {
+		$palette = self::tokens( 'palette' );
+		$white   = strtolower( $palette['neutral']['white'] );
+		$dark    = strtolower( $palette['text']['dark'] );
+		$this->assertSame( '#ffffff', $white );
+		$this->assertSame( '#1d2327', $dark );
+		$this->holds_with_and_without_conditions(
+			function () use ( $white, $dark ): void {
+				foreach ( self::contexts() as $context => [ $scope ] ) {
+					$props = self::props( $scope );
+					$this->assertSame( $white, $props['--moodring-surface'] ?? null, "$context: --moodring-surface is white." );
+					$this->assertSame( $dark, $props['--moodring-on-surface'] ?? null, "$context: --moodring-on-surface is the dark text color." );
+				}
+			}
+		);
 	}
 
 	/**
