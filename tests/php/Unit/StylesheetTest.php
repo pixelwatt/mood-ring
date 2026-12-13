@@ -30,6 +30,12 @@ final class StylesheetTest extends TestCase {
 	private const SCOPE = 'moodring';
 
 	/**
+	 * The one at-rule allowed in dist/, and only as its first line (Rob Clark on issue 20,
+	 * "Settled after the first review").
+	 */
+	private const CHARSET = '@charset "UTF-8";';
+
+	/**
 	 * A number followed by any unit or a percent sign, such as 8px, 0.5pc, 1cqi or 50%. It is
 	 * the dimension itself that is refused, so no unit can be left off a list.
 	 */
@@ -50,6 +56,24 @@ final class StylesheetTest extends TestCase {
 	 * radius value (Rob Clark on issue 20, "Settled after the tests: percentages").
 	 */
 	private const HELD_TO_TOKENS = '/^(?:[\w-]*color|background|[\w-]*radius|margin[\w-]*|padding[\w-]*|[\w-]*gap|box-shadow|font-size)$/i';
+
+	/**
+	 * What the source test puts in place of an interpolation such as #{$side}.
+	 */
+	private const INTERPOLATION = '__interpolated__';
+
+	/**
+	 * The properties that take a color, alone or in a shorthand (Rob Clark on issue 20, "Settled
+	 * after the first review").
+	 */
+	private const TAKES_A_COLOR = '/^(?:[\w-]*-color|color|fill|stroke|caret|background|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?|outline|(?:box|text)-shadow|text-decoration|text-emphasis|column-rule|-webkit-text-stroke)$/i';
+
+	/**
+	 * The keywords a property that takes a color may hold: the linter's own, from
+	 * .stylelintrc.json, and the line styles, widths and inset that a border, an outline or a
+	 * shadow names. No color name is among them.
+	 */
+	private const COLOR_PROPERTY_KEYWORDS = array( '0', 'auto', 'inherit', 'initial', 'unset', 'none', 'transparent', 'currentcolor', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset', 'thin', 'medium', 'thick' );
 
 	/**
 	 * The neutral lead of a scope with no scheme, settled on issue 2: wp-admin's gray-70.
@@ -948,10 +972,16 @@ final class StylesheetTest extends TestCase {
 	 */
 	public function test_no_selector_in_the_compiled_stylesheet_matches_outside_the_scope(): void {
 		$this->assertNotSame( array(), self::css()->rules );
-		foreach ( self::css()->at_rules as $at_rule ) {
-			$this->assertMatchesRegularExpression( '/^@(media|supports)\b/i', $at_rule, 'The only at-rules are @media and @supports, whose rules this test reads.' );
+		$text    = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
+		$charset = self::without_the_charset_line( $text ) !== $text;
+		foreach ( self::css()->at_rules as $index => $at_rule ) {
+			if ( 0 === $index && $charset ) {
+				$this->assertSame( substr( self::CHARSET, 0, -1 ), $at_rule );
+				continue;
+			}
+			$this->assertMatchesRegularExpression( '/^@(media|supports)\b/i', $at_rule, 'The only at-rules are @media and @supports, whose rules this test reads, and the charset on the first line.' );
 		}
-		$text = (string) preg_replace( '#/\*.*?\*/#s', '', (string) file_get_contents( self::root() . '/dist/mood-ring.css' ) );
+		$text = (string) preg_replace( '#/\*.*?\*/#s', '', self::without_the_charset_line( $text ) );
 		preg_match_all( '/@(-?[a-z][\w-]*)/i', $text, $named );
 		foreach ( $named[1] as $at_name ) {
 			$this->assertContains( strtolower( $at_name ), array( 'media', 'supports' ), "dist/mood-ring.css has @$at_name." );
@@ -1301,9 +1331,14 @@ final class StylesheetTest extends TestCase {
 	 * rule 4).
 	 */
 	public function test_compiled_rules_take_colors_and_lengths_only_from_tokens(): void {
-		$raw     = '/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\s*\(|(?<![\w-])-?\d*\.?\d+(px|rem|em|ch|vw|vh|vmin|vmax|pt|cm|mm|in|q|%)\b/i';
-		$named   = '/(?<![\w-])(white|black|red|green|blue|gray|grey|orange|purple|teal|silver|navy|transparent)(?![\w-])/i';
-		$decided = self::decided_tokens();
+		$raw = '/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\s*\(|(?<![\w-])-?\d*\.?\d+(?:(?:px|rem|em|ch|vw|vh|vmin|vmax|pt|cm|mm|in|q)\b|%)/i';
+		// The same with no percentage: allowed outside the properties held to tokens (Rob Clark on issue 20).
+		$no_pct = '/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\s*\(|(?<![\w-])-?\d*\.?\d+(?:px|rem|em|ch|vw|vh|vmin|vmax|pt|cm|mm|in|q)\b/i';
+		$named  = '/(?<![\w-])(white|black|red|green|blue|gray|grey|orange|purple|teal|silver|navy|transparent)(?![\w-])/i';
+		// The same without transparent, one of the linter's keywords, which a color property may hold
+		// (Rob Clark on issue 20, "Settled after the first review").
+		$named_ordinary = '/(?<![\w-])(white|black|red|green|blue|gray|grey|orange|purple|teal|silver|navy)(?![\w-])/i';
+		$decided        = self::decided_tokens();
 		foreach ( self::css()->rules as $rule ) {
 			foreach ( $rule['declarations'] as [ $name, $value ] ) {
 				if ( str_starts_with( $name, '--moodring-' ) ) {
@@ -1319,8 +1354,8 @@ final class StylesheetTest extends TestCase {
 					continue;
 				}
 				// A percentage is allowed outside the properties held to tokens (Rob Clark on issue 20).
-				$this->assertDoesNotMatchRegularExpression( preg_match( self::HELD_TO_TOKENS, $name ) ? $raw : str_replace( '|%)\b', ')\b', $raw ), $value, "$name: $value" );
-				$this->assertDoesNotMatchRegularExpression( $named, $value, "$name: $value" );
+				$this->assertDoesNotMatchRegularExpression( preg_match( self::HELD_TO_TOKENS, $name ) ? $raw : $no_pct, $value, "$name: $value" );
+				$this->assertDoesNotMatchRegularExpression( $named_ordinary, $value, "$name: $value" );
 			}
 		}
 	}
@@ -1360,6 +1395,64 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
+	 * Sass source with each interpolation, such as #{$side}, replaced by self::INTERPOLATION.
+	 *
+	 * @param string $text Sass source, with its comments taken out.
+	 */
+	private static function without_interpolations( string $text ): string {
+		do {
+			$before = $text;
+			$text   = (string) preg_replace( '/#\{[^{}]*\}/', self::INTERPOLATION, $text );
+		} while ( $text !== $before );
+		return $text;
+	}
+
+	/**
+	 * Every ordinary declaration in Sass source, as a property and its value: a name that is not a
+	 * custom property or a Sass variable, then a colon, then a value that ends at a semicolon or
+	 * a closing brace.
+	 *
+	 * @param string $text Sass source, with its comments and interpolations taken out.
+	 * @return list<array{0: string, 1: string}>
+	 */
+	private static function source_declarations( string $text ): array {
+		preg_match_all( '/(?:^|[;{])\s*([a-z_][\w-]*)\s*:\s*([^;{}]*)(?=[;}])/mi', $text, $found, PREG_SET_ORDER );
+		return array_map( static fn ( array $one ): array => array( $one[1], trim( $one[2] ) ), $found );
+	}
+
+	/**
+	 * Whether a property in the Sass source is held to tokens. A property named by an
+	 * interpolation, such as #{$side}-gap or #{$property}, is held, since its name is not known
+	 * until the build.
+	 *
+	 * @param string $name A property read by source_declarations().
+	 */
+	private static function is_held_in_source( string $name ): bool {
+		return 1 === preg_match( self::HELD_TO_TOKENS, $name ) || str_contains( $name, self::INTERPOLATION );
+	}
+
+	/**
+	 * The source reader reads a declaration that holds an interpolation, or whose property is
+	 * named by one, so a raw value beside it is still seen (review of pull request 24, follow-up 6).
+	 */
+	public function test_the_source_reader_reads_declarations_with_interpolations(): void {
+		$read = static fn ( string $sass ): array => self::source_declarations( self::without_interpolations( $sass ) );
+		$this->assertSame( array( array( 'row-gap', '8px ' . self::INTERPOLATION ) ), $read( '.a { row-gap: 8px #{$more}; }' ) );
+		$this->assertSame( array( array( 'row-gap', self::INTERPOLATION . ' 8px' ) ), $read( '.a { row-gap: #{map.get($m, "a")} 8px }' ) );
+		$this->assertSame( array( array( 'border-' . self::INTERPOLATION . '-radius', '1pc' ) ), $read( '@mixin m($corner) { border-#{$corner}-radius: 1pc; }' ) );
+		$this->assertSame( array( array( self::INTERPOLATION, '10%' ) ), $read( '.a { #{$property}: 10%; }' ) );
+		$this->assertSame( array( array( 'row-gap', self::INTERPOLATION . ' 8px' ) ), $read( '.a { row-gap: #{1 + #{$n}} 8px; }' ) );
+		$this->assertSame( array( array( 'gap', 'var(--moodring-space-1)' ), array( 'row-gap', '0.5pc' ) ), $read( ".a {\n  gap: var(--moodring-space-1);\n  &:hover { row-gap: 0.5pc; }\n}" ) );
+		$this->assertSame( array(), $read( '.a:hover { }' ) );
+		foreach ( array( 'border-' . self::INTERPOLATION . '-radius', self::INTERPOLATION, self::INTERPOLATION . '-size', 'inline-' . self::INTERPOLATION, 'row-gap' ) as $held ) {
+			$this->assertTrue( self::is_held_in_source( $held ), "$held is held to tokens in the source." );
+		}
+		foreach ( array( 'inline-size', 'flex-basis' ) as $free ) {
+			$this->assertFalse( self::is_held_in_source( $free ), "$free may hold a percentage in the source." );
+		}
+	}
+
+	/**
 	 * In the Sass source, no raw color, spacing or radius value appears outside scss/tokens/
 	 * (brief MR-02. AGENTS.md rule 4. Spec, Markup and CSS rules).
 	 */
@@ -1374,13 +1467,16 @@ final class StylesheetTest extends TestCase {
 			++$read;
 			$text = (string) file_get_contents( $path );
 			$text = (string) preg_replace( '#/\*.*?\*/|//[^\n]*#s', '', $text );
+			// An interpolation stands for something not known until the build, so a declaration that
+			// holds one is still read, and a property named by one is held to tokens (review of pull
+			// request 24, follow-up 6).
+			$text = self::without_interpolations( $text );
 			$this->assertDoesNotMatchRegularExpression( '/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark)\s*\(/i', $text, "$path has a raw color." );
 			// An ordinary declaration, of any property, holds no number with a unit, whatever the
 			// unit, so that none is left off a list (third review of pull request 16, follow-up 3).
 			// A percentage is the one exception, outside the properties held to tokens.
-			preg_match_all( '/(?:^|[;{])\s*([a-z][\w-]*)\s*:\s*([^;{}]*)(?=[;}])/mi', $text, $ordinary, PREG_SET_ORDER );
-			foreach ( $ordinary as [ , $name, $value ] ) {
-				$refused = preg_match( self::HELD_TO_TOKENS, $name ) ? self::NUMBER_WITH_A_UNIT : self::NUMBER_WITH_A_UNIT_NOT_PERCENT;
+			foreach ( self::source_declarations( $text ) as [ $name, $value ] ) {
+				$refused = self::is_held_in_source( $name ) ? self::NUMBER_WITH_A_UNIT : self::NUMBER_WITH_A_UNIT_NOT_PERCENT;
 				$this->assertDoesNotMatchRegularExpression( $refused, $value, "$path has a raw value in $name: $value" );
 			}
 			// A custom property or a Sass variable defined here is a token outside scss/tokens/.
@@ -1395,28 +1491,24 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
-	 * Whether a rule is the scope's own: each of its selectors is made of nothing but the scope
-	 * class and data-moodring attributes, and its subject carries the scope class. A rule keyed
-	 * on any other class, on an element or on a state, such as :focus-visible, is not.
+	 * Whether a selector is made of nothing but the scope class and data-moodring attributes, with
+	 * the scope class on its subject: the shape of a rule that sets tokens for a whole scope.
 	 *
-	 * @param array $rule A rule of the stylesheet.
-	 * @phpstan-param array{selectors: list<string>, declarations: list<array{0: string, 1: string}>, within: string, order: int} $rule
+	 * @param string $selector One selector, with no commas.
 	 */
-	private static function is_the_scopes_rule( array $rule ): bool {
-		foreach ( $rule['selectors'] as $selector ) {
-			$steps = Stylesheet::parse_selector( $selector );
-			if ( ! in_array( self::SCOPE, $steps[ count( $steps ) - 1 ]['compound']['classes'], true ) ) {
+	private static function is_scope_shaped( string $selector ): bool {
+		$steps = Stylesheet::parse_selector( $selector );
+		if ( ! in_array( self::SCOPE, $steps[ count( $steps ) - 1 ]['compound']['classes'], true ) ) {
+			return false;
+		}
+		foreach ( $steps as $step ) {
+			$compound = $step['compound'];
+			if ( null !== $compound['type'] || array() !== $compound['ids'] || array() !== $compound['pseudos'] || array() !== array_diff( $compound['classes'], array( self::SCOPE ) ) ) {
 				return false;
 			}
-			foreach ( $steps as $step ) {
-				$compound = $step['compound'];
-				if ( null !== $compound['type'] || array() !== $compound['ids'] || array() !== $compound['pseudos'] || array() !== array_diff( $compound['classes'], array( self::SCOPE ) ) ) {
+			foreach ( $compound['attrs'] as [ $attribute ] ) {
+				if ( 'data-moodring' !== $attribute ) {
 					return false;
-				}
-				foreach ( $compound['attrs'] as [ $attribute ] ) {
-					if ( 'data-moodring' !== $attribute ) {
-						return false;
-					}
 				}
 			}
 		}
@@ -1424,44 +1516,141 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
-	 * The reader of a scope's own rule tells the scope from everything a rule may be keyed on
-	 * besides it, so the test below cannot pass a class, an element or a state as the scope.
+	 * Whether a rule is the scope's own: it has one selector, and that selector is `.moodring` and
+	 * nothing else (Rob Clark on issue 20, "Settled after the first review").
+	 *
+	 * @param array $rule A rule of the stylesheet.
+	 * @phpstan-param array{selectors: list<string>, declarations: list<array{0: string, 1: string}>, within: string, order: int} $rule
 	 */
-	public function test_only_the_scope_and_data_moodring_make_a_scopes_own_rule(): void {
-		$rule = static fn ( string $selector ): array => array(
-			'selectors'    => array( $selector ),
+	private static function is_the_scopes_rule( array $rule ): bool {
+		if ( 1 !== count( $rule['selectors'] ) ) {
+			return false;
+		}
+		$steps = Stylesheet::parse_selector( $rule['selectors'][0] );
+		if ( 1 !== count( $steps ) ) {
+			return false;
+		}
+		$compound = $steps[0]['compound'];
+		return null === $compound['type'] && array() === $compound['ids'] && array() === $compound['pseudos'] && array() === $compound['attrs'] && array( self::SCOPE ) === $compound['classes'];
+	}
+
+	/**
+	 * Whether a selector is a scheme's: the scope class alone on its subject, keyed on
+	 * data-moodring on the scope itself or on one wrapper around it, and on nothing else. A scope
+	 * inside a scope, such as `.moodring .moodring`, is not a scheme's selector, and gets no rule
+	 * of its own (Rob Clark on issue 20, "Settled after the first review").
+	 *
+	 * @param string $selector One selector, with no commas.
+	 */
+	private static function is_a_schemes_selector( string $selector ): bool {
+		$steps = Stylesheet::parse_selector( $selector );
+		if ( count( $steps ) > 2 || ! self::is_scope_shaped( $selector ) ) {
+			return false;
+		}
+		$subject = $steps[ count( $steps ) - 1 ];
+		if ( array( self::SCOPE ) !== $subject['compound']['classes'] ) {
+			return false;
+		}
+		if ( 2 === count( $steps ) ) {
+			// The wrapper carries data-moodring and no class, and the scope sits inside it.
+			if ( array() !== $steps[0]['compound']['classes'] || array() === $steps[0]['compound']['attrs'] || ! in_array( $subject['combinator'], array( ' ', '>' ), true ) ) {
+				return false;
+			}
+			return true;
+		}
+		return array() !== $subject['compound']['attrs'];
+	}
+
+	/**
+	 * Whether a rule is a scheme's: each of its selectors is a scheme's.
+	 *
+	 * @param array $rule A rule of the stylesheet.
+	 * @phpstan-param array{selectors: list<string>, declarations: list<array{0: string, 1: string}>, within: string, order: int} $rule
+	 */
+	private static function is_a_schemes_rule( array $rule ): bool {
+		foreach ( $rule['selectors'] as $selector ) {
+			if ( ! self::is_a_schemes_selector( $selector ) ) {
+				return false;
+			}
+		}
+		return array() !== $rule['selectors'];
+	}
+
+	/**
+	 * The tokens a scheme sets: each role's steps, from --moodring-lead-50 to
+	 * --moodring-support-2-950.
+	 *
+	 * @return array<string, true>
+	 */
+	private static function role_steps(): array {
+		$families = self::palette_families();
+		$steps    = array_keys( (array) reset( $families ) );
+		$out      = array();
+		foreach ( self::ROLES as $role ) {
+			foreach ( $steps as $step ) {
+				$out[ "--moodring-$role-$step" ] = true;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The readers of a rule tell the scope's own rule, a scheme's rule, a scope inside a scope and
+	 * everything a rule may be keyed on besides them apart, so the test below cannot pass a class,
+	 * an element, a state or a nested scope as the scope or as a scheme.
+	 */
+	public function test_only_moodring_alone_is_the_scopes_rule_and_only_data_moodring_makes_a_schemes(): void {
+		$rule = static fn ( string ...$selectors ): array => array(
+			'selectors'    => array_values( $selectors ),
 			'declarations' => array(),
 			'within'       => '',
 			'order'        => 0,
 		);
-		foreach ( array( '.moodring', '.moodring[data-moodring]', '.moodring[data-moodring="method"]', '[data-moodring="capstan"] .moodring', '[data-moodring] > .moodring', '.moodring .moodring' ) as $selector ) {
-			$this->assertTrue( self::is_the_scopes_rule( $rule( $selector ) ), "\"$selector\" is the scope's own rule." );
+		$this->assertTrue( self::is_the_scopes_rule( $rule( '.moodring' ) ), '".moodring" is the scope\'s own rule.' );
+		$this->assertFalse( self::is_a_schemes_rule( $rule( '.moodring' ) ), '".moodring" is not a scheme\'s rule.' );
+		$this->assertTrue( self::is_scope_shaped( '.moodring' ) );
+
+		$schemes = array( '.moodring[data-moodring]', '.moodring[data-moodring=method]', '.moodring[data-moodring="method"]', '[data-moodring="capstan"] .moodring', '[data-moodring=backplane] .moodring', '[data-moodring] > .moodring' );
+		foreach ( $schemes as $selector ) {
+			$this->assertTrue( self::is_a_schemes_rule( $rule( $selector ) ), "\"$selector\" is a scheme's rule." );
+			$this->assertFalse( self::is_the_scopes_rule( $rule( $selector ) ), "\"$selector\" is not the scope's own rule." );
 		}
-		foreach ( array( '.moodring .moodring-notice', '.moodring.moodring-button', '.moodring:focus-visible', '.moodring:hover', 'div.moodring', '.moodring input', '.moodring[aria-busy]', '.is-active .moodring', 'body .moodring', '.moodring-field .moodring', '.moodring > .moodring-button' ) as $selector ) {
-			$this->assertFalse( self::is_the_scopes_rule( $rule( $selector ) ), "\"$selector\" is keyed on more than the scope." );
+		$this->assertTrue( self::is_a_schemes_rule( $rule( '[data-moodring=method] .moodring', '.moodring[data-moodring=method]' ) ), 'A list of schemes\' selectors is a scheme\'s rule.' );
+
+		// A scope inside a scope, or a wrapper inside a wrapper, has the scope's shape and is neither.
+		foreach ( array( '.moodring .moodring', '.moodring > .moodring', '.moodring .moodring[data-moodring]', '.moodring[data-moodring] .moodring', '[data-moodring] .moodring .moodring', '[data-moodring] [data-moodring] .moodring', '[data-moodring].moodring .moodring', '.moodring.moodring', '[data-moodring] .moodring .moodring[data-moodring]', '.moodring [data-moodring] .moodring[data-moodring=method]', '[data-moodring] [data-moodring] .moodring[data-moodring]', '.moodring.moodring[data-moodring]', '[data-moodring] .moodring.moodring' ) as $selector ) {
+			$this->assertTrue( self::is_scope_shaped( $selector ), "\"$selector\" has the scope's shape." );
+			$this->assertFalse( self::is_the_scopes_rule( $rule( $selector ) ), "\"$selector\" is not the scope's own rule." );
+			$this->assertFalse( self::is_a_schemes_rule( $rule( $selector ) ), "\"$selector\" is not a scheme's rule." );
 		}
-		$this->assertFalse(
-			self::is_the_scopes_rule(
-				array(
-					'selectors'    => array( '.moodring', '.moodring .moodring-button' ),
-					'declarations' => array(),
-					'within'       => '',
-					'order'        => 0,
-				)
-			),
-			'A rule with one selector keyed on a class is not the scope\'s own.'
-		);
+
+		// Anything keyed on more than the scope and data-moodring has neither shape.
+		foreach ( array( '.moodring .moodring-notice', '.moodring.moodring-button', '.moodring:focus-visible', '.moodring:hover', 'div.moodring', '.moodring input', '.moodring[aria-busy]', '.is-active .moodring', 'body .moodring', '.moodring-field .moodring', '.moodring > .moodring-button', '[data-moodring].wrap .moodring', 'div[data-moodring] .moodring', '[data-moodring]:hover .moodring', '[data-moodring][aria-busy] .moodring' ) as $selector ) {
+			$this->assertFalse( self::is_scope_shaped( $selector ), "\"$selector\" is keyed on more than the scope." );
+			$this->assertFalse( self::is_the_scopes_rule( $rule( $selector ) ), "\"$selector\" is not the scope's own rule." );
+			$this->assertFalse( self::is_a_schemes_rule( $rule( $selector ) ), "\"$selector\" is not a scheme's rule." );
+		}
+
+		// A list is the scope's own only when its one selector is .moodring.
+		$this->assertFalse( self::is_the_scopes_rule( $rule( '.moodring', '.moodring .moodring-button' ) ), 'A list with a class in it is not the scope\'s own rule.' );
+		$this->assertFalse( self::is_the_scopes_rule( $rule( '.moodring', '.moodring[data-moodring]' ) ), 'A list of two selectors is not the scope\'s own rule.' );
+		$this->assertFalse( self::is_a_schemes_rule( $rule( '.moodring[data-moodring]', '.moodring' ) ), 'A list with the scope\'s own selector in it is not a scheme\'s rule.' );
+		$this->assertFalse( self::is_a_schemes_rule( $rule( '.moodring[data-moodring]', '.moodring .moodring' ) ), 'A list with a nested scope in it is not a scheme\'s rule.' );
 	}
 
 	/**
-	 * A token the scope sets is declared only in the scope's own rules. No rule keyed on a class,
-	 * an element or a state declares it again: not a pair such as --moodring-on-surface, not the
-	 * fill, and not a decided value such as --moodring-radius-control. Every declaration in the
-	 * stylesheet is read, in every rule. A component's own token, under a name the scope does not
-	 * set, may sit on a class, and so may an ordinary property such as font-size (decision 23.
-	 * Third review of pull request 16, follow-up 1).
+	 * Where each token is set. A scheme's rule sets the lead and support steps and nothing else.
+	 * Every other token the scope sets is set only in the scope's own rule, whose one selector is
+	 * `.moodring`, and a scope inside a scope gets no rule of its own. So no rule keyed on a class,
+	 * an element, a state, a scheme or a nested scope sets a pair such as --moodring-on-surface,
+	 * the fill, or a decided value such as --moodring-radius-control again. Every declaration in
+	 * the stylesheet is read, in every rule. A component's own token, under a name the scope does
+	 * not set, may sit on a class, and so may an ordinary property such as font-size (decision 23.
+	 * Rob Clark on issue 20, "Settled after the first review". Review of pull request 24, findings
+	 * 1 and 2).
 	 */
-	public function test_a_token_the_scope_sets_is_declared_only_in_the_scopes_own_rules(): void {
+	public function test_a_scheme_sets_only_role_steps_and_every_other_scope_token_is_set_only_in_the_scopes_own_rule(): void {
+		$steps            = self::role_steps();
 		$set_by_the_scope = array();
 		foreach ( self::compiled()->rules as $rule ) {
 			if ( self::is_the_scopes_rule( $rule ) ) {
@@ -1472,60 +1661,396 @@ final class StylesheetTest extends TestCase {
 				}
 			}
 		}
-		foreach ( array( '--moodring-fill', '--moodring-on-fill', '--moodring-surface', '--moodring-on-surface', '--moodring-lead-600', '--moodring-focus-ring-color', '--moodring-radius-control', '--moodring-space-1' ) as $token ) {
+		foreach ( array( '--moodring-fill', '--moodring-on-fill', '--moodring-surface', '--moodring-on-surface', '--moodring-lead-600', '--moodring-focus-ring-color', '--moodring-radius-control', '--moodring-space-1', '--moodring-status-error', '--moodring-target-min', '--moodring-control-height' ) as $token ) {
 			$this->assertArrayHasKey( $token, $set_by_the_scope, "The scope sets $token." );
 		}
 		$this->assertArrayNotHasKey( 'font-size', $set_by_the_scope, 'Only tokens are held: a component may set an ordinary property, such as font-size, from a token.' );
+		$this->assertCount( 33, $steps );
+
+		$schemes_rules = 0;
 		foreach ( self::compiled()->rules as $rule ) {
+			$selectors = implode( ', ', $rule['selectors'] );
 			if ( self::is_the_scopes_rule( $rule ) ) {
 				continue;
 			}
-			foreach ( $rule['declarations'] as [ $name ] ) {
-				$this->assertArrayNotHasKey( $name, $set_by_the_scope, sprintf( '"%s" declares %s, which the scope sets.', implode( ', ', $rule['selectors'] ), $name ) );
+			if ( self::is_a_schemes_rule( $rule ) ) {
+				++$schemes_rules;
+				foreach ( $rule['declarations'] as [ $name ] ) {
+					$this->assertArrayHasKey( $name, $steps, "\"$selectors\" is a scheme's rule, which sets the lead and support steps and nothing else, and it declares $name." );
+				}
+				continue;
 			}
+			foreach ( $rule['selectors'] as $selector ) {
+				$this->assertFalse( self::is_scope_shaped( $selector ), "\"$selector\" in \"$selectors\" is a rule for a scope, and it is neither the scope's own rule nor a scheme's. A scope inside a scope gets no rule of its own." );
+			}
+			foreach ( $rule['declarations'] as [ $name ] ) {
+				$this->assertArrayNotHasKey( $name, $set_by_the_scope, "\"$selectors\" declares $name, which the scope sets." );
+				$this->assertArrayNotHasKey( $name, $steps, "\"$selectors\" declares $name, which only the scope and a scheme set." );
+			}
+		}
+		$this->assertGreaterThan( 0, $schemes_rules, 'The stylesheet has schemes\' rules, so the test reads them.' );
+	}
+
+	/**
+	 * The text of a stylesheet without its first line, when that line is `@charset "UTF-8";`. Sass
+	 * writes it as soon as a string holds a character outside ASCII, and it conditions nothing, so
+	 * it is allowed there and nowhere else (Rob Clark on issue 20, "Settled after the first
+	 * review").
+	 *
+	 * @param string $text A stylesheet's text.
+	 */
+	private static function without_the_charset_line( string $text ): string {
+		return (string) preg_replace( '/\A' . preg_quote( self::CHARSET, '/' ) . '\r?\n/', '', $text, 1 );
+	}
+
+	/**
+	 * The first at-rule in a stylesheet's text, past an allowed first line, or null if it has
+	 * none. Comments and quoted strings are the only places an @ may sit without being an at-rule.
+	 *
+	 * @param string $text A stylesheet's text.
+	 */
+	private static function first_at_rule( string $text ): ?string {
+		$text = (string) preg_replace( '#/\*.*?\*/|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'#s', '', self::without_the_charset_line( $text ) );
+		$at   = strpos( $text, '@' );
+		return false === $at ? null : trim( substr( $text, $at, 40 ) );
+	}
+
+	/**
+	 * The reader above allows `@charset "UTF-8";` as the first line and nowhere else, and refuses
+	 * every other at-rule, so the test below cannot pass one.
+	 */
+	public function test_only_a_utf_8_charset_on_the_first_line_is_allowed(): void {
+		foreach ( array( '', ".moodring {\n  color: inherit;\n}\n", self::CHARSET . "\n.moodring {\n  content: \"\u{2713}\";\n}\n", self::CHARSET . "\r\n.moodring {}\n", ".moodring {\n  content: \"@media\";\n}\n", "/* @media print */\n.moodring {}\n", ".moodring {\n  content: '@';\n}\n" ) as $text ) {
+			$this->assertNull( self::first_at_rule( $text ), "Allowed: $text" );
+		}
+		foreach ( array(
+			".moodring {}\n" . self::CHARSET . "\n",
+			"\n" . self::CHARSET . "\n.moodring {}\n",
+			' ' . self::CHARSET . "\n.moodring {}\n",
+			self::CHARSET . ' .moodring {}',
+			self::CHARSET . "\n" . self::CHARSET . "\n.moodring {}\n",
+			self::CHARSET . " @media print {\n  .moodring {}\n}\n",
+			self::CHARSET . "\n@media print {\n  .moodring {}\n}\n",
+			"@charset \"iso-8859-1\";\n.moodring {}\n",
+			"@charset 'UTF-8';\n.moodring {}\n",
+			"@CHARSET \"UTF-8\";\n.moodring {}\n",
+			"@charset \"UTF-8\"\n.moodring {}\n",
+			"@layer moodring;\n",
+			"@media (min-width: 783px) {\n  .moodring {}\n}\n",
+			".moodring {}\n@container (min-width: 1px) {\n  .moodring {}\n}\n",
+		) as $text ) {
+			$this->assertNotNull( self::first_at_rule( $text ), "Refused: $text" );
 		}
 	}
 
 	/**
 	 * The compiled stylesheet holds no at-rule of any kind, such as a media or supports query, a
-	 * container query, a layer or a registered property. The stand-in applies every conditional rule or none, so two rules
-	 * under opposite conditions could cancel each other in both views. A brief that needs an
-	 * at-rule changes this test and says which conditions its tests read (Rob Clark on issue 2,
-	 * "Settled after the third review". Third review of pull request 16, follow-up 2).
+	 * container query, a layer or a registered property. The stand-in applies every conditional
+	 * rule or none, so two rules under opposite conditions could cancel each other in both views.
+	 * A brief that needs an at-rule changes this test and says which conditions its tests read.
+	 * The one exception is `@charset "UTF-8";` as the first line, which conditions nothing (Rob
+	 * Clark on issue 2, "Settled after the third review", and on issue 20, "Settled after the
+	 * first review". Third review of pull request 16, follow-up 2).
 	 */
 	public function test_the_compiled_stylesheet_holds_no_at_rule(): void {
 		$text = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
 		$this->assertNotSame( '', trim( $text ) );
-		// Comments and quoted strings are the only places an @ may sit without being an at-rule.
-		$text = (string) preg_replace( '#/\*.*?\*/|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'#s', '', $text );
-		$this->assertStringNotContainsString( '@', $text, 'dist/mood-ring.css holds an at-rule.' );
-		$this->assertSame( array(), self::compiled()->at_rules, 'The stand-in reads no at-rule.' );
+		$this->assertNull( self::first_at_rule( $text ), 'dist/mood-ring.css holds an at-rule.' );
+		$charset = self::without_the_charset_line( $text ) !== $text;
+		$this->assertSame( $charset ? array( substr( self::CHARSET, 0, -1 ) ) : array(), self::compiled()->at_rules, 'The stand-in reads no at-rule but the charset on the first line.' );
 		foreach ( self::compiled()->rules as $rule ) {
 			$this->assertSame( '', $rule['within'], implode( ', ', $rule['selectors'] ) . ' sits inside an at-rule.' );
 		}
 	}
 
 	/**
+	 * What an ordinary declaration's value refuses, or null if it holds only what is allowed.
+	 *
+	 * Allowed: var() of a --moodring- token with no fallback, keywords, unitless numbers, quoted
+	 * strings, commas and slashes, and a percentage where the property is not held to tokens. In a
+	 * property that takes a color, a keyword is one of the linter's (0, auto, inherit, initial,
+	 * unset, none, transparent, currentColor) or one of the line styles, widths and inset that a
+	 * border, an outline or a shadow names, and never a color name. calc() adds and subtracts
+	 * tokens and percentages, and multiplies one token by -1, and takes no other number or factor.
+	 * min(), max() and clamp() choose among the same, separated by commas. Anything else is
+	 * refused, such as a dimension in any unit, a hex color, any other function, a var() with a
+	 * fallback, an operator outside a math function and a keyword inside one (AGENTS.md rule 4.
+	 * Third review of pull request 16, follow-up 3. Rob Clark on issue 20, "Settled after the
+	 * tests: percentages" and "Settled after the first review". Review of pull request 24,
+	 * follow-ups 3 to 5).
+	 *
+	 * @param string $name  The property, in any case.
+	 * @param string $value Its value.
+	 */
+	private static function ordinary_value_refusal( string $name, string $value ): ?string {
+		$held   = 1 === preg_match( self::HELD_TO_TOKENS, $name );
+		$color  = 1 === preg_match( self::TAKES_A_COLOR, $name );
+		$pieces = array();
+		$at     = 0;
+		$length = strlen( $value );
+		$number = '[+-]?(?:\d+\.?\d*|\.\d+)';
+		while ( $at < $length ) {
+			if ( preg_match( '/\G\s+/', $value, $m, 0, $at ) ) {
+				$at += strlen( $m[0] );
+				continue;
+			}
+			if ( preg_match( '/\Gvar\(\s*--moodring-[a-z0-9-]+\s*\)/i', $value, $m, 0, $at ) ) {
+				$pieces[] = array( 'var', $m[0] );
+			} elseif ( preg_match( '/\G(calc|min|max|clamp)\(/i', $value, $m, 0, $at ) ) {
+				$pieces[] = array( 'calc' === strtolower( $m[1] ) ? 'calc' : 'choose', $m[0] );
+			} elseif ( preg_match( '/\G' . $number . '%(?![\w%.\\\\(])/', $value, $m, 0, $at ) ) {
+				$pieces[] = array( 'percent', $m[0] );
+			} elseif ( preg_match( '/\G' . $number . '(?![\w%.\\\\(])/', $value, $m, 0, $at ) ) {
+				$pieces[] = array( 'number', $m[0] );
+			} elseif ( preg_match( '/\G-?[a-z_][a-z0-9_-]*(?![\w(\\\\])/i', $value, $m, 0, $at ) ) {
+				$pieces[] = array( 'keyword', $m[0] );
+			} elseif ( preg_match( '/\G(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')/', $value, $m, 0, $at ) ) {
+				$pieces[] = array( 'string', $m[0] );
+			} elseif ( preg_match( '/\G[(),\/*+-]/', $value, $m, 0, $at ) ) {
+				$pieces[] = array( $m[0], $m[0] );
+			} else {
+				return substr( $value, $at );
+			}
+			$at += strlen( $m[0] );
+		}
+
+		$minus_one = static fn ( ?array $piece ): bool => null !== $piece && 'number' === $piece[0] && -1.0 === (float) $piece[1];
+		$is_var    = static fn ( ?array $piece ): bool => null !== $piece && 'var' === $piece[0];
+		$open      = array();
+		foreach ( $pieces as $index => [ $kind, $text ] ) {
+			$math   = array() !== $open;
+			$inner  = $math ? $open[ count( $open ) - 1 ] : null;
+			$before = $pieces[ $index - 1 ] ?? null;
+			$after  = $pieces[ $index + 1 ] ?? null;
+			switch ( $kind ) {
+				case 'var':
+				case 'string':
+					break;
+				case 'calc':
+				case 'choose':
+					$open[] = $kind;
+					break;
+				case '(':
+					if ( ! $math ) {
+						return $text;
+					}
+					$open[] = 'calc';
+					break;
+				case ')':
+					if ( ! $math ) {
+						return $text;
+					}
+					array_pop( $open );
+					break;
+				case ',':
+					if ( $math && 'choose' !== $inner ) {
+						return $text;
+					}
+					break;
+				case '/':
+					if ( $math ) {
+						return $text;
+					}
+					break;
+				case '+':
+				case '-':
+					if ( ! $math ) {
+						return $text;
+					}
+					break;
+				case '*':
+					if ( ! $math || ! ( ( $minus_one( $before ) && $is_var( $after ) ) || ( $is_var( $before ) && $minus_one( $after ) ) ) ) {
+						return $text;
+					}
+					break;
+				case 'number':
+					if ( $math && ! ( $minus_one( array( $kind, $text ) ) && ( '*' === ( $before[0] ?? null ) || '*' === ( $after[0] ?? null ) ) ) ) {
+						return $text;
+					}
+					break;
+				case 'percent':
+					if ( $held ) {
+						return $text;
+					}
+					break;
+				case 'keyword':
+					if ( $math || ( $color && ! in_array( strtolower( $text ), self::COLOR_PROPERTY_KEYWORDS, true ) ) ) {
+						return $text;
+					}
+					break;
+			}
+		}
+		return array() === $open ? null : 'an unclosed function';
+	}
+
+	/**
+	 * The reader above allows what the rule allows and refuses everything else, so the test below
+	 * cannot pass a raw value it was never shown (review of pull request 24, follow-up 3).
+	 */
+	public function test_the_ordinary_declaration_reader_allows_only_the_settled_grammar(): void {
+		$allowed = array(
+			array( 'outline', 'var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color)' ),
+			array( 'outline-offset', 'var(--moodring-focus-ring-offset)' ),
+			array( 'font-family', 'var(--moodring-font-family)' ),
+			array( 'font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' ),
+			array( 'font-size', 'var(--moodring-font-size-body)' ),
+			array( 'margin', '0' ),
+			array( 'margin-block', '0 auto' ),
+			array( 'padding', 'var(--moodring-space-1) var(--moodring-space-2)' ),
+			array( 'line-height', '1.5' ),
+			array( 'z-index', '-1' ),
+			array( 'content', '"\2713"' ),
+			array( 'content', "'Required'" ),
+			array( 'grid-area', '1 / 2' ),
+			array( 'display', 'inline-flex' ),
+			array( 'inline-size', '100%' ),
+			array( 'max-inline-size', 'calc(100% - var(--moodring-space-1))' ),
+			array( 'flex-basis', '-50%' ),
+			array( 'padding-inline', 'calc(var(--moodring-space-1) + var(--moodring-space-2))' ),
+			array( 'margin-block-start', 'calc(-1 * var(--moodring-space-2))' ),
+			array( 'margin-inline-start', 'calc(var(--moodring-space-2) * -1)' ),
+			array( 'margin-inline-end', 'calc(var(--moodring-space-2) * -1.0)' ),
+			array( 'inset-inline-start', 'calc((var(--moodring-space-1) + var(--moodring-space-2)) - var(--moodring-space-1))' ),
+			array( 'row-gap', 'min(var(--moodring-space-1), var(--moodring-space-2))' ),
+			array( 'inline-size', 'clamp(var(--moodring-space-7), 50%, var(--moodring-control-height))' ),
+			array( 'block-size', 'max(var(--moodring-target-min), calc(var(--moodring-space-1) + var(--moodring-space-5)))' ),
+			array( 'color', 'var(--moodring-on-surface)' ),
+			array( 'Color', 'CurrentColor' ),
+			array( 'background-color', 'transparent' ),
+			array( 'border-color', 'inherit' ),
+			array( 'background', 'none' ),
+			array( 'border-block-end', 'var(--moodring-focus-ring-width) dashed var(--moodring-lead-600)' ),
+			array( 'box-shadow', 'inset 0 0 0 var(--moodring-focus-ring-width) var(--moodring-lead-600)' ),
+			array( 'outline', '0' ),
+			array( 'outline-color', 'unset' ),
+			array( 'transition-property', 'opacity' ),
+		);
+		foreach ( $allowed as [ $name, $value ] ) {
+			$this->assertNull( self::ordinary_value_refusal( $name, $value ), "Allowed: $name: $value" );
+		}
+
+		$refused = array(
+			// A dimension in any unit, in any case, and a number joined to anything.
+			array( 'row-gap', '0.5pc' ),
+			array( 'border-start-start-radius', '1pc' ),
+			array( 'inline-size', '8px' ),
+			array( 'inline-size', '50vw' ),
+			array( 'inset-block-start', '1lh' ),
+			array( 'column-gap', '1cqi' ),
+			array( 'row-gap', '1PC' ),
+			array( 'block-size', '1Q' ),
+			array( 'transition-duration', '150ms' ),
+			array( 'grid-template-columns', '1fr' ),
+			array( 'transform', 'rotate(45deg)' ),
+			array( 'line-height', '1e1' ),
+			array( 'inline-size', '50%px' ),
+			array( 'inline-size', '5\0070x' ),
+			array( 'border', '1px solid var(--moodring-gray-5)' ),
+			// A percentage in a property held to tokens.
+			array( 'row-gap', '10%' ),
+			array( 'border-start-end-radius', '50%' ),
+			array( 'font-size', '120%' ),
+			array( 'Column-Gap', '10%' ),
+			array( 'padding-inline', 'calc(var(--moodring-space-1) + 1%)' ),
+			// A var() with a fallback, of another prefix, or a function.
+			array( 'row-gap', 'var(--moodring-space-2, 0.5pc)' ),
+			array( 'row-gap', 'var(--wp-admin-space)' ),
+			array( 'color', 'rgb(var(--moodring-lead-600))' ),
+			array( 'background', 'linear-gradient(var(--moodring-lead-600), var(--moodring-lead-700))' ),
+			array( 'inline-size', 'attr(data-size)' ),
+			array( 'inline-size', 'env(safe-area-inset-left)' ),
+			// calc() multiplies a token by -1 and by nothing else, and takes no other number.
+			array( 'row-gap', 'calc(var(--moodring-space-1) * 1.75)' ),
+			array( 'padding-block', 'calc(1.75 * var(--moodring-space-1))' ),
+			array( 'border-start-start-radius', 'calc(var(--moodring-radius-control) * 24)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * 2)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * -2)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * +1)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * 1)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * var(--moodring-space-2))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) / 2)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) / -1)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-7) / var(--moodring-space-1))' ),
+			array( 'row-gap', 'min(var(--moodring-space-7) / var(--moodring-space-1), var(--moodring-space-2))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) + 2)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) - -1)' ),
+			array( 'margin-block', 'calc(-1 * -1 * var(--moodring-space-1))' ),
+			array( 'margin-block', 'calc(-1 * (var(--moodring-space-1) + var(--moodring-space-2)))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * (-1))' ),
+			array( 'margin-block', 'calc(-1)' ),
+			array( 'inline-size', 'calc(100% * 2)' ),
+			array( 'inline-size', 'calc(var(--moodring-space-1) + pi)' ),
+			array( 'inline-size', 'calc(var(--moodring-space-1), var(--moodring-space-2))' ),
+			array( 'row-gap', 'min(var(--moodring-space-1), 3)' ),
+			array( 'row-gap', 'max(var(--moodring-space-1) * 2, var(--moodring-space-2))' ),
+			array( 'row-gap', 'clamp(var(--moodring-space-1), var(--moodring-space-2) / 3, var(--moodring-space-3))' ),
+			array( 'row-gap', 'calc(var(--moodring-space-1)' ),
+			array( 'row-gap', 'var(--moodring-space-1))' ),
+			// An operator or a bracket outside a math function.
+			array( 'margin', 'var(--moodring-space-1) * -1' ),
+			array( 'margin', '-1 * var(--moodring-space-1)' ),
+			array( 'margin', 'var(--moodring-space-1) + var(--moodring-space-2)' ),
+			array( 'margin', '(var(--moodring-space-1))' ),
+			// A color name, a hex color or a system color in a property that takes a color.
+			array( 'color', 'tomato' ),
+			array( 'color', 'Tomato' ),
+			array( 'background-color', 'rebeccapurple' ),
+			array( 'border-block-end-color', 'red' ),
+			array( 'outline-color', 'canvastext' ),
+			array( 'outline', 'var(--moodring-focus-ring-width) solid tomato' ),
+			array( 'border', 'var(--moodring-focus-ring-width) solid tomato' ),
+			array( 'border-inline-start', 'var(--moodring-focus-ring-width) solid red' ),
+			array( 'box-shadow', 'inset 0 0 0 var(--moodring-focus-ring-width) crimson' ),
+			array( 'text-decoration-color', 'red' ),
+			array( 'background', 'white' ),
+			array( 'fill', 'black' ),
+			array( 'caret-color', 'navy' ),
+			array( 'color', '#de698e' ),
+			array( 'color', '#fff' ),
+		);
+		foreach ( $refused as [ $name, $value ] ) {
+			$this->assertNotNull( self::ordinary_value_refusal( $name, $value ), "Refused: $name: $value" );
+		}
+	}
+
+	/**
+	 * The properties that take a color, in which a keyword is one of the linter's or a line style,
+	 * a width or inset, and never a color name (Rob Clark on issue 20, "Settled after the first
+	 * review". Review of pull request 24, follow-up 5).
+	 */
+	public function test_a_color_name_is_refused_in_every_property_that_takes_a_color(): void {
+		foreach ( array( 'color', 'Color', 'background-color', 'border-color', 'border-block-end-color', 'outline-color', 'text-decoration-color', 'caret-color', 'accent-color', 'column-rule-color', '-webkit-text-fill-color', 'background', 'border', 'border-top', 'border-block', 'border-inline-start', 'border-block-end', 'outline', 'box-shadow', 'text-shadow', 'text-decoration', 'text-emphasis', 'column-rule', 'caret', 'fill', 'stroke', '-webkit-text-stroke', 'scrollbar-color' ) as $takes ) {
+			$this->assertMatchesRegularExpression( self::TAKES_A_COLOR, $takes, "$takes takes a color." );
+		}
+		foreach ( array( 'color-scheme', 'colors', 'border-width', 'border-style', 'border-radius', 'outline-offset', 'outline-width', 'background-size', 'background-position', 'font-size', 'display', 'opacity', 'border-collapse', 'stroke-width', 'fill-rule' ) as $other ) {
+			$this->assertDoesNotMatchRegularExpression( self::TAKES_A_COLOR, $other, "$other takes no color." );
+		}
+		foreach ( array( '0', 'auto', 'inherit', 'initial', 'unset', 'none', 'transparent', 'currentcolor' ) as $linter ) {
+			$this->assertContains( $linter, self::COLOR_PROPERTY_KEYWORDS, "$linter is the linter's own keyword." );
+		}
+		foreach ( self::COLOR_PROPERTY_KEYWORDS as $keyword ) {
+			$this->assertNotContains( $keyword, array( 'white', 'black', 'red', 'tomato', 'canvas', 'canvastext', 'buttonface', 'highlight', 'graytext' ), "$keyword is a color name." );
+		}
+	}
+
+	/**
 	 * In the compiled stylesheet, an ordinary declaration, one that is not a custom property,
-	 * holds only var() of a --moodring- token, keywords, unitless numbers, quoted strings, calc(),
-	 * min(), max() and clamp(), commas, slashes and operators, and a percentage where the
-	 * property is not held to tokens, such as inline-size: 100%. Anything else fails, so a raw
+	 * holds only what the reader above allows. Every declaration of every rule is read, so a raw
 	 * spacing or radius value is refused whatever its unit, such as row-gap: 0.5pc or
-	 * border-start-start-radius: 50% (AGENTS.md rule 4. Third review of pull request 16,
-	 * follow-up 3. Rob Clark on issue 20, "Settled after the tests: percentages").
+	 * border-start-start-radius: 50%, and so is a color name that reached dist/ through a mixin's
+	 * argument (AGENTS.md rule 4. Third review of pull request 16, follow-up 3. Rob Clark on
+	 * issue 20. Review of pull request 24, follow-ups 3 to 5).
 	 */
 	public function test_an_ordinary_declaration_holds_only_tokens_keywords_and_unitless_numbers(): void {
-		$allowed      = '/\G\s*(?:var\(\s*--moodring-[a-z0-9-]+\s*\)|(?:calc|min|max|clamp)\(|-?[a-z_][a-z0-9_-]*(?![\w(\\\\])|[+-]?(?:\d+\.?\d*|\.\d+)(?![\w%.\\\\])|"[^"\\\\]*"|\'[^\'\\\\]*\'|[(),\/*+-])/i';
-		$with_percent = str_replace( '|[(),', '|[+-]?(?:\d+\.?\d*|\.\d+)%(?![\w%.\\\\])|[(),', $allowed );
-		$read         = 0;
+		$read = 0;
 		foreach ( self::compiled()->rules as $rule ) {
 			foreach ( $rule['declarations'] as [ $name, $value ] ) {
 				if ( str_starts_with( $name, '--' ) ) {
 					continue;
 				}
 				++$read;
-				$rest = (string) preg_replace( preg_match( self::HELD_TO_TOKENS, $name ) ? $allowed : $with_percent, '', $value );
-				$this->assertSame( '', trim( $rest ), sprintf( '"%s" { %s: %s } holds "%s", which is not a token, a keyword or a unitless number.', implode( ', ', $rule['selectors'] ), $name, $value, trim( $rest ) ) );
+				$refused = self::ordinary_value_refusal( $name, $value );
+				$this->assertNull( $refused, sprintf( '"%s" { %s: %s } holds "%s", which is not allowed.', implode( ', ', $rule['selectors'] ), $name, $value, $refused ) );
 			}
 		}
 		$this->assertGreaterThan( 0, $read );
