@@ -11,6 +11,8 @@
  * never comes, so neither product draws.
  *
  * Run it with: php tests/php/Loader/old-php.php
+ * With the argument sandbox, it defines WP_SANDBOX_SCRAPING as true before product D announces, as core
+ * does before it includes a plugin to activate it. Below 8.1 nothing may change for that either.
  * It must stay readable by PHP 7.4. It exits 0 when every rule holds and 1 when one does not.
  *
  * @package MoodRing
@@ -142,6 +144,9 @@ $moodring_wordpress_hooks = array( 'plugins_loaded', 'after_setup_theme', 'init'
 foreach ( $moodring_wordpress_hooks as $moodring_hook ) {
 	do_action( $moodring_hook );
 	if ( 'after_setup_theme' === $moodring_hook ) {
+		if ( isset( $argv ) && in_array( 'sandbox', $argv, true ) ) {
+			define( 'WP_SANDBOX_SCRAPING', true );
+		}
 		mood_ring_1_announce( $moodring_root, 'https://example.test/wp-content/plugins/d/mood-ring' );
 	}
 }

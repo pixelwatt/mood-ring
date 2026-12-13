@@ -29,6 +29,13 @@
  *   autoload a folder whose src/ an autoloader for MoodRing\V1 reads from, registered before any copy
  *            loads, as another product's Composer autoloader would be
  *   enqueue  how many times admin_enqueue_scripts fires (default 1)
+ *   sandbox  a value to define WP_SANDBOX_SCRAPING as at the start of the request, before any plugin
+ *            is included, as core's wp_start_scraping_edited_file_errors() does on the file editors'
+ *            loopback request
+ *
+ * A copy may also carry sandbox: a value to define WP_SANDBOX_SCRAPING as just before its entry file
+ * is included, unless it is defined already, as core's plugin_sandbox_scrape() does before it includes
+ * a plugin in order to activate it.
  *
  * @package MoodRing
  */
@@ -380,6 +387,9 @@ register_shutdown_function(
 function moodring_site_announce( array $copy ): void {
 	$major = (int) ( $copy['major'] ?? 1 );
 	$entry = ( $copy['entry'] ?? $copy['folder'] ) . '/mood-ring.php';
+	if ( array_key_exists( 'sandbox', $copy ) && ! defined( 'WP_SANDBOX_SCRAPING' ) ) {
+		define( 'WP_SANDBOX_SCRAPING', $copy['sandbox'] );
+	}
 	require_once $entry;
 	$announce = 'mood_ring_' . $major . '_announce';
 	if ( ! is_callable( $announce ) ) {
@@ -444,6 +454,11 @@ if ( isset( $moodring_scenario['autoload'] ) ) {
 			}
 		}
 	);
+}
+
+// The file editors' loopback request defines the constant before any plugin is included.
+if ( array_key_exists( 'sandbox', $moodring_scenario ) ) {
+	define( 'WP_SANDBOX_SCRAPING', $moodring_scenario['sandbox'] );
 }
 
 // WordPress includes the plugins, then fires plugins_loaded, then includes the theme's
