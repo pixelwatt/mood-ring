@@ -36,6 +36,22 @@ final class StylesheetTest extends TestCase {
 	private const NUMBER_WITH_A_UNIT = '/(?<![\w#$.-])[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:[a-z_\\\\][\w-]*|%)/i';
 
 	/**
+	 * A number followed by any unit but a percent sign. A percentage is allowed in an ordinary
+	 * declaration of a property that is not held to tokens (Rob Clark on issue 20, "Settled after
+	 * the tests: percentages").
+	 */
+	private const NUMBER_WITH_A_UNIT_NOT_PERCENT = '/(?<![\w#$.-])[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:[a-z_\\\\][\w-]*|%(?=[\w-]))/i';
+
+	/**
+	 * The properties held to tokens, in which a percentage stays refused: the ones Stylelint's
+	 * strict-value rule names, colors, background, border-radius, margins, paddings, gap,
+	 * box-shadow and font-size. A radius and a gap are held with their longhands, such as
+	 * border-start-start-radius and row-gap, since AGENTS.md rule 4 refuses any raw spacing or
+	 * radius value (Rob Clark on issue 20, "Settled after the tests: percentages").
+	 */
+	private const HELD_TO_TOKENS = '/^(?:[\w-]*color|background|[\w-]*radius|margin[\w-]*|padding[\w-]*|[\w-]*gap|box-shadow|font-size)$/i';
+
+	/**
 	 * The neutral lead of a scope with no scheme, settled on issue 2: wp-admin's gray-70.
 	 */
 	private const NEUTRAL_LEAD = '#3c434a';
@@ -1302,7 +1318,8 @@ final class StylesheetTest extends TestCase {
 					// Held to wp-admin's stack by test_every_font_family_the_stylesheet_declares_is_wp_admins_stack.
 					continue;
 				}
-				$this->assertDoesNotMatchRegularExpression( $raw, $value, "$name: $value" );
+				// A percentage is allowed outside the properties held to tokens (Rob Clark on issue 20).
+				$this->assertDoesNotMatchRegularExpression( preg_match( self::HELD_TO_TOKENS, $name ) ? $raw : str_replace( '|%)\b', ')\b', $raw ), $value, "$name: $value" );
 				$this->assertDoesNotMatchRegularExpression( $named, $value, "$name: $value" );
 			}
 		}
@@ -1360,9 +1377,11 @@ final class StylesheetTest extends TestCase {
 			$this->assertDoesNotMatchRegularExpression( '/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark)\s*\(/i', $text, "$path has a raw color." );
 			// An ordinary declaration, of any property, holds no number with a unit, whatever the
 			// unit, so that none is left off a list (third review of pull request 16, follow-up 3).
+			// A percentage is the one exception, outside the properties held to tokens.
 			preg_match_all( '/(?:^|[;{])\s*([a-z][\w-]*)\s*:\s*([^;{}]*)(?=[;}])/mi', $text, $ordinary, PREG_SET_ORDER );
 			foreach ( $ordinary as [ , $name, $value ] ) {
-				$this->assertDoesNotMatchRegularExpression( self::NUMBER_WITH_A_UNIT, $value, "$path has a raw value in $name: $value" );
+				$refused = preg_match( self::HELD_TO_TOKENS, $name ) ? self::NUMBER_WITH_A_UNIT : self::NUMBER_WITH_A_UNIT_NOT_PERCENT;
+				$this->assertDoesNotMatchRegularExpression( $refused, $value, "$path has a raw value in $name: $value" );
 			}
 			// A custom property or a Sass variable defined here is a token outside scss/tokens/.
 			preg_match_all( '/(?:^|[;{])\s*((?:--|\$)[\w-]+)\s*:\s*([^;{}]*)/m', $text, $defined, PREG_SET_ORDER );
@@ -1439,20 +1458,24 @@ final class StylesheetTest extends TestCase {
 	 * an element or a state declares it again: not a pair such as --moodring-on-surface, not the
 	 * fill, and not a decided value such as --moodring-radius-control. Every declaration in the
 	 * stylesheet is read, in every rule. A component's own token, under a name the scope does not
-	 * set, may sit on a class (decision 23. Third review of pull request 16, follow-up 1).
+	 * set, may sit on a class, and so may an ordinary property such as font-size (decision 23.
+	 * Third review of pull request 16, follow-up 1).
 	 */
 	public function test_a_token_the_scope_sets_is_declared_only_in_the_scopes_own_rules(): void {
 		$set_by_the_scope = array();
 		foreach ( self::compiled()->rules as $rule ) {
 			if ( self::is_the_scopes_rule( $rule ) ) {
 				foreach ( $rule['declarations'] as [ $name ] ) {
-					$set_by_the_scope[ $name ] = true;
+					if ( str_starts_with( $name, '--' ) ) {
+						$set_by_the_scope[ $name ] = true;
+					}
 				}
 			}
 		}
 		foreach ( array( '--moodring-fill', '--moodring-on-fill', '--moodring-surface', '--moodring-on-surface', '--moodring-lead-600', '--moodring-focus-ring-color', '--moodring-radius-control', '--moodring-space-1' ) as $token ) {
 			$this->assertArrayHasKey( $token, $set_by_the_scope, "The scope sets $token." );
 		}
+		$this->assertArrayNotHasKey( 'font-size', $set_by_the_scope, 'Only tokens are held: a component may set an ordinary property, such as font-size, from a token.' );
 		foreach ( self::compiled()->rules as $rule ) {
 			if ( self::is_the_scopes_rule( $rule ) ) {
 				continue;
@@ -1485,20 +1508,23 @@ final class StylesheetTest extends TestCase {
 	/**
 	 * In the compiled stylesheet, an ordinary declaration, one that is not a custom property,
 	 * holds only var() of a --moodring- token, keywords, unitless numbers, quoted strings, calc(),
-	 * min(), max() and clamp(), commas, slashes and operators. Anything else fails, so a raw
-	 * spacing or radius value is refused whatever its unit, such as row-gap: 0.5pc (AGENTS.md
-	 * rule 4. Third review of pull request 16, follow-up 3).
+	 * min(), max() and clamp(), commas, slashes and operators, and a percentage where the
+	 * property is not held to tokens, such as inline-size: 100%. Anything else fails, so a raw
+	 * spacing or radius value is refused whatever its unit, such as row-gap: 0.5pc or
+	 * border-start-start-radius: 50% (AGENTS.md rule 4. Third review of pull request 16,
+	 * follow-up 3. Rob Clark on issue 20, "Settled after the tests: percentages").
 	 */
 	public function test_an_ordinary_declaration_holds_only_tokens_keywords_and_unitless_numbers(): void {
-		$allowed = '/\G\s*(?:var\(\s*--moodring-[a-z0-9-]+\s*\)|(?:calc|min|max|clamp)\(|-?[a-z_][a-z0-9_-]*(?![\w(\\\\])|[+-]?(?:\d+\.?\d*|\.\d+)(?![\w%.\\\\])|"[^"\\\\]*"|\'[^\'\\\\]*\'|[(),\/*+-])/i';
-		$read    = 0;
+		$allowed      = '/\G\s*(?:var\(\s*--moodring-[a-z0-9-]+\s*\)|(?:calc|min|max|clamp)\(|-?[a-z_][a-z0-9_-]*(?![\w(\\\\])|[+-]?(?:\d+\.?\d*|\.\d+)(?![\w%.\\\\])|"[^"\\\\]*"|\'[^\'\\\\]*\'|[(),\/*+-])/i';
+		$with_percent = str_replace( '|[(),', '|[+-]?(?:\d+\.?\d*|\.\d+)%(?![\w%.\\\\])|[(),', $allowed );
+		$read         = 0;
 		foreach ( self::compiled()->rules as $rule ) {
 			foreach ( $rule['declarations'] as [ $name, $value ] ) {
 				if ( str_starts_with( $name, '--' ) ) {
 					continue;
 				}
 				++$read;
-				$rest = (string) preg_replace( $allowed, '', $value );
+				$rest = (string) preg_replace( preg_match( self::HELD_TO_TOKENS, $name ) ? $allowed : $with_percent, '', $value );
 				$this->assertSame( '', trim( $rest ), sprintf( '"%s" { %s: %s } holds "%s", which is not a token, a keyword or a unitless number.', implode( ', ', $rule['selectors'] ), $name, $value, trim( $rest ) ) );
 			}
 		}
@@ -1515,6 +1541,25 @@ final class StylesheetTest extends TestCase {
 		}
 		foreach ( array( '0', '1.5', 'var(--moodring-space-1)', 'var(--moodring-gray-5)', '$space-1', 'tokens.$radius-2', '#1d2327', 'moodring-h2' ) as $fine ) {
 			$this->assertDoesNotMatchRegularExpression( self::NUMBER_WITH_A_UNIT, $fine, "$fine is not a raw length." );
+		}
+		foreach ( array( '100%', '-50%', '.5%', 'calc(100% - var(--moodring-space-1))' ) as $percent ) {
+			$this->assertDoesNotMatchRegularExpression( self::NUMBER_WITH_A_UNIT_NOT_PERCENT, $percent, "$percent is a percentage, which the property may allow." );
+		}
+		foreach ( array( '8px', '0.5pc', '1cqi', '1Q', '1e1px', '50%px', 'calc(100% - 1pc)' ) as $raw ) {
+			$this->assertMatchesRegularExpression( self::NUMBER_WITH_A_UNIT_NOT_PERCENT, $raw, "$raw is a raw length, not a percentage." );
+		}
+	}
+
+	/**
+	 * A percentage stays refused in the properties held to tokens, with their longhands, and is
+	 * allowed in any other (Rob Clark on issue 20, "Settled after the tests: percentages").
+	 */
+	public function test_a_percentage_is_refused_only_in_the_properties_held_to_tokens(): void {
+		foreach ( array( 'color', 'background-color', 'border-color', 'border-block-end-color', 'outline-color', 'background', 'border-radius', 'border-start-start-radius', 'border-end-end-radius', 'margin', 'margin-block-start', 'margin-inline', 'padding', 'padding-inline-end', 'gap', 'row-gap', 'column-gap', 'box-shadow', 'font-size', 'Row-Gap' ) as $held ) {
+			$this->assertMatchesRegularExpression( self::HELD_TO_TOKENS, $held, "$held is held to tokens." );
+		}
+		foreach ( array( 'inline-size', 'block-size', 'max-inline-size', 'min-block-size', 'flex-basis', 'inset-block-start', 'line-height', 'background-position', 'background-size', 'transform', 'grid-template-columns', 'font-family', 'colors', 'gaps' ) as $free ) {
+			$this->assertDoesNotMatchRegularExpression( self::HELD_TO_TOKENS, $free, "$free may hold a percentage." );
 		}
 	}
 
