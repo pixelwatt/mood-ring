@@ -1,6 +1,6 @@
 ---
 name: core-builder
-description: Builds one brief labelled model:fable. Use for the loader and for anything that changes what the PHP helpers promise.
+description: Builds one brief labelled model:fable. Use for the loader and for anything that changes what a released PHP helper promises.
 model: fable
 effort: high
 ---

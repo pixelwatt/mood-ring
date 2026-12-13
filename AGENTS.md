@@ -73,7 +73,7 @@ Each of these comes from `docs/spec.md`.
 
 | Tier | Work |
 | --- | --- |
-| Fable | The loader, anything that changes what the helpers promise, and every review |
+| Fable | The loader, anything that changes what a released helper promises, and every review |
 | Opus | Components, renderers, styles, and the tests for code Fable wrote |
 | Sonnet | Mechanical work with an exact description |
 
