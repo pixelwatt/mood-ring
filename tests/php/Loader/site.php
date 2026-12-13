@@ -14,7 +14,8 @@
  * Scenario keys:
  *   copies   list of { folder, address, position: plugin|theme|theme-setup|late, major, entry }
  *            plugin and theme announce as WordPress includes them. theme-setup is a theme that announces
- *            inside its own after_setup_theme callback, at the default priority. late announces after
+ *            inside its own after_setup_theme callback, at the copy's priority (default 10, any integer,
+ *            below 0 included). late announces after
  *            after_setup_theme. entry is the folder whose mood-ring.php is included (default: folder),
  *            so that folder and address can be anything a product might pass.
  *   products list of { major, screen, scheme, late }, each hooked to its major's signal before any
@@ -454,20 +455,27 @@ do_action( 'plugins_loaded' );
 foreach ( $moodring_by_position['theme'] as $moodring_copy ) {
 	moodring_site_announce( $moodring_copy );
 }
-// A theme whose functions.php hooks its announcement to after_setup_theme, at the default priority.
-add_action(
-	'after_setup_theme',
-	static function () use ( $moodring_by_position ): void {
-		static $announced = false;
-		if ( $announced ) {
-			return;
-		}
-		$announced = true;
-		foreach ( $moodring_by_position['theme-setup'] as $moodring_copy ) {
-			moodring_site_announce( $moodring_copy );
-		}
-	}
-);
+// A theme whose functions.php hooks its announcement to after_setup_theme, at each copy's priority
+// (default 10). Each priority announces its copies the first time the hook fires, and never again.
+$moodring_setup = array();
+foreach ( $moodring_by_position['theme-setup'] as $moodring_copy ) {
+	$moodring_setup[ (int) ( $moodring_copy['priority'] ?? 10 ) ][] = $moodring_copy;
+}
+foreach ( $moodring_setup as $moodring_priority => $moodring_copies ) {
+	add_action(
+		'after_setup_theme',
+		static function () use ( $moodring_priority, $moodring_copies ): void {
+			if ( isset( $GLOBALS['moodring_site']['announced_at'][ $moodring_priority ] ) ) {
+				return;
+			}
+			$GLOBALS['moodring_site']['announced_at'][ $moodring_priority ] = true;
+			foreach ( $moodring_copies as $moodring_copy ) {
+				moodring_site_announce( $moodring_copy );
+			}
+		},
+		$moodring_priority
+	);
+}
 for ( $moodring_i = 0; $moodring_i < (int) ( $moodring_scenario['setup'] ?? 1 ); $moodring_i++ ) {
 	do_action( 'after_setup_theme' );
 }

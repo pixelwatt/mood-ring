@@ -903,13 +903,14 @@ final class LoaderTest extends TestCase {
 
 	/**
 	 * The versions decision 17 accepts: three numbers, none with a leading zero, a major of 0 or 1,
-	 * and optionally -alpha, -beta or -rc and a number, with or without a dot before it. Each sits
-	 * at an edge of the form.
+	 * and optionally -alpha, -beta or -rc and a number, with or without a dot before it. The number
+	 * after the label is 0, or has no leading zero: 1.4.0-beta0 and 1.4.0-beta10 are accepted (Rob on
+	 * #13, "Settled after the tests"). Each sits at an edge of the form.
 	 *
 	 * @return array<string, array{0: string}>
 	 */
 	public static function accepted_versions(): array {
-		$versions = array( '0.0.0', '1.0.0', '0.9.9', '1.4.0', '1.10.0', '1.0.10', '1.99.99', '0.0.0-alpha0', '1.4.0-alpha1', '1.4.0-beta2', '1.4.0-beta.2', '1.4.0-rc1', '1.4.0-rc.3', '1.10.20-rc.15' );
+		$versions = array( '0.0.0', '1.0.0', '0.9.9', '1.4.0', '1.10.0', '1.0.10', '1.99.99', '0.0.0-alpha0', '1.4.0-alpha1', '1.4.0-beta2', '1.4.0-beta.2', '1.4.0-rc1', '1.4.0-rc.3', '1.10.20-rc.15', '1.4.0-beta0', '1.4.0-beta.0', '1.4.0-beta10', '1.4.0-beta.10', '1.4.0-alpha100', '1.4.0-rc9' );
 		$named    = array();
 		foreach ( $versions as $version ) {
 			$named[ 'version ' . $version ] = array( $version );
@@ -985,6 +986,14 @@ final class LoaderTest extends TestCase {
 			'1.4.0beta2',
 			'1.4.0-beta2-rc1',
 			'1.4.0-b2',
+			// A leading zero after the label (Rob on #13, "Settled after the tests").
+			'1.4.0-beta02',
+			'1.4.0-beta.02',
+			'1.4.0-beta00',
+			'1.4.0-beta.00',
+			'1.4.0-rc01',
+			'1.4.0-alpha010',
+			'1.4.0-beta001',
 		);
 		$named    = array();
 		foreach ( $versions as $version ) {
@@ -1052,6 +1061,9 @@ final class LoaderTest extends TestCase {
 			'1.04.0 second, beside 1.3.0'        => array( '1.04.0', '1.3.0', false ),
 			'1.9.0+build.5 first, beside 1.1.0'  => array( '1.9.0+build.5', '1.1.0', true ),
 			'1.4.0-RC1 second, beside 1.4.0-rc1' => array( '1.4.0-RC1', '1.4.0-rc1', false ),
+			'1.4.0-beta02 first, beside beta2'   => array( '1.4.0-beta02', '1.4.0-beta2', true ),
+			'1.4.0-beta010 second, beside beta9' => array( '1.4.0-beta010', '1.4.0-beta9', false ),
+			'1.4.0-rc.01 first, beside beta.1'   => array( '1.4.0-rc.01', '1.4.0-beta.1', true ),
 		);
 	}
 
@@ -1097,6 +1109,8 @@ final class LoaderTest extends TestCase {
 			'1.4.0 over 1.4.0-rc1'          => array( '1.4.0', '1.4.0-rc1' ),
 			'1.4.0-rc1 over 1.4.0-beta10'   => array( '1.4.0-rc1', '1.4.0-beta10' ),
 			'1.4.0-beta10 over 1.4.0-beta2' => array( '1.4.0-beta10', '1.4.0-beta2' ),
+			'1.4.0-beta1 over 1.4.0-beta0'  => array( '1.4.0-beta1', '1.4.0-beta0' ),
+			'1.4.0-beta10 over 1.4.0-beta9' => array( '1.4.0-beta10', '1.4.0-beta9' ),
 			'1.4.0-beta.3 over 1.4.0-beta2' => array( '1.4.0-beta.3', '1.4.0-beta2' ),
 			'1.4.0-beta1 over 1.4.0-alpha9' => array( '1.4.0-beta1', '1.4.0-alpha9' ),
 			'1.4.0-alpha1 over 1.3.9'       => array( '1.4.0-alpha1', '1.3.9' ),
@@ -1144,6 +1158,7 @@ final class LoaderTest extends TestCase {
 			'1.4.0-beta2, then 1.4.0-beta.2'        => array( '1.4.0-beta2', '1.4.0-beta.2', 'plugin', 'plugin' ),
 			'1.4.0-beta.2, then 1.4.0-beta2'        => array( '1.4.0-beta.2', '1.4.0-beta2', 'plugin', 'plugin' ),
 			'1.4.0-rc.1 in a plugin, rc1 the theme' => array( '1.4.0-rc.1', '1.4.0-rc1', 'plugin', 'theme' ),
+			'1.4.0-beta0, then 1.4.0-beta.0'        => array( '1.4.0-beta0', '1.4.0-beta.0', 'plugin', 'plugin' ),
 		);
 	}
 
@@ -1203,6 +1218,61 @@ final class LoaderTest extends TestCase {
 		);
 		$this->assertNewerRan( $beside, $plugin, $theme );
 		$this->assertReports( $beside, array( array( self::esc( $theme['folder'] ) ) ) );
+	}
+
+	/**
+	 * The priorities at which a theme may announce inside its own after_setup_theme callback: below
+	 * the choice's 0, at it, and after it, each at an edge.
+	 *
+	 * @return array<string, array{0: int}>
+	 */
+	public static function setup_priorities(): array {
+		$named = array();
+		foreach ( array( PHP_INT_MIN, -1000, -2, -1, 0, 1, 9, 10, 11, PHP_INT_MAX ) as $priority ) {
+			$named[ 'priority ' . $priority ] = array( $priority );
+		}
+		return $named;
+	}
+
+	/**
+	 * A copy announced while after_setup_theme is firing is late at any priority, below 0 included,
+	 * so before the choice is made, and it is ignored and reported as the call is made. It is the
+	 * newest copy and still never runs: alone, nothing loads; beside a plugin's older copy, the
+	 * plugin's runs (Rob on #13, "Settled after the tests". #1, 8 December: a copy announces before
+	 * the hook begins).
+	 *
+	 * @dataProvider setup_priorities
+	 *
+	 * @param int $priority The priority of the theme's callback.
+	 */
+	public function test_a_copy_announced_while_after_setup_theme_fires_is_late_at_any_priority_and_reported( int $priority ): void {
+		$theme  = $this->copy( 'theme', '1.9.0' );
+		$plugin = $this->copy( 'plugin', '1.1.0' );
+		$late   = self::placed( $theme, 'theme-setup' ) + array( 'priority' => $priority );
+		$says   = array( self::esc( $theme['folder'] ), 'after_setup_theme' );
+
+		$alone = $this->request(
+			array(
+				'copies'   => array( $late ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertNothingLoaded( $alone );
+		$this->assertReports( $alone, array( $says ) );
+		$this->assertSame( 'after_setup_theme', $alone['reports'][0]['during'], 'The late copy is reported as the call is made.' );
+
+		$beside = $this->request(
+			array(
+				'copies'   => array( self::placed( $plugin, 'plugin' ), $late ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertNewerRan( $beside, $plugin, $theme );
+		$this->assertSame( array( 0 ), $beside['drew'], 'A report changes nothing else: the plugin\'s copy runs.' );
+		$this->assertReports( $beside, array( $says ) );
+		$this->assertSame( 'after_setup_theme', $beside['reports'][0]['during'], 'The late copy is reported as the call is made.' );
 	}
 
 	/**
