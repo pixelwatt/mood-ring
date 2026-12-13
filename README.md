@@ -35,7 +35,8 @@ The scheme is set by `data-moodring="example"`, either on the element that carri
 - The scope's own `data-moodring` always decides. A name with no scheme gives the neutral gray scheme, even inside a wrapper that names one.
 - A wrapper's `data-moodring` decides only for a scope that has none of its own.
 - A scope with no scheme anywhere takes the neutral gray scheme.
-- A wrapper inside another wrapper is not supported. Which scheme the scope takes is then not defined.
+- Nesting is supported when every `data-moodring` around and on the scope gives the same name: a wrapper inside a wrapper, a wrapper inside a scope that names its scheme, or a scope with no `data-moodring` inside either. Every rule that matches then sets the same scheme.
+- Nesting is not supported when the names differ. Which scheme the scope takes is then not defined.
 
 ## Working on it
 
