@@ -536,7 +536,7 @@ final class NativeRenderer implements Renderer {
 	private static function name( array $args ): string {
 		$name = $args['name'] ?? 'moodring';
 
-		if ( ! is_string( $name ) || ! preg_match( '/^[A-Za-z0-9_-]+$/', $name ) ) {
+		if ( ! is_string( $name ) || ! preg_match( '/^[A-Za-z0-9_-]+$/D', $name ) ) {
 			throw new InvalidArgumentException( '"name" must hold only letters, digits, hyphens and underscores.' );
 		}
 

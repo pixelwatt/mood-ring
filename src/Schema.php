@@ -235,7 +235,7 @@ final class Schema {
 	private static function id( int|string $id, string $kind ): string {
 		$id = (string) $id;
 
-		if ( ! preg_match( '/^[a-z][a-z0-9_-]*$/', $id ) ) {
+		if ( ! preg_match( '/^[a-z][a-z0-9_-]*$/D', $id ) ) {
 			throw new InvalidArgumentException( sprintf( '%s id "%s" must start with a lowercase letter and hold only lowercase letters, digits, hyphens and underscores.', esc_html( $kind ), esc_html( $id ) ) );
 		}
 

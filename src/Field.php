@@ -113,7 +113,7 @@ final class Field {
 	 * @throws InvalidArgumentException When the description is not one a renderer can draw.
 	 */
 	public function __construct( string $name, array $args ) {
-		if ( ! preg_match( '/^[a-z][a-z0-9_]*$/', $name ) ) {
+		if ( ! preg_match( '/^[a-z][a-z0-9_]*$/D', $name ) ) {
 			throw new InvalidArgumentException( sprintf( 'Field name "%s" must start with a lowercase letter and hold only lowercase letters, digits and underscores.', esc_html( $name ) ) );
 		}
 
