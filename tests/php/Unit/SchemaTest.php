@@ -1,0 +1,416 @@
+<?php
+/**
+ * Tests that hold the field schema to brief MR-03, the spec's "PHP helpers" and decision 18.
+ *
+ * @package MoodRing
+ */
+
+declare( strict_types=1 );
+
+namespace MoodRing\Tests\Unit;
+
+use InvalidArgumentException;
+use MoodRing\Tests\Unit\Renderer\Form;
+use MoodRing\V1\Schema;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * A product describes its fields once (spec, PHP helpers: "One schema, two renderers").
+ */
+final class SchemaTest extends TestCase {
+
+	/**
+	 * Schema errors are escaped, so the stand-ins are needed.
+	 */
+	public static function setUpBeforeClass(): void {
+		Form::load();
+	}
+
+	/**
+	 * A schema with one field of each type.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function every_type(): array {
+		$options = array(
+			'a' => 'Apple',
+			'b' => 'Banana',
+		);
+		return array(
+			'f_toggle'      => array(
+				'type'  => 'toggle',
+				'label' => 'Toggle',
+			),
+			'f_text'        => array(
+				'type'  => 'text',
+				'label' => 'Text',
+			),
+			'f_textarea'    => array(
+				'type'  => 'textarea',
+				'label' => 'Textarea',
+			),
+			'f_number'      => array(
+				'type'  => 'number',
+				'label' => 'Number',
+			),
+			'f_select'      => array(
+				'type'    => 'select',
+				'label'   => 'Select',
+				'options' => $options,
+			),
+			'f_multiselect' => array(
+				'type'    => 'multiselect',
+				'label'   => 'Multiselect',
+				'options' => $options,
+			),
+			'f_checkbox'    => array(
+				'type'  => 'checkbox',
+				'label' => 'Checkbox',
+			),
+			'f_radio'       => array(
+				'type'    => 'radio',
+				'label'   => 'Radio',
+				'options' => $options,
+			),
+			'f_pills'       => array(
+				'type'    => 'pills',
+				'label'   => 'Pills',
+				'options' => $options,
+			),
+		);
+	}
+
+	/**
+	 * A schema of sections, without tabs.
+	 *
+	 * @param array<string, array<string, mixed>> $fields The fields.
+	 */
+	public static function flat( array $fields ): Schema {
+		return new Schema(
+			array(
+				'sections' => array(
+					'main' => array(
+						'label'  => 'Main',
+						'fields' => $fields,
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * A schema with two tabs: general (two sections) and social.
+	 */
+	public static function tabbed(): Schema {
+		return new Schema(
+			array(
+				'tabs' => array(
+					'general' => array(
+						'label'    => 'General',
+						'sections' => array(
+							'one' => array(
+								'label'  => 'One',
+								'fields' => array(
+									'site_name' => array( 'label' => 'Site name' ),
+									'enabled'   => array(
+										'type'  => 'toggle',
+										'label' => 'Enabled',
+									),
+								),
+							),
+							'two' => array(
+								'label'  => 'Two',
+								'fields' => array(
+									'count' => array(
+										'type'  => 'number',
+										'label' => 'Count',
+									),
+								),
+							),
+						),
+					),
+					'social'  => array(
+						'label'    => 'Social',
+						'sections' => array(
+							'links' => array(
+								'fields' => array(
+									'networks' => array(
+										'type'    => 'multiselect',
+										'label'   => 'Networks',
+										'options' => array(
+											'fb' => 'Facebook',
+											'ig' => 'Instagram',
+										),
+									),
+									'handle'   => array( 'label' => 'Handle' ),
+								),
+							),
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * The nine types build from one schema, and each field keeps its type (brief MR-03, first rule).
+	 */
+	public function test_one_schema_holds_all_nine_field_types(): void {
+		$fields = self::flat( self::every_type() )->fields();
+		$this->assertSame( array_keys( self::every_type() ), array_keys( $fields ) );
+	}
+
+	/**
+	 * A field with no type is a text field (PR 23, "Field keys").
+	 */
+	public function test_a_field_without_a_type_is_text(): void {
+		$schema = self::flat( array( 'plain' => array( 'label' => 'Plain' ) ) );
+		$this->assertSame( '', $schema->fields()['plain']->empty_value() );
+		$form = Form::draw( $schema );
+		$this->assertSame( 'text', $form->control( 'plain' )->getAttribute( 'type' ) );
+	}
+
+	/**
+	 * Each type's empty value, which a field the browser did not send reads back as (decision 18).
+	 */
+	public function test_each_type_has_its_own_empty_value(): void {
+		$fields = self::flat( self::every_type() )->fields();
+		$want   = array(
+			'f_toggle'      => false,
+			'f_text'        => '',
+			'f_textarea'    => '',
+			'f_number'      => null,
+			'f_select'      => '',
+			'f_multiselect' => array(),
+			'f_checkbox'    => false,
+			'f_radio'       => '',
+			'f_pills'       => '',
+		);
+		foreach ( $want as $name => $empty ) {
+			$this->assertSame( $empty, $fields[ $name ]->empty_value(), $name );
+		}
+	}
+
+	/**
+	 * A schema that cannot be drawn is refused when it is built, not when it is drawn.
+	 *
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function invalid_schemas(): array {
+		$field = static fn( array $args ): array => array( 'sections' => array( 'main' => array( 'fields' => array( 'x' => $args ) ) ) );
+		$named = static fn( string $name ): array => array( 'sections' => array( 'main' => array( 'fields' => array( $name => array( 'label' => 'X' ) ) ) ) );
+		return array(
+			'a field without a label'             => array( $field( array( 'type' => 'text' ) ) ),
+			'a field with an empty label'         => array( $field( array( 'label' => '' ) ) ),
+			'an unknown type'                     => array(
+				$field(
+					array(
+						'type'  => 'color',
+						'label' => 'X',
+					)
+				),
+			),
+			'options that are a string'           => array(
+				$field(
+					array(
+						'type'    => 'select',
+						'label'   => 'X',
+						'options' => 'a,b',
+					)
+				),
+			),
+			'a min that is not a number'          => array(
+				$field(
+					array(
+						'type'  => 'number',
+						'label' => 'X',
+						'min'   => 'one',
+					)
+				),
+			),
+			'a max that is a numeric string'      => array(
+				$field(
+					array(
+						'type'  => 'number',
+						'label' => 'X',
+						'max'   => '10',
+					)
+				),
+			),
+			'a step that is not a number'         => array(
+				$field(
+					array(
+						'type'  => 'number',
+						'label' => 'X',
+						'step'  => 'any',
+					)
+				),
+			),
+			'both tabs and sections'              => array(
+				array(
+					'tabs'     => array(
+						'a' => array(
+							'label'    => 'A',
+							'sections' => array(),
+						),
+					),
+					'sections' => array(),
+				),
+			),
+			'neither tabs nor sections'           => array( array() ),
+			'a tab without a label'               => array( array( 'tabs' => array( 'a' => array( 'sections' => array() ) ) ) ),
+			'a field name with a capital'         => array( $named( 'Site' ) ),
+			'a field name starting with a digit'  => array( $named( '1site' ) ),
+			'a field name starting with _'        => array( $named( '_tab' ) ),
+			'a field name with a hyphen'          => array( $named( 'site-name' ) ),
+			'a field name with a space'           => array( $named( 'site name' ) ),
+			'a field name with a newline last'    => array( $named( "site\n" ) ),
+			'a field name with brackets'          => array( $named( 'a[b]' ) ),
+			'an empty field name'                 => array( $named( '' ) ),
+			'a section id with a capital'         => array( array( 'sections' => array( 'Main' => array( 'fields' => array() ) ) ) ),
+			'a section id with a newline last'    => array( array( 'sections' => array( "main\n" => array( 'fields' => array() ) ) ) ),
+			'a tab id with a newline last'        => array(
+				array(
+					'tabs' => array(
+						"main\n" => array(
+							'label'    => 'A',
+							'sections' => array(),
+						),
+					),
+				),
+			),
+			'a tab id with a space'               => array(
+				array(
+					'tabs' => array(
+						'a b' => array(
+							'label'    => 'A',
+							'sections' => array(),
+						),
+					),
+				),
+			),
+			'a field name used twice across tabs' => array(
+				array(
+					'tabs' => array(
+						'a' => array(
+							'label'    => 'A',
+							'sections' => array( 's' => array( 'fields' => array( 'x' => array( 'label' => 'X' ) ) ) ),
+						),
+						'b' => array(
+							'label'    => 'B',
+							'sections' => array( 't' => array( 'fields' => array( 'x' => array( 'label' => 'X again' ) ) ) ),
+						),
+					),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Each invalid schema throws InvalidArgumentException (PR 23, "Invalid schemas" and "Names").
+	 *
+	 * @dataProvider invalid_schemas
+	 *
+	 * @param array<string, mixed> $schema The schema.
+	 */
+	public function test_an_invalid_schema_is_refused( array $schema ): void {
+		$this->expectException( InvalidArgumentException::class );
+		new Schema( $schema );
+	}
+
+	/**
+	 * The names at the edge of the patterns are accepted: one letter, digits and underscores in a
+	 * field name, and hyphens in a tab or section id.
+	 */
+	public function test_names_at_the_edge_of_the_pattern_are_accepted(): void {
+		$schema = new Schema(
+			array(
+				'tabs' => array(
+					'a-1' => array(
+						'label'    => 'A',
+						'sections' => array(
+							'b-2_c' => array(
+								'fields' => array(
+									'x'     => array( 'label' => 'X' ),
+									'y_2_z' => array(
+										'type'  => 'number',
+										'label' => 'Y',
+										'min'   => 0.5,
+										'max'   => 10,
+										'step'  => 0.5,
+									),
+								),
+							),
+						),
+					),
+				),
+			)
+		);
+		$this->assertSame( array( 'x', 'y_2_z' ), array_keys( $schema->fields( 'a-1' ) ) );
+	}
+
+	/**
+	 * Options may be a callable that returns them (PR 23, "Field keys").
+	 */
+	public function test_options_may_come_from_a_callable(): void {
+		$schema = self::flat(
+			array(
+				'pick' => array(
+					'type'    => 'select',
+					'label'   => 'Pick',
+					'options' => static fn(): array => array(
+						'x' => 'Ex',
+						'y' => 'Why',
+					),
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				'x' => 'Ex',
+				'y' => 'Why',
+			),
+			$schema->fields()['pick']->options()
+		);
+	}
+
+	/**
+	 * A schema groups its sections into tabs, and a tab's fields are its own and no other tab's
+	 * (decision 18).
+	 */
+	public function test_a_tab_holds_its_own_fields_and_no_other_tabs(): void {
+		$schema = self::tabbed();
+		$this->assertTrue( $schema->has_tabs() );
+		$this->assertSame(
+			array(
+				'general' => 'General',
+				'social'  => 'Social',
+			),
+			$schema->tabs()
+		);
+		$this->assertSame( array( 'site_name', 'enabled', 'count' ), array_keys( $schema->fields( 'general' ) ) );
+		$this->assertSame( array( 'networks', 'handle' ), array_keys( $schema->fields( 'social' ) ) );
+		$this->assertSame( array( 'one', 'two' ), array_keys( $schema->sections_of( 'general' ) ) );
+	}
+
+	/**
+	 * An empty or unknown tab means the first one, for drawing (decision 18, settled 13 December).
+	 */
+	public function test_an_empty_or_unknown_tab_means_the_first(): void {
+		$schema = self::tabbed();
+		$this->assertSame( 'general', $schema->tab( '' ) );
+		$this->assertSame( 'general', $schema->tab( 'nope' ) );
+		$this->assertSame( 'social', $schema->tab( 'social' ) );
+		$this->assertSame( array_keys( $schema->fields( 'general' ) ), array_keys( $schema->fields( 'nope' ) ) );
+	}
+
+	/**
+	 * A schema with no tabs works as before: every field, whatever tab is asked for (decision 18).
+	 */
+	public function test_a_schema_without_tabs_ignores_the_tab(): void {
+		$schema = self::flat( self::every_type() );
+		$this->assertFalse( $schema->has_tabs() );
+		$this->assertSame( array(), $schema->tabs() );
+		$this->assertSame( array_keys( $schema->fields() ), array_keys( $schema->fields( 'anything' ) ) );
+	}
+}
