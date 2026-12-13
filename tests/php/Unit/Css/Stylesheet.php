@@ -31,9 +31,37 @@ final class Stylesheet {
 	private const PSEUDOS = array( 'focus-visible', 'focus', 'focus-within', 'hover', 'active', 'checked', 'disabled', 'root' );
 
 	/**
-	 * The at-rules whose blocks hold ordinary rules.
+	 * The at-rules whose blocks hold ordinary rules. Their conditions are not evaluated: a rule
+	 * inside one is read as if it applied.
 	 */
 	private const GROUPING = array( 'media', 'supports', 'layer', 'container' );
+
+	/**
+	 * The at-rules with a block that holds no style rule, which are recorded and not read.
+	 */
+	private const RECORDED_BLOCKS = array( 'font-face', 'keyframes', 'property', 'counter-style', 'font-feature-values', 'font-palette-values' );
+
+	/**
+	 * The at-rules that end in a semicolon, which are recorded.
+	 */
+	private const STATEMENTS = array( 'import', 'charset', 'namespace', 'layer' );
+
+	/**
+	 * Shorthands the stand-in expands, each with its longhands and their initial values.
+	 */
+	private const SHORTHANDS = array(
+		'outline' => array(
+			'outline-color' => 'currentcolor',
+			'outline-style' => 'none',
+			'outline-width' => 'medium',
+		),
+	);
+
+	/**
+	 * Properties the stand-in cannot read. Each one sets or resets another property it is asked
+	 * about, so a declaration of one throws rather than being missed.
+	 */
+	private const UNREADABLE = array( 'font', 'all' );
 
 	/**
 	 * Every style rule, in source order.
@@ -116,6 +144,9 @@ final class Stylesheet {
 				if ( ! str_starts_with( $prelude, '@' ) ) {
 					throw new \RuntimeException( "A declaration outside any rule: $prelude" );
 				}
+				if ( ! in_array( self::at_rule_name( $prelude ), self::STATEMENTS, true ) ) {
+					throw new \RuntimeException( "The stand-in cannot read the at-rule: $prelude" );
+				}
 				$this->at_rules[] = $prelude;
 				$at               = $end + 1;
 				continue;
@@ -125,9 +156,11 @@ final class Stylesheet {
 			$at    = $close + 1;
 			if ( str_starts_with( $prelude, '@' ) ) {
 				$this->at_rules[] = $prelude;
-				preg_match( '/^@([a-z-]+)/i', $prelude, $name );
-				if ( in_array( strtolower( $name[1] ?? '' ), self::GROUPING, true ) ) {
+				$name             = self::at_rule_name( $prelude );
+				if ( in_array( $name, self::GROUPING, true ) ) {
 					$this->read_block( $body, trim( $within . ' ' . $prelude ) );
+				} elseif ( ! in_array( $name, self::RECORDED_BLOCKS, true ) ) {
+					throw new \RuntimeException( "The stand-in cannot read the rules inside: $prelude" );
 				}
 				continue;
 			}
@@ -138,6 +171,16 @@ final class Stylesheet {
 				'order'        => count( $this->rules ),
 			);
 		}
+	}
+
+	/**
+	 * An at-rule's name in lower case, without its vendor prefix.
+	 *
+	 * @param string $prelude The at-rule's prelude, such as "@media screen".
+	 */
+	private static function at_rule_name( string $prelude ): string {
+		preg_match( '/^@(?:-[a-z]+-)?([a-z-]+)/i', $prelude, $name );
+		return strtolower( $name[1] ?? '' );
 	}
 
 	/**
@@ -251,13 +294,19 @@ final class Stylesheet {
 	 * @throws \RuntimeException When a declaration has no colon.
 	 */
 	private static function declarations( string $body ): array {
+		if ( str_contains( $body, '{' ) ) {
+			throw new \RuntimeException( "The stand-in cannot read a rule nested in another: $body" );
+		}
 		$out = array();
 		foreach ( self::split_top_level( $body, ';' ) as $declaration ) {
 			$colon = strpos( $declaration, ':' );
 			if ( false === $colon ) {
 				throw new \RuntimeException( "Not a declaration: $declaration" );
 			}
-			$name  = trim( substr( $declaration, 0, $colon ) );
+			$name = trim( substr( $declaration, 0, $colon ) );
+			if ( in_array( strtolower( $name ), self::UNREADABLE, true ) ) {
+				throw new \RuntimeException( "The stand-in cannot read the shorthand: $declaration" );
+			}
 			$out[] = array( str_starts_with( $name, '--' ) ? $name : strtolower( $name ), trim( substr( $declaration, $colon + 1 ) ) );
 		}
 		return $out;
@@ -493,32 +542,111 @@ final class Stylesheet {
 	 * The value the cascade gives a property, other than a custom one, on the last node of a
 	 * path, with var() resolved. Null when no rule sets it, or when a var() it uses is unset.
 	 *
+	 * A longhand of a shorthand the stand-in expands, such as outline-color, takes whichever of
+	 * the shorthand and the longhand wins the cascade. A shorthand that wins but leaves the
+	 * longhand out sets it to its initial value, as in a browser. Asking for the shorthand
+	 * itself throws, because a longhand declared after it may have changed part of it.
+	 *
 	 * @param array  $path     The nodes from the root to the subject.
 	 * @phpstan-param list<Node> $path
-	 * @param string $property The property, such as outline.
+	 * @param string $property The property, such as outline-offset or outline-color.
+	 * @throws \InvalidArgumentException When asked for a shorthand.
 	 */
 	public function value( array $path, string $property ): ?string {
+		if ( isset( self::SHORTHANDS[ $property ] ) ) {
+			throw new \InvalidArgumentException( "Ask for the longhands of $property, not $property itself." );
+		}
 		$declared = $this->declared( $path, false );
 		if ( ! isset( $declared[ $property ] ) ) {
 			return null;
 		}
-		return self::substitute( $declared[ $property ], $this->custom_properties( $path ) );
+		[ $from, $raw ] = $declared[ $property ];
+		$value          = self::substitute( $raw, $this->custom_properties( $path ) );
+		if ( null === $value || $from === $property ) {
+			return $value;
+		}
+		return self::longhands( $from, $value )[ $property ];
 	}
 
 	/**
-	 * The winning declarations on the last node of a path, custom or not.
+	 * The value an inherited property, such as font-family, has on the last node of a path: its
+	 * own when a rule sets it to anything but inherit, and otherwise its parent's. Null when no
+	 * node on the path sets it.
+	 *
+	 * @param array  $path     The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @param string $property The property.
+	 */
+	public function inherited_value( array $path, string $property ): ?string {
+		for ( $depth = count( $path ); $depth > 0; $depth-- ) {
+			$value = $this->value( array_slice( $path, 0, $depth ), $property );
+			if ( null !== $value && 'inherit' !== strtolower( $value ) ) {
+				return $value;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Splits a shorthand's value into its longhands, each with its initial value when left out.
+	 *
+	 * @param string $shorthand The shorthand, such as outline.
+	 * @param string $value     Its value, with var() resolved.
+	 * @return array<string, string>
+	 * @throws \RuntimeException When the value is one the stand-in cannot split.
+	 */
+	private static function longhands( string $shorthand, string $value ): array {
+		$out = self::SHORTHANDS[ $shorthand ];
+		if ( in_array( strtolower( $value ), array( 'initial', 'unset' ), true ) ) {
+			return $out;
+		}
+		$styles = array( 'auto', 'none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset' );
+		$set    = array();
+		foreach ( self::split_top_level( (string) preg_replace( '/\s+/', ' ', $value ), ' ' ) as $part ) {
+			$lower = strtolower( $part );
+			if ( in_array( $lower, array( 'inherit', 'revert', 'revert-layer' ), true ) ) {
+				throw new \RuntimeException( "The stand-in cannot read $shorthand: $value" );
+			}
+			if ( in_array( $lower, $styles, true ) ) {
+				$longhand = 'outline-style';
+			} elseif ( preg_match( '/^(thin|medium|thick|0|-?\d*\.?\d+[a-z]+|calc\(.*\))$/i', $part ) ) {
+				$longhand = 'outline-width';
+			} else {
+				$longhand = 'outline-color';
+			}
+			if ( isset( $set[ $longhand ] ) ) {
+				throw new \RuntimeException( "Two values for $longhand in $shorthand: $value" );
+			}
+			$set[ $longhand ] = true;
+			$out[ $longhand ] = $part;
+		}
+		return $out;
+	}
+
+	/**
+	 * The winning declarations on the last node of a path, custom or not. A custom property maps
+	 * to its value. Any other property maps to the property that set it, itself or a shorthand
+	 * it is part of, and that declaration's value.
 	 *
 	 * @param array $path   The nodes.
 	 * @phpstan-param list<Node> $path
 	 * @param bool  $custom True for custom properties only, false for the others only.
-	 * @return array<string, string>
+	 * @return ($custom is true ? array<string, string> : array<string, array{0: string, 1: string}>)
 	 */
 	private function declared( array $path, bool $custom ): array {
 		$out = array();
 		foreach ( $this->matching_rules( $path ) as $rule ) {
 			foreach ( $rule['declarations'] as [ $name, $value ] ) {
-				if ( str_starts_with( $name, '--' ) === $custom ) {
+				if ( str_starts_with( $name, '--' ) !== $custom ) {
+					continue;
+				}
+				if ( $custom ) {
 					$out[ $name ] = $value;
+					continue;
+				}
+				$out[ $name ] = array( $name, $value );
+				foreach ( array_keys( self::SHORTHANDS[ $name ] ?? array() ) as $longhand ) {
+					$out[ $longhand ] = array( $name, $value );
 				}
 			}
 		}

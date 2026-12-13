@@ -71,7 +71,8 @@ final class StandInTest extends TestCase {
 		$path = self::scoped( 'x' );
 		$this->assertArrayNotHasKey( '--b', $css->custom_properties( $path ) );
 		$this->assertSame( 'green', $css->custom_properties( $path )['--c'] );
-		$this->assertNull( $css->value( $path, 'outline' ) );
+		$this->assertNull( $css->value( $path, 'outline-style' ) );
+		$this->assertNull( $css->value( $path, 'outline-color' ) );
 
 		$css   = new Stylesheet( '.s { --b: red; } .s .c { --b: var(--missing); }' );
 		$child = array_merge( $path, array( Stylesheet::node( 'i', array( 'c' ) ) ) );
@@ -136,5 +137,97 @@ final class StandInTest extends TestCase {
 		$this->assertCount( 1, $css->rules );
 		$this->assertSame( '@media (min-width: 1px)', $css->rules[0]['within'] );
 		$this->assertSame( array( '@import url(x.css)', '@font-face', '@media (min-width: 1px)' ), $css->at_rules );
+	}
+
+	/**
+	 * A rule inside an at-rule the stand-in cannot read throws, so that it is never skipped in
+	 * silence. A statement at-rule it does not know throws too, and so does a nested rule.
+	 *
+	 * @dataProvider unreadable_sheets
+	 *
+	 * @param string $css A stylesheet.
+	 */
+	public function test_a_stylesheet_it_cannot_read_throws( string $css ): void {
+		$this->expectException( \RuntimeException::class );
+		new Stylesheet( $css );
+	}
+
+	/**
+	 * Stylesheets the stand-in does not understand.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function unreadable_sheets(): array {
+		return array(
+			'@scope'               => array( '@scope (body) { a { text-decoration: underline; } }' ),
+			'@starting-style'      => array( '@starting-style { body { opacity: 0; } }' ),
+			'an unknown block'     => array( '@whatever { .s { --a: b; } }' ),
+			'an unknown statement' => array( '@whatever x;' ),
+			'a nested rule'        => array( '.s { --a: b; & body { color: red; } }' ),
+			'a nested rule, no ;'  => array( '.s { body { opacity: 0 } }' ),
+			'the font shorthand'   => array( '.s i { font: 12px Georgia; }' ),
+			'all'                  => array( '.s i { all: revert; }' ),
+		);
+	}
+
+	/**
+	 * An outline's color, style and width each take whichever of the shorthand and the longhand
+	 * wins the cascade, and a shorthand that leaves one out sets it to its initial value.
+	 */
+	public function test_outline_longhands_follow_the_cascade(): void {
+		$path = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'button', array(), array(), array( 'focus-visible' ) ) ) );
+
+		$css = new Stylesheet( '.s { --c: red; } .s :focus-visible { outline: 2px solid var(--c); }' );
+		$this->assertSame( 'red', $css->value( $path, 'outline-color' ) );
+		$this->assertSame( 'solid', $css->value( $path, 'outline-style' ) );
+		$this->assertSame( '2px', $css->value( $path, 'outline-width' ) );
+
+		$css = new Stylesheet( '.s :focus-visible { outline: 2px solid red; } .s :focus-visible { outline-color: blue; }' );
+		$this->assertSame( 'blue', $css->value( $path, 'outline-color' ), 'A later longhand wins.' );
+		$this->assertSame( 'solid', $css->value( $path, 'outline-style' ) );
+
+		$css = new Stylesheet( '.s :focus-visible { outline: 2px solid red; } .s :focus-visible { outline-style: none; outline-width: 0; }' );
+		$this->assertSame( 'none', $css->value( $path, 'outline-style' ) );
+		$this->assertSame( '0', $css->value( $path, 'outline-width' ) );
+		$this->assertSame( 'red', $css->value( $path, 'outline-color' ) );
+
+		$css = new Stylesheet( '.s :focus-visible { outline-color: blue; } .s :focus-visible { outline: 2px solid; }' );
+		$this->assertSame( 'currentcolor', $css->value( $path, 'outline-color' ), 'A later shorthand resets a longhand it leaves out.' );
+
+		$css = new Stylesheet( '.s :focus-visible { outline: none; }' );
+		$this->assertSame( 'none', $css->value( $path, 'outline-style' ) );
+		$this->assertSame( 'medium', $css->value( $path, 'outline-width' ) );
+
+		$css = new Stylesheet( '.s .t:focus-visible { outline: 2px solid red; } .s :focus-visible { outline-color: blue; }' );
+		$this->assertSame( 'red', $css->value( array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'i', array( 't' ), array(), array( 'focus-visible' ) ) ) ), 'outline-color' ), 'A longhand of lower specificity loses, wherever it sits.' );
+
+		$inherit = new Stylesheet( '.s :focus-visible { outline: inherit; }' );
+		try {
+			$inherit->value( $path, 'outline-color' );
+			$this->fail( 'outline: inherit is not read as a color.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertStringContainsString( 'cannot read', $e->getMessage() );
+		}
+
+		$this->expectException( \InvalidArgumentException::class );
+		$css->value( $path, 'outline' );
+	}
+
+	/**
+	 * An inherited property takes the nearest value set on the path, and inherit passes the
+	 * parent's down.
+	 */
+	public function test_an_inherited_property_comes_from_the_nearest_ancestor(): void {
+		$deep = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'p' ), Stylesheet::node( 'input' ) ) );
+		$css  = new Stylesheet( '.s { --f: a, b; font-family: var(--f); }' );
+		$this->assertSame( 'a, b', $css->inherited_value( $deep, 'font-family' ) );
+		$this->assertNull( $css->inherited_value( array_slice( $deep, 0, 2 ), 'font-family' ), 'Nothing above the scope sets it.' );
+
+		$css = new Stylesheet( '.s { font-family: a; } .s input { font-family: Georgia; }' );
+		$this->assertSame( 'Georgia', $css->inherited_value( $deep, 'font-family' ) );
+		$this->assertSame( 'a', $css->inherited_value( array_slice( $deep, 0, 4 ), 'font-family' ) );
+
+		$css = new Stylesheet( '.s { font-family: a; } .s p { font-family: b; } .s input { font-family: inherit; }' );
+		$this->assertSame( 'b', $css->inherited_value( $deep, 'font-family' ) );
 	}
 }
