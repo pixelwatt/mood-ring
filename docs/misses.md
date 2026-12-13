@@ -39,3 +39,4 @@ Causes:
 ## Changes made because a cause repeated
 
 - **untested rule**, from the `capstan` repository's log, where it had eleven rows by 11 December 2026. Carried here from pixelwatt/capstan#26: step 6 of the test writer names three breaks for each rule, and the definition says what the test writer reads in a later round.
+- **untested rule**, thirteenth row (ten of them on #16 and #17, with the three breaks carried from pixelwatt/capstan#26 in force). The rows share two shapes. A test listed the cases it refused, or read only the elements it built, where the rule says every, only or nothing else. Or a stand-in that the tests wrote read less than the real thing. Step 6 of the test writer now names a fourth break, for a rule that says every, only or nothing else, and asks for a break for each thing a stand-in leaves out.
