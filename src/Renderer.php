@@ -29,8 +29,8 @@ interface Renderer {
 	 *
 	 * @param Schema              $schema The fields.
 	 * @param array<mixed,mixed>  $data   The whole submission, unslashed, such as `wp_unslash( $_POST )`.
-	 * @param array<string,mixed> $args   Which form it was. See `NativeRenderer::read()`.
-	 * @return array{values: array<string,mixed>, inherit: array<string,bool>}
+	 * @param array<string,mixed> $args   The name the form was sent under. See `NativeRenderer::read()`.
+	 * @return array{tab: string|null, values: array<string,mixed>, inherit: array<string,bool>}
 	 */
 	public function read( Schema $schema, array $data, array $args = array() ): array;
 }

@@ -21,7 +21,7 @@ final class Values {
 	 * A key in `$values` replaces the stored one, and every other stored key is kept as it was.
 	 * Nothing is stored here.
 	 *
-	 *     $read   = $renderer->read( $schema, wp_unslash( $_POST ), array( 'name' => 'example', 'tab' => $tab ) );
+	 *     $read   = $renderer->read( $schema, wp_unslash( $_POST ), array( 'name' => 'example' ) );
 	 *     $stored = get_option( 'example', array() );
 	 *     update_option( 'example', \MoodRing\V1\Values::merge( is_array( $stored ) ? $stored : array(), $read['values'] ) );
 	 *

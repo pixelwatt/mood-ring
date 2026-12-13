@@ -30,7 +30,7 @@ use InvalidArgumentException;
  *
  * When the form comes back:
  *
- *     $read = $renderer->read( $schema, wp_unslash( $_POST ), array( 'name' => 'example', 'tab' => $tab ) );
+ *     $read = $renderer->read( $schema, wp_unslash( $_POST ), array( 'name' => 'example' ) );
  */
 final class NativeRenderer implements Renderer {
 
@@ -42,7 +42,17 @@ final class NativeRenderer implements Renderer {
 	private const INHERIT = '_inherit';
 
 	/**
+	 * The key, under the submission's name, of the hidden field that names the tab a form holds.
+	 *
+	 * A field's name starts with a letter, so no field can take it.
+	 */
+	private const TAB = '_tab';
+
+	/**
 	 * Prints one tab's sections and their fields, or every section of a schema without tabs.
+	 *
+	 * With them it prints one hidden field, sent as `name[_tab]`, that names the tab it drew, so
+	 * that `read()` knows which form came back. For a schema without tabs the field is empty.
 	 *
 	 * Arguments, each optional:
 	 *
@@ -70,7 +80,14 @@ final class NativeRenderer implements Renderer {
 		$inheritable = self::strings( $args, 'inheritable' );
 		$tab         = isset( $args['tab'] ) && is_string( $args['tab'] ) ? $args['tab'] : '';
 
-		$html = '';
+		$tab  = $schema->tab( $tab );
+		$html = '<input' . self::attributes(
+			array(
+				'type'  => 'hidden',
+				'name'  => $name . '[' . self::TAB . ']',
+				'value' => $tab,
+			)
+		) . '>';
 
 		foreach ( $schema->sections_of( $tab ) as $section ) {
 			$section_id = 'moodring-' . self::slug( $name ) . '--section-' . $section->id;
@@ -105,6 +122,11 @@ final class NativeRenderer implements Renderer {
 	/**
 	 * Reads one tab's submission into clean values.
 	 *
+	 * The tab is the one the form's hidden field names, as `render()` printed it. When that field
+	 * is missing, or names no tab of the schema, nothing is read: `values` and `inherit` are empty
+	 * and `tab` is null, so `Values::merge()` leaves what is stored as it was. For a schema without
+	 * tabs the field must be there and empty.
+	 *
 	 * The values hold every field of the tab, and nothing else: a key the schema does not name is
 	 * dropped, and a field the browser did not send, such as an unticked box, reads back as its
 	 * type's empty value. Each value is cleaned for its type:
@@ -118,19 +140,31 @@ final class NativeRenderer implements Renderer {
 	 *
 	 * `inherit` holds, for every field of the tab, whether its box to inherit was ticked.
 	 *
-	 * Arguments, each optional: `name` and `tab`, as `render()` takes them.
+	 * `tab` is the id of the tab that was read, '' for a schema without tabs, and null when nothing
+	 * was read.
+	 *
+	 * Arguments, each optional: `name`, as `render()` takes it. The tab is never an argument here.
 	 *
 	 * @param Schema              $schema The fields.
 	 * @param array<mixed,mixed>  $data   The whole submission, unslashed, such as `wp_unslash( $_POST )`.
 	 * @param array<string,mixed> $args   As above.
-	 * @return array{values: array<string,mixed>, inherit: array<string,bool>}
+	 * @return array{tab: string|null, values: array<string,mixed>, inherit: array<string,bool>}
 	 * @throws InvalidArgumentException When `name` has another form.
 	 */
 	public function read( Schema $schema, array $data, array $args = array() ): array {
 		$name      = self::name( $args );
-		$tab       = isset( $args['tab'] ) && is_string( $args['tab'] ) ? $args['tab'] : '';
 		$submitted = isset( $data[ $name ] ) && is_array( $data[ $name ] ) ? $data[ $name ] : array();
-		$boxes     = isset( $submitted[ self::INHERIT ] ) && is_array( $submitted[ self::INHERIT ] ) ? $submitted[ self::INHERIT ] : array();
+		$tab       = isset( $submitted[ self::TAB ] ) && is_string( $submitted[ self::TAB ] ) ? $submitted[ self::TAB ] : null;
+
+		if ( null === $tab || $tab !== $schema->tab( $tab ) ) {
+			return array(
+				'tab'     => null,
+				'values'  => array(),
+				'inherit' => array(),
+			);
+		}
+
+		$boxes = isset( $submitted[ self::INHERIT ] ) && is_array( $submitted[ self::INHERIT ] ) ? $submitted[ self::INHERIT ] : array();
 
 		$values  = array();
 		$inherit = array();
@@ -141,6 +175,7 @@ final class NativeRenderer implements Renderer {
 		}
 
 		return array(
+			'tab'     => $tab,
 			'values'  => $values,
 			'inherit' => $inherit,
 		);
