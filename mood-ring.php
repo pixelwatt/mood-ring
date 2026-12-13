@@ -26,11 +26,15 @@
  *   `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. No number in it has a
  *   leading zero. Because the code below never changes, this form can never widen.
  * - A copy's `src/boot.php` returns a function that takes the version, the folder and the
- *   address of the chosen copy.
+ *   address of the chosen copy. When the chosen copy's returns no function, that is reported
+ *   and Mood Ring does not load. No other copy is tried, because one copy's boot file has
+ *   already run.
  * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
  *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
  *   is not a string or is empty, an announcement that comes too late, a folder that lacks this
- *   file or `src/boot.php`, and a version of any other form.
+ *   file or `src/boot.php`, and a version of any other form. One late copy is ignored without
+ *   a report: one announced where WordPress has defined `WP_SANDBOX_SCRAPING`, as it does
+ *   before it includes a plugin in order to activate it. That product did nothing wrong.
  *
  * @package MoodRing
  */
@@ -46,7 +50,12 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 *
 	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
 	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
-	 * and a folder or a version when the choice is made.
+	 * and a folder or a version when the choice is made. A late copy is not reported where
+	 * WordPress has defined `WP_SANDBOX_SCRAPING`: it includes a plugin late in order to activate
+	 * it, so that copy is late through no fault of its product. It is ignored all the same.
+	 *
+	 * The chosen copy is reported too when its `src/boot.php` returns no function. Mood Ring
+	 * does not load then, and no other copy is tried.
 	 *
 	 * The version is read from the copy, never passed in, so that what a product says and what
 	 * it bundles cannot disagree. Of two copies with the same version, the first announced runs.
@@ -84,14 +93,19 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 
 		// Too late. The choice is made as this hook starts to fire.
 		if ( false === $copies || did_action( 'after_setup_theme' ) ) {
-			_doing_it_wrong(
-				'mood_ring_1_announce',
-				sprintf(
-					'Mood Ring 1 ignored the copy in %s, because it was announced after the after_setup_theme hook began to fire. A copy is announced as its plugin\'s file or its theme\'s functions.php is included.',
-					esc_html( $folder )
-				),
-				''
-			);
+			// WordPress defines this constant before it includes a plugin in order to activate it,
+			// which it does after the hook. The constant decides only whether the report is made:
+			// the one return below is outside it, so a late copy is ignored either way.
+			if ( ! defined( 'WP_SANDBOX_SCRAPING' ) || ! constant( 'WP_SANDBOX_SCRAPING' ) ) {
+				_doing_it_wrong(
+					'mood_ring_1_announce',
+					sprintf(
+						'Mood Ring 1 ignored the copy in %s, because it was announced after the after_setup_theme hook began to fire. A copy is announced as its plugin\'s file or its theme\'s functions.php is included.',
+						esc_html( $folder )
+					),
+					''
+				);
+			}
 
 			return;
 		}
@@ -175,9 +189,22 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 
 					$boot = require $chosen['folder'] . '/src/boot.php';
 
-					if ( is_callable( $boot ) ) {
-						$boot( $chosen['version'], $chosen['folder'], $chosen['address'] );
+					// No other copy is tried, because one copy's boot file has already run.
+					if ( ! is_callable( $boot ) ) {
+						_doing_it_wrong(
+							'mood_ring_1_announce',
+							sprintf(
+								'Mood Ring 1 did not load. It chose the copy in %1$s, whose version is "%2$s", and that copy\'s src/boot.php did not return a function. No other copy was tried, because one copy\'s src/boot.php had already run.',
+								esc_html( $chosen['folder'] ),
+								esc_html( $chosen['version'] )
+							),
+							''
+						);
+
+						return;
 					}
+
+					$boot( $chosen['version'], $chosen['folder'], $chosen['address'] );
 				},
 				0
 			);

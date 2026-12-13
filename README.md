@@ -29,7 +29,9 @@ add_action(
 - A copy is announced before `after_setup_theme` fires. The choice is made at priority 0 of that hook, and a copy announced later is ignored.
 - The copy's version is read from the header of its `mood-ring.php`. A product never passes it.
 - A version is three numbers, and the first is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. No number in it has a leading zero, so `1.04.0` and `1.4.0-beta02` are refused. A copy with any other version is ignored.
-- Every ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a visitor does not: one announced late, one with a version of another form, one whose folder lacks `mood-ring.php` or `src/boot.php`, and one announced with a folder or an address that is not a string or is empty.
+- An ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a visitor does not: one announced late, one with a version of another form, one whose folder lacks `mood-ring.php` or `src/boot.php`, and one announced with a folder or an address that is not a string or is empty.
+- A product's copy does not load on the request that activates the product. WordPress includes a plugin after `after_setup_theme` in order to activate it, so the copy is late and is ignored. That copy is not reported, because the product did nothing wrong. Mood Ring knows the request by the constant `WP_SANDBOX_SCRAPING`, which WordPress defines before it includes the plugin. The product's copy takes part from the next request on.
+- The chosen copy's `src/boot.php` returns a function. When it returns none, that is reported the same way, with the copy's folder and version, and Mood Ring does not load. No other copy is tried, because one copy's boot file has already run.
 - Below PHP 8.1 the signal never comes, so a product that draws its screens on the signal draws nothing there.
 
 ## Working on it
