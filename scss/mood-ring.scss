@@ -13,7 +13,8 @@
 
 @include tokens.scheme-rules(scope.$selector);
 
-// Every focusable element inside the scope, when the browser shows focus.
+// The scope element itself and every focusable element inside it, when the browser shows focus.
+#{scope.$selector}:focus-visible,
 #{scope.$selector} :focus-visible {
 	@include base.focus-ring;
 }

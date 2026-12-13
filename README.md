@@ -30,6 +30,13 @@ add_action(
 - The copy's version is read from the header of its `mood-ring.php`. A product never passes it.
 - Below PHP 8.1 the signal never comes, so a product that draws its screens on the signal draws nothing there.
 
+The scheme is set by `data-moodring="example"`, either on the element that carries Mood Ring's scope or on one element around it.
+
+- The scope's own `data-moodring` always decides. A name with no scheme gives the neutral gray scheme, even inside a wrapper that names one.
+- A wrapper's `data-moodring` decides only for a scope that has none of its own.
+- A scope with no scheme anywhere takes the neutral gray scheme.
+- A wrapper inside another wrapper is not supported. Which scheme the scope takes is then not defined.
+
 ## Working on it
 
 ```sh
