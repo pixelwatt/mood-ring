@@ -107,9 +107,9 @@ $focus-ring-step: primitives.$focus-ring-step;
 //    neutral, so a name with no scheme stays gray whatever wraps it...
 // 3. ...and then a known name gives its scheme.
 // A scope with no data-moodring and no wrapper keeps the neutral from the scope's own rule.
-// Nesting is supported when every data-moodring around and on the scope gives the same name:
-// every rule that matches then sets the same scheme. Nesting is not supported when the names
-// differ: the scheme that comes later here wins, and that is not a promise.
+// A scope with no data-moodring of its own takes the name around it, and every data-moodring
+// around it must give the same name: every rule that matches then sets the same scheme. When
+// the names around it differ, the scheme that comes later here wins, and that is not a promise.
 // $scope: the scope's selector.
 @mixin rules($scope) {
 
