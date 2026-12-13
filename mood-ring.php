@@ -21,10 +21,10 @@
  *   hook is added, no other file is read and nothing is reported.
  * - The code below never changes. Every copy carries it, and the first copy included defines
  *   it for all of them, so an old copy's code may be the one that chooses a newer copy.
- * - A copy states its version in the header above. The version is three numbers, none with a
- *   leading zero, and the first of them, the major, is 0 or 1. Nothing may follow them but
- *   `-alpha`, `-beta` or `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`.
- *   Because the code below never changes, this form can never widen.
+ * - A copy states its version in the header above. The version is three numbers, and the
+ *   first of them, the major, is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or
+ *   `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. No number in it has a
+ *   leading zero. Because the code below never changes, this form can never widen.
  * - A copy's `src/boot.php` returns a function that takes the version, the folder and the
  *   address of the chosen copy.
  * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
@@ -143,14 +143,14 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 						// Read, not run: an entry file runs only when its own product includes it.
 						$stated = get_file_data( $entry, array( 'version' => 'Version' ) );
 
-						// Three numbers, none with a leading zero and the first of them 0 or 1, then at
-						// most -alpha, -beta or -rc and a number. One pattern holds the form and the
-						// major, so neither can pass alone.
-						if ( 1 !== preg_match( '/^[01]\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.?\d+)?$/D', $stated['version'] ) ) {
+						// Three numbers, the first of them 0 or 1, then at most -alpha, -beta or -rc and
+						// a number. None of the numbers has a leading zero. One pattern holds the form
+						// and the major, so neither can pass alone.
+						if ( 1 !== preg_match( '/^[01]\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.?(?:0|[1-9]\d*))?$/D', $stated['version'] ) ) {
 							_doing_it_wrong(
 								'mood_ring_1_announce',
 								sprintf(
-									'Mood Ring 1 ignored the copy in %1$s, whose version is "%2$s". A copy\'s version is three numbers, none with a leading zero and the first of them 0 or 1, and nothing may follow them but -alpha, -beta or -rc and a number: 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2.',
+									'Mood Ring 1 ignored the copy in %1$s, whose version is "%2$s". A copy\'s version is three numbers, the first of them 0 or 1, and nothing may follow them but -alpha, -beta or -rc and a number: 1.4.0, 1.4.0-beta2 or 1.4.0-beta.2. No number in it may have a leading zero.',
 									esc_html( $copy['folder'] ),
 									esc_html( $stated['version'] )
 								),
