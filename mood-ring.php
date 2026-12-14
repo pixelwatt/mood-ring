@@ -31,12 +31,12 @@
  *   already run.
  * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
  *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
- *   is not a string or is empty, an announcement that comes too late, a folder that lacks this
- *   file or `src/boot.php`, and a version of any other form. A late copy is ignored without a
- *   report on a request where WordPress itself includes a plugin late: one where it has defined
- *   `WP_SANDBOX_SCRAPING`, as it does before it includes a plugin in order to activate it, and
- *   one where `pre_uninstall_plugin` has fired, as it does before WordPress uninstalls a
- *   plugin. That product did nothing wrong.
+ *   is not a string, or is empty once the slashes at its end are trimmed, an announcement that
+ *   comes too late, a folder that lacks this file or `src/boot.php`, and a version of any other
+ *   form. A late copy is ignored without a report on a request where WordPress itself includes
+ *   a plugin late: one where it has defined `WP_SANDBOX_SCRAPING`, as it does before it
+ *   includes a plugin in order to activate it, and one where `pre_uninstall_plugin` has fired,
+ *   as it does before WordPress uninstalls a plugin. That product did nothing wrong.
  *
  * @package MoodRing
  */
@@ -52,9 +52,12 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 *
 	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
 	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
-	 * and a folder or a version when the choice is made. Every report that names a copy's folder
-	 * names it without a slash or a backslash at its end. Only the report of a bad argument shows
-	 * the folder and the address as they were given.
+	 * and a folder or a version when the choice is made.
+	 *
+	 * A folder may end in a slash or a backslash, and an address in a slash. They are trimmed, and
+	 * a folder or an address that is then empty is a bad argument, as one that was empty or not a
+	 * string to begin with. Only the report of a bad argument shows the folder and the address as
+	 * they were given. Every other report names the folder as trimmed, which is never empty.
 	 *
 	 * A late copy is not reported on a request where WordPress itself includes a plugin late. It
 	 * does so in order to activate a plugin, and defines `WP_SANDBOX_SCRAPING` first. It does so
@@ -85,11 +88,18 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 			return;
 		}
 
-		if ( ! is_string( $folder ) || ! is_string( $address ) || '' === $folder || '' === $address ) {
+		// A folder may end in a slash or a backslash, and an address in a slash. Each is trimmed
+		// here, once. A value that is not a string leaves nothing, as an empty one does.
+		$trimmed_folder  = is_string( $folder ) ? rtrim( $folder, '/\\' ) : '';
+		$trimmed_address = is_string( $address ) ? rtrim( $address, '/' ) : '';
+
+		// A bad argument: nothing is left of the folder or of the address. It is the one report
+		// that shows the two as they were given.
+		if ( '' === $trimmed_folder || '' === $trimmed_address ) {
 			_doing_it_wrong(
 				'mood_ring_1_announce',
 				sprintf(
-					'Mood Ring 1 ignored a copy, because the folder and the address it is announced with must each be a string that is not empty. It was given %1$s as the folder and %2$s as the address.',
+					'Mood Ring 1 ignored a copy, because the folder and the address it is announced with must each be a string that is not empty once the slashes at its end are removed. It was given %1$s as the folder and %2$s as the address.',
 					is_string( $folder ) ? '"' . esc_html( $folder ) . '"' : 'a value of type ' . esc_html( gettype( $folder ) ),
 					is_string( $address ) ? '"' . esc_html( $address ) . '"' : 'a value of type ' . esc_html( gettype( $address ) )
 				),
@@ -99,11 +109,10 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 			return;
 		}
 
-		// A folder may end in a slash or a backslash, and an address in a slash. Both are trimmed
-		// here, once, after the one report that shows them as given. Nothing below has the
-		// untrimmed folder to name or to record.
-		$folder  = rtrim( $folder, '/\\' );
-		$address = rtrim( $address, '/' );
+		// From here on the folder and the address are the trimmed pair, and neither is empty. No
+		// report below has another folder to name, and no copy is recorded with another.
+		$folder  = $trimmed_folder;
+		$address = $trimmed_address;
 
 		// Too late. The choice is made as this hook starts to fire.
 		if ( false === $copies || did_action( 'after_setup_theme' ) ) {
