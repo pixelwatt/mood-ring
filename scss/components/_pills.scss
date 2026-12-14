@@ -90,7 +90,9 @@ $-selectors: (
 
 	// A disabled pill looks off, whatever state it is in, and its check mark, chosen, is gray
 	// (settled on issue 4 of the mood-ring repository, after the build).
+	// wp-admin shows a disabled radio at 0.7 opacity, at 0,2,1. The pill's radio stays unseen.
 	#{map.get($s, "input")}:disabled {
+		opacity: 0;
 		cursor: default;
 	}
 

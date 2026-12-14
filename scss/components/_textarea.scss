@@ -16,6 +16,8 @@ $-selectors: (
 		@include frame.text-control(--moodring-textarea-border);
 		resize: vertical;
 
+		@include frame.invalid(--moodring-textarea-border);
+
 		@include frame.disabled(--moodring-textarea-border);
 	}
 }

@@ -18,8 +18,12 @@ $-selectors: (
 		--moodring-radio-mark: var(--moodring-fill);
 		border-radius: var(--moodring-radius-round);
 
+		// wp-admin 7.2 fills a checked radio with its own theme color, at 0,2,1. A radio stays on
+		// the surface, and its dot shows it is chosen.
 		&:checked {
 			--moodring-radio-border: var(--moodring-fill);
+			border-color: var(--moodring-radio-border);
+			background-color: var(--moodring-surface);
 		}
 
 		&:checked::before {
@@ -29,6 +33,8 @@ $-selectors: (
 			border-radius: var(--moodring-radius-round);
 			background-color: var(--moodring-radio-mark);
 		}
+
+		@include frame.invalid(--moodring-radio-border);
 
 		@include frame.disabled(--moodring-radio-border);
 

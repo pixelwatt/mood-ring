@@ -20,11 +20,13 @@
 // keeps the control's own color, and on :focus-visible the ring shows.
 // $border: the custom property that holds the control's border color, such as
 // --moodring-input-border.
+// Content: anything else a control sets again on :focus, where wp-admin changes it.
 @mixin control-focus($border) {
 
 	&:focus {
 		border-color: var(#{$border});
 		box-shadow: none;
+		@content;
 	}
 
 	&:focus-visible {

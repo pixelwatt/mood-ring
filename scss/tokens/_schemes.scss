@@ -33,9 +33,10 @@ $neutral: (
 	"950": "100",
 );
 
-// The gray a control's border takes: gray-30, #8c8f94, at 3.24:1 on white. It is wp-admin's own
-// field border since WordPress 5.7 (settled on issue 4 of the mood-ring repository).
-$control-border-gray: "30";
+// The gray a control's border takes: gray-40, #787c82, at 4.20:1 on white and 3.68:1 on
+// wp-admin's page gray, #f0f0f1. A helper cannot know which of the two a product puts a field on
+// (settled on issue 4 of the mood-ring repository, after the first review).
+$control-border-gray: "40";
 
 // The grays of a disabled control or button. The fill and the border are the ones wp-admin gives
 // a disabled select.

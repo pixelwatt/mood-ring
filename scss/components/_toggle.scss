@@ -42,6 +42,7 @@ $-selectors: (
 		&:checked {
 			--moodring-toggle-border: var(--moodring-fill);
 			--moodring-toggle-knob: var(--moodring-surface);
+			border-color: var(--moodring-toggle-border);
 			background-color: var(--moodring-fill);
 		}
 
@@ -51,6 +52,8 @@ $-selectors: (
 			inset-block-start: 50%;
 			inset-inline-end: var(--moodring-space-1);
 		}
+
+		@include frame.invalid(--moodring-toggle-border);
 
 		@include frame.disabled(--moodring-toggle-border);
 

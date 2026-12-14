@@ -18,6 +18,7 @@ $-selectors: (
 
 		&:checked {
 			--moodring-checkbox-border: var(--moodring-fill);
+			border-color: var(--moodring-checkbox-border);
 			background-color: var(--moodring-fill);
 			color: var(--moodring-on-fill);
 		}
@@ -32,6 +33,8 @@ $-selectors: (
 			background-color: transparent;
 			font-size: var(--moodring-font-size-4);
 		}
+
+		@include frame.invalid(--moodring-checkbox-border);
 
 		@include frame.disabled(--moodring-checkbox-border);
 	}

@@ -26,13 +26,12 @@
 	font-weight: var(--moodring-font-weight-400);
 	line-height: 1.5;
 
-	// The renderer marks a control whose field has an error. The words say what is wrong, and the
-	// border turns the error red as well (spec, Schemes: status).
-	&[aria-invalid="true"] {
-		#{$border}: var(--moodring-status-error);
+	// wp-admin changes a focused select's words, and in Firefox on WordPress 6.6 draws them with a
+	// text shadow in its own blue, at 0,2,1 (.wp-core-ui select:focus and select:-moz-focusring).
+	@include base.control-focus($border) {
+		color: var(--moodring-on-surface);
+		text-shadow: none;
 	}
-
-	@include base.control-focus($border);
 }
 
 // The frame a checkbox, a radio and a toggle share: an input drawn by Mood Ring, at least 24 by
@@ -59,29 +58,44 @@
 	vertical-align: middle;
 	cursor: pointer;
 
+	@include base.control-focus($border);
+}
+
+// The renderer marks a control whose field has an error. The words say what is wrong, and the
+// border turns the error red as well, in every state, checked included (spec, Schemes: status.
+// Settled on issue 4 of the mood-ring repository, after the first review). Include it after a
+// component's hover and checked states, so that it outweighs them at the same specificity, and
+// before disabled. It sets the border's color itself, not only the token, because wp-admin sets
+// a border color on states of its own at 0,2,1.
+// $border: the custom property that holds the control's border color.
+@mixin invalid($border) {
+
 	&[aria-invalid="true"] {
 		#{$border}: var(--moodring-status-error);
+		border-color: var(#{$border});
 	}
-
-	@include base.control-focus($border);
 }
 
 // A disabled control looks off: its border, fill and words are grays, and no lead or status color
 // shows on it (settled on issue 4 of the mood-ring repository, after the build). Include it last
 // in a component, after its hover, checked and error states, so that it outweighs each of them
 // at the same specificity. wp-admin dims a disabled checkbox and radio to 0.7 opacity, and gives
-// a disabled select a text shadow, at 0,2,1: both are taken off.
+// a disabled select a text shadow, at 0,2,1: both are taken off. wp-admin sets a disabled
+// control's border color at 0,2,1 too, so the rule sets it, not only the token.
 // $border: the custom property that holds the control's border color.
+// Content: anything else a control sets again when disabled, where wp-admin changes it.
 @mixin disabled($border) {
 
 	&:disabled {
 		#{$border}: var(--moodring-disabled-border);
+		border-color: var(#{$border});
 		background-color: var(--moodring-disabled);
 		box-shadow: none;
 		color: var(--moodring-on-disabled);
 		text-shadow: none;
 		opacity: 1;
 		cursor: default;
+		@content;
 	}
 }
 

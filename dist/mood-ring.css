@@ -182,7 +182,7 @@
   --moodring-fill: var(--moodring-lead-600);
   --moodring-on-fill: var(--moodring-text-light);
   --moodring-focus-ring-color: var(--moodring-lead-600);
-  --moodring-control-border: var(--moodring-gray-30);
+  --moodring-control-border: var(--moodring-gray-40);
   --moodring-disabled: var(--moodring-gray-0);
   --moodring-on-disabled: var(--moodring-gray-50);
   --moodring-disabled-border: var(--moodring-gray-5);
@@ -255,19 +255,23 @@
   font-weight: var(--moodring-font-weight-400);
   line-height: 1.5;
 }
-.moodring .moodring-input[aria-invalid=true] {
-  --moodring-input-border: var(--moodring-status-error);
-}
 .moodring .moodring-input:focus {
   border-color: var(--moodring-input-border);
   box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-shadow: none;
 }
 .moodring .moodring-input:focus-visible {
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
   outline-offset: var(--moodring-focus-ring-offset);
 }
+.moodring .moodring-input[aria-invalid=true] {
+  --moodring-input-border: var(--moodring-status-error);
+  border-color: var(--moodring-input-border);
+}
 .moodring .moodring-input:disabled {
   --moodring-input-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-input-border);
   background-color: var(--moodring-disabled);
   box-shadow: none;
   color: var(--moodring-on-disabled);
@@ -295,12 +299,11 @@
   font-weight: var(--moodring-font-weight-400);
   line-height: 1.5;
 }
-.moodring .moodring-textarea[aria-invalid=true] {
-  --moodring-textarea-border: var(--moodring-status-error);
-}
 .moodring .moodring-textarea:focus {
   border-color: var(--moodring-textarea-border);
   box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-shadow: none;
 }
 .moodring .moodring-textarea:focus-visible {
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
@@ -309,8 +312,13 @@
 .moodring .moodring-textarea {
   resize: vertical;
 }
+.moodring .moodring-textarea[aria-invalid=true] {
+  --moodring-textarea-border: var(--moodring-status-error);
+  border-color: var(--moodring-textarea-border);
+}
 .moodring .moodring-textarea:disabled {
   --moodring-textarea-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-textarea-border);
   background-color: var(--moodring-disabled);
   box-shadow: none;
   color: var(--moodring-on-disabled);
@@ -338,32 +346,39 @@
   font-weight: var(--moodring-font-weight-400);
   line-height: 1.5;
 }
-.moodring .moodring-select[aria-invalid=true] {
-  --moodring-select-border: var(--moodring-status-error);
-}
 .moodring .moodring-select:focus {
   border-color: var(--moodring-select-border);
   box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-shadow: none;
 }
 .moodring .moodring-select:focus-visible {
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
   outline-offset: var(--moodring-focus-ring-offset);
 }
 .moodring .moodring-select {
-  padding-inline-end: var(--moodring-space-6);
+  appearance: auto;
+  background-image: none;
   cursor: pointer;
 }
-.moodring .moodring-select:hover {
+.moodring .moodring-select:hover, .moodring .moodring-select:active {
+  border-color: var(--moodring-select-border);
   color: var(--moodring-on-surface);
+}
+.moodring .moodring-select[aria-invalid=true] {
+  --moodring-select-border: var(--moodring-status-error);
+  border-color: var(--moodring-select-border);
 }
 .moodring .moodring-select:disabled {
   --moodring-select-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-select-border);
   background-color: var(--moodring-disabled);
   box-shadow: none;
   color: var(--moodring-on-disabled);
   text-shadow: none;
   opacity: 1;
   cursor: default;
+  background-image: none;
 }
 .moodring .moodring-checkbox {
   --moodring-checkbox-border: var(--moodring-control-border);
@@ -385,9 +400,6 @@
   vertical-align: middle;
   cursor: pointer;
 }
-.moodring .moodring-checkbox[aria-invalid=true] {
-  --moodring-checkbox-border: var(--moodring-status-error);
-}
 .moodring .moodring-checkbox:focus {
   border-color: var(--moodring-checkbox-border);
   box-shadow: none;
@@ -401,6 +413,7 @@
 }
 .moodring .moodring-checkbox:checked {
   --moodring-checkbox-border: var(--moodring-fill);
+  border-color: var(--moodring-checkbox-border);
   background-color: var(--moodring-fill);
   color: var(--moodring-on-fill);
 }
@@ -422,8 +435,13 @@
   background-color: transparent;
   font-size: var(--moodring-font-size-4);
 }
+.moodring .moodring-checkbox[aria-invalid=true] {
+  --moodring-checkbox-border: var(--moodring-status-error);
+  border-color: var(--moodring-checkbox-border);
+}
 .moodring .moodring-checkbox:disabled {
   --moodring-checkbox-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-checkbox-border);
   background-color: var(--moodring-disabled);
   box-shadow: none;
   color: var(--moodring-on-disabled);
@@ -451,9 +469,6 @@
   vertical-align: middle;
   cursor: pointer;
 }
-.moodring .moodring-radio[aria-invalid=true] {
-  --moodring-radio-border: var(--moodring-status-error);
-}
 .moodring .moodring-radio:focus {
   border-color: var(--moodring-radio-border);
   box-shadow: none;
@@ -468,6 +483,8 @@
 }
 .moodring .moodring-radio:checked {
   --moodring-radio-border: var(--moodring-fill);
+  border-color: var(--moodring-radio-border);
+  background-color: var(--moodring-surface);
 }
 .moodring .moodring-radio:checked::before {
   position: absolute;
@@ -484,8 +501,13 @@
   border-radius: var(--moodring-radius-round);
   background-color: var(--moodring-radio-mark);
 }
+.moodring .moodring-radio[aria-invalid=true] {
+  --moodring-radio-border: var(--moodring-status-error);
+  border-color: var(--moodring-radio-border);
+}
 .moodring .moodring-radio:disabled {
   --moodring-radio-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-radio-border);
   background-color: var(--moodring-disabled);
   box-shadow: none;
   color: var(--moodring-on-disabled);
@@ -562,6 +584,7 @@
   outline-offset: var(--moodring-focus-ring-offset);
 }
 .moodring .moodring-pill__input:disabled {
+  opacity: 0;
   cursor: default;
 }
 .moodring .moodring-pill__input:disabled + .moodring-pill__label {
@@ -589,9 +612,6 @@
   color: var(--moodring-on-surface);
   vertical-align: middle;
   cursor: pointer;
-}
-.moodring .moodring-toggle[aria-invalid=true] {
-  --moodring-toggle-border: var(--moodring-status-error);
 }
 .moodring .moodring-toggle:focus {
   border-color: var(--moodring-toggle-border);
@@ -623,6 +643,7 @@
 .moodring .moodring-toggle:checked {
   --moodring-toggle-border: var(--moodring-fill);
   --moodring-toggle-knob: var(--moodring-surface);
+  border-color: var(--moodring-toggle-border);
   background-color: var(--moodring-fill);
 }
 .moodring .moodring-toggle:checked::before {
@@ -639,8 +660,13 @@
   inset-block-start: 50%;
   inset-inline-end: var(--moodring-space-1);
 }
+.moodring .moodring-toggle[aria-invalid=true] {
+  --moodring-toggle-border: var(--moodring-status-error);
+  border-color: var(--moodring-toggle-border);
+}
 .moodring .moodring-toggle:disabled {
   --moodring-toggle-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-toggle-border);
   background-color: var(--moodring-disabled);
   box-shadow: none;
   color: var(--moodring-on-disabled);
