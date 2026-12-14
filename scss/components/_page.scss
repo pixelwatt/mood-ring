@@ -1,0 +1,21 @@
+// The page: the element inside Mood Ring's scope that holds a whole screen. It is not wp-admin's
+// .wrap, so WordPress moves no notice into it, and it sets its own margins in place of .wrap's
+// (settled on issue 5 of the mood-ring repository).
+
+@use "sass:map";
+
+$-selectors: (
+	"page": ".moodring-page",
+);
+
+// $selectors: "page".
+@mixin page($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "page")} {
+		margin: 0;
+		margin-block-start: var(--moodring-space-3);
+		margin-inline-end: var(--moodring-space-5);
+		color: var(--moodring-on-surface);
+	}
+}

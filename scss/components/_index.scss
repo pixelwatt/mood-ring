@@ -15,6 +15,13 @@
 @use "pills" as -pills;
 @use "toggle" as -toggle;
 @use "button" as -button;
+@use "page" as -page;
+@use "header" as -header;
+@use "tabs" as -tabs;
+@use "section" as -section;
+@use "notice" as -notice;
+@use "badge" as -badge;
+@use "status-table" as -status-table;
 @forward "field";
 @forward "input";
 @forward "textarea";
@@ -25,6 +32,13 @@
 @forward "pills";
 @forward "toggle";
 @forward "button";
+@forward "page";
+@forward "header";
+@forward "tabs";
+@forward "section";
+@forward "notice";
+@forward "badge";
+@forward "status-table";
 
 // Every component, under Mood Ring's own classes. Include it in the scope's rule.
 @mixin all {
@@ -38,4 +52,11 @@
 	@include -pills.pills;
 	@include -toggle.toggle;
 	@include -button.button;
+	@include -page.page;
+	@include -header.header;
+	@include -tabs.tabs;
+	@include -section.section;
+	@include -notice.notice;
+	@include -badge.badge;
+	@include -status-table.status-table;
 }

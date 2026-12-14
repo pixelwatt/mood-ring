@@ -87,8 +87,18 @@ $focus-ring-step: primitives.$focus-ring-step;
 	--moodring-on-fill: var(--moodring-text-light);
 	--moodring-focus-ring-color: var(--moodring-lead-#{$focus-ring-step});
 
+	// A section's header band is the first support family at the fill's step, with white words
+	// (spec, Schemes: support families are for header bands. Settled on issue 5 of the mood-ring
+	// repository). With no scheme it is the neutral's gray-70, as the fill is.
+	--moodring-band: var(--moodring-support-1-#{$fill-step});
+	--moodring-on-band: var(--moodring-text-light);
+
 	// A control's border is the same gray in every scheme, at least 3:1 on the surface.
 	--moodring-control-border: var(--moodring-gray-#{$control-border-gray});
+
+	// A panel's border, around a section, a notice and the status table: the same gray, since
+	// the spec holds borders to 3:1 and a panel sits on the surface or on wp-admin's page gray.
+	--moodring-panel-border: var(--moodring-gray-#{$control-border-gray});
 
 	// A disabled control or button is gray in every scheme: its fill, the words on it and its
 	// border (settled on issue 4 of the mood-ring repository, after the build). The words are

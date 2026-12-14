@@ -182,7 +182,10 @@
   --moodring-fill: var(--moodring-lead-600);
   --moodring-on-fill: var(--moodring-text-light);
   --moodring-focus-ring-color: var(--moodring-lead-600);
+  --moodring-band: var(--moodring-support-1-600);
+  --moodring-on-band: var(--moodring-text-light);
   --moodring-control-border: var(--moodring-gray-40);
+  --moodring-panel-border: var(--moodring-gray-40);
   --moodring-disabled: var(--moodring-gray-0);
   --moodring-on-disabled: var(--moodring-gray-50);
   --moodring-disabled-border: var(--moodring-gray-5);
@@ -779,6 +782,261 @@
 }
 .moodring .moodring-button--destructive:disabled {
   text-decoration-line: none;
+}
+.moodring .moodring-page {
+  margin: 0;
+  margin-block-start: var(--moodring-space-3);
+  margin-inline-end: var(--moodring-space-5);
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--moodring-space-2) var(--moodring-space-4);
+  margin: 0;
+  margin-block-end: var(--moodring-space-5);
+  padding: 0;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-header__logo {
+  display: block;
+  flex: none;
+  inline-size: auto;
+  max-inline-size: 100%;
+  max-block-size: var(--moodring-space-7);
+}
+.moodring .moodring-header__title {
+  margin: 0;
+  padding: 0;
+  color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-page-title);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.3;
+}
+.moodring .moodring-header__version {
+  margin: 0;
+  padding: 0;
+  color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-body);
+}
+.moodring .moodring-tabs {
+  margin: 0;
+  margin-block-end: var(--moodring-space-5);
+}
+.moodring .moodring-tabs__list {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border-block-end: var(--moodring-border-width) solid var(--moodring-panel-border);
+  list-style: none;
+}
+.moodring .moodring-tabs__item {
+  margin: 0;
+  padding: 0;
+}
+.moodring .moodring-tabs__link {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-1);
+  padding-inline: var(--moodring-space-4);
+  border-block-end: var(--moodring-space-1) solid transparent;
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+  text-decoration-line: none;
+}
+.moodring .moodring-tabs__link:hover {
+  color: var(--moodring-on-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-tabs__link:focus {
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-tabs__link:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-tabs__link.is-current {
+  border-block-end-color: var(--moodring-fill);
+  font-weight: var(--moodring-font-weight-600);
+}
+.moodring .moodring-section {
+  margin: 0;
+  margin-block-end: var(--moodring-space-5);
+  padding: 0;
+  border: var(--moodring-border-width) solid var(--moodring-panel-border);
+  border-radius: var(--moodring-radius-panel);
+  background-color: var(--moodring-surface);
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-section__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--moodring-space-1);
+  margin: 0;
+  padding-block: var(--moodring-space-3);
+  padding-inline: var(--moodring-space-5);
+  border-start-start-radius: var(--moodring-radius-panel);
+  border-start-end-radius: var(--moodring-radius-panel);
+  background-color: var(--moodring-band);
+  color: var(--moodring-on-band);
+}
+.moodring .moodring-section__title {
+  margin: 0;
+  padding: 0;
+  background-color: var(--moodring-band);
+  color: var(--moodring-on-band);
+  font-size: var(--moodring-font-size-4);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1.4;
+}
+.moodring .moodring-section__description {
+  margin: 0;
+  margin-block-end: var(--moodring-space-4);
+  padding: 0;
+  font-size: var(--moodring-font-size-body);
+  line-height: 1.5;
+}
+.moodring .moodring-section__header .moodring-section__description {
+  margin-block-end: 0;
+}
+.moodring .moodring-section__body {
+  margin: 0;
+  padding: var(--moodring-space-5);
+}
+.moodring .moodring-notice {
+  --moodring-notice-accent: var(--moodring-status-info);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--moodring-space-3);
+  box-sizing: border-box;
+  margin: 0;
+  margin-block-end: var(--moodring-space-4);
+  padding-block: var(--moodring-space-3);
+  padding-inline: var(--moodring-space-4);
+  border: var(--moodring-border-width) solid var(--moodring-panel-border);
+  border-inline-start: var(--moodring-space-1) solid var(--moodring-notice-accent);
+  border-radius: var(--moodring-radius-panel);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-notice--success {
+  --moodring-notice-accent: var(--moodring-status-success);
+}
+.moodring .moodring-notice--info {
+  --moodring-notice-accent: var(--moodring-status-info);
+}
+.moodring .moodring-notice--warning {
+  --moodring-notice-accent: var(--moodring-status-warning);
+}
+.moodring .moodring-notice--error {
+  --moodring-notice-accent: var(--moodring-status-error);
+}
+.moodring .moodring-notice.is-dismissible {
+  padding-inline-end: var(--moodring-space-7);
+}
+.moodring .moodring-notice__icon {
+  display: block;
+  flex: none;
+  fill: var(--moodring-notice-accent);
+}
+.moodring .moodring-notice__message {
+  margin: 0;
+  padding: 0;
+  font-size: var(--moodring-font-size-body);
+  line-height: 1.5;
+}
+.moodring .moodring-notice__status {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--moodring-border-width);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.moodring .moodring-badge {
+  --moodring-badge: var(--moodring-status-info);
+  --moodring-on-badge: var(--moodring-text-light);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--moodring-space-1);
+  box-sizing: border-box;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--moodring-space-2);
+  border: var(--moodring-border-width) solid var(--moodring-badge);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-badge);
+  color: var(--moodring-on-badge);
+  font-size: var(--moodring-font-size-1);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1.5;
+  vertical-align: middle;
+}
+.moodring .moodring-badge--success {
+  --moodring-badge: var(--moodring-status-success);
+}
+.moodring .moodring-badge--info {
+  --moodring-badge: var(--moodring-status-info);
+}
+.moodring .moodring-badge--warning {
+  --moodring-badge: var(--moodring-status-warning);
+}
+.moodring .moodring-badge--error {
+  --moodring-badge: var(--moodring-status-error);
+}
+.moodring .moodring-badge__icon {
+  display: block;
+  flex: none;
+  fill: currentcolor;
+}
+.moodring .moodring-status-table {
+  inline-size: 100%;
+  margin: 0;
+  margin-block-end: var(--moodring-space-5);
+  border: var(--moodring-border-width) solid var(--moodring-panel-border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--moodring-radius-panel);
+  background-color: var(--moodring-surface);
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-status-table__cell {
+  margin: 0;
+  padding-block: var(--moodring-space-3);
+  padding-inline: var(--moodring-space-4);
+  border-block-start: var(--moodring-border-width) solid var(--moodring-panel-border);
+  color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-body);
+  line-height: 1.5;
+  text-align: start;
+  vertical-align: top;
+}
+.moodring .moodring-status-table__row--first .moodring-status-table__cell {
+  border-block-start-width: 0;
+}
+.moodring .moodring-status-table__label {
+  font-weight: var(--moodring-font-weight-600);
+}
+.moodring .moodring-status-table__value,
+.moodring .moodring-status-table__note {
+  margin: 0;
+  padding: 0;
+}
+.moodring .moodring-status-table__note {
+  margin-block-start: var(--moodring-space-1);
 }
 
 [data-moodring=method] .moodring {

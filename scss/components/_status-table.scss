@@ -1,0 +1,63 @@
+// The status table: a panel on the surface, 3px at the corners, with one row for each check: its
+// label, its status as a badge that names it in words, and what was found with a note. The cells
+// wrap their words, so the table reflows with the page.
+
+@use "sass:map";
+
+$-selectors: (
+	"table": ".moodring-status-table",
+	"first-row": ".moodring-status-table__row--first",
+	"cell": ".moodring-status-table__cell",
+	"label": ".moodring-status-table__label",
+	"value": ".moodring-status-table__value",
+	"note": ".moodring-status-table__note",
+);
+
+// $selectors: "table", "first-row": the first row, whose cells have no line above them,
+// "cell", "label", "value" and "note".
+@mixin status-table($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	// The borders stay separate, so the table's corner can be round.
+	#{map.get($s, "table")} {
+		inline-size: 100%;
+		margin: 0;
+		margin-block-end: var(--moodring-space-5);
+		border: var(--moodring-border-width) solid var(--moodring-panel-border);
+		border-collapse: separate;
+		border-spacing: 0;
+		border-radius: var(--moodring-radius-panel);
+		background-color: var(--moodring-surface);
+		color: var(--moodring-on-surface);
+	}
+
+	#{map.get($s, "cell")} {
+		margin: 0;
+		padding-block: var(--moodring-space-3);
+		padding-inline: var(--moodring-space-4);
+		border-block-start: var(--moodring-border-width) solid var(--moodring-panel-border);
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+		text-align: start;
+		vertical-align: top;
+	}
+
+	#{map.get($s, "first-row")} #{map.get($s, "cell")} {
+		border-block-start-width: 0;
+	}
+
+	#{map.get($s, "label")} {
+		font-weight: var(--moodring-font-weight-600);
+	}
+
+	#{map.get($s, "value")},
+	#{map.get($s, "note")} {
+		margin: 0;
+		padding: 0;
+	}
+
+	#{map.get($s, "note")} {
+		margin-block-start: var(--moodring-space-1);
+	}
+}

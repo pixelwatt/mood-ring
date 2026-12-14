@@ -1,0 +1,80 @@
+// The tabs: a link to each tab's own form, on wp-admin's page gray above a gray line. The current
+// tab is marked by a bar in the lead at the fill's step, the one color a selected control takes,
+// and by bold words, as well as by aria-current for assistive technology. The words stay dark in
+// every state, so they pass 4.5:1 on white and on the page gray alike. Each link is at least 40
+// pixels tall, and the tabs wrap onto a second line where they do not fit.
+
+@use "sass:map";
+@use "../base";
+
+$-selectors: (
+	"tabs": ".moodring-tabs",
+	"list": ".moodring-tabs__list",
+	"item": ".moodring-tabs__item",
+	"link": ".moodring-tabs__link",
+	"current": ".is-current",
+);
+
+// $selectors: "tabs", "list", "item", "link", and "current": the state class of the current
+// tab's link.
+@mixin tabs($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "tabs")} {
+		margin: 0;
+		margin-block-end: var(--moodring-space-5);
+	}
+
+	#{map.get($s, "list")} {
+		display: flex;
+		flex-wrap: wrap;
+		margin: 0;
+		padding: 0;
+		border-block-end: var(--moodring-border-width) solid var(--moodring-panel-border);
+		list-style: none;
+	}
+
+	// wp-admin spaces every li.
+	#{map.get($s, "item")} {
+		margin: 0;
+		padding: 0;
+	}
+
+	// The link's bar sits on the list's line. wp-admin colors a link and gives it a shadow on
+	// focus, and colors it on hover, at 0,1,1: each state sets them again here.
+	#{map.get($s, "link")} {
+		display: flex;
+		align-items: center;
+		box-sizing: border-box;
+		min-block-size: var(--moodring-control-height);
+		margin: 0;
+		padding-block: var(--moodring-space-1);
+		padding-inline: var(--moodring-space-4);
+		border-block-end: var(--moodring-space-1) solid transparent;
+		box-shadow: none;
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		font-weight: var(--moodring-font-weight-400);
+		line-height: 1.5;
+		text-decoration-line: none;
+
+		&:hover {
+			color: var(--moodring-on-surface);
+			text-decoration-line: underline;
+		}
+
+		&:focus {
+			box-shadow: none;
+			color: var(--moodring-on-surface);
+		}
+
+		&:focus-visible {
+			@include base.focus-ring;
+		}
+	}
+
+	#{map.get($s, "link")}#{map.get($s, "current")} {
+		border-block-end-color: var(--moodring-fill);
+		font-weight: var(--moodring-font-weight-600);
+	}
+}

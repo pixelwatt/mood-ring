@@ -100,16 +100,7 @@ final class NativeRenderer implements Renderer {
 		) . '>';
 
 		foreach ( $schema->sections_of( $tab ) as $section ) {
-			$section_id = self::id_prefix( $name ) . 'section.' . $section->id;
-			$html      .= '<section class="moodring-section"' . ( '' !== $section->label ? ' aria-labelledby="' . esc_attr( $section_id ) . '"' : '' ) . '>';
-
-			if ( '' !== $section->label ) {
-				$html .= '<h2 class="moodring-section__title" id="' . esc_attr( $section_id ) . '">' . esc_html( $section->label ) . '</h2>';
-			}
-
-			if ( '' !== $section->description ) {
-				$html .= '<p class="moodring-section__description">' . esc_html( $section->description ) . '</p>';
-			}
+			$html .= Markup::section_start( self::id_prefix( $name ) . 'section.' . $section->id, $section->label, $section->description );
 
 			foreach ( $section->fields as $field ) {
 				$html .= $this->row(
@@ -122,7 +113,7 @@ final class NativeRenderer implements Renderer {
 				);
 			}
 
-			$html .= '</section>';
+			$html .= Markup::section_end();
 		}
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every part is escaped as it is built.

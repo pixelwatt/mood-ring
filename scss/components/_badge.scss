@@ -1,0 +1,63 @@
+// A badge: the status's icon and words, white on the status color, which each pass 4.5:1 under
+// white words (spec, Schemes: status). The corner is a control's 2px: nothing is pill-shaped. The
+// border is the fill's own color, so the badge keeps its edge in forced-colors mode. The status
+// table names each status in a badge.
+
+@use "sass:map";
+
+$-selectors: (
+	"badge": ".moodring-badge",
+	"success": ".moodring-badge--success",
+	"info": ".moodring-badge--info",
+	"warning": ".moodring-badge--warning",
+	"error": ".moodring-badge--error",
+	"icon": ".moodring-badge__icon",
+	"text": ".moodring-badge__text",
+);
+
+// $selectors: "badge", "success", "info", "warning", "error", "icon" and "text".
+@mixin badge($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "badge")} {
+		--moodring-badge: var(--moodring-status-info);
+		--moodring-on-badge: var(--moodring-text-light);
+		display: inline-flex;
+		align-items: center;
+		gap: var(--moodring-space-1);
+		box-sizing: border-box;
+		margin: 0;
+		padding-block: 0;
+		padding-inline: var(--moodring-space-2);
+		border: var(--moodring-border-width) solid var(--moodring-badge);
+		border-radius: var(--moodring-radius-control);
+		background-color: var(--moodring-badge);
+		color: var(--moodring-on-badge);
+		font-size: var(--moodring-font-size-1);
+		font-weight: var(--moodring-font-weight-600);
+		line-height: 1.5;
+		vertical-align: middle;
+	}
+
+	#{map.get($s, "success")} {
+		--moodring-badge: var(--moodring-status-success);
+	}
+
+	#{map.get($s, "info")} {
+		--moodring-badge: var(--moodring-status-info);
+	}
+
+	#{map.get($s, "warning")} {
+		--moodring-badge: var(--moodring-status-warning);
+	}
+
+	#{map.get($s, "error")} {
+		--moodring-badge: var(--moodring-status-error);
+	}
+
+	#{map.get($s, "icon")} {
+		display: block;
+		flex: none;
+		fill: currentcolor;
+	}
+}
