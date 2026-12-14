@@ -3289,16 +3289,17 @@ final class LoaderTest extends TestCase {
 
 	/**
 	 * Written as what is allowed: only slashes and backslashes are trimmed from a folder, and only
-	 * slashes from an address. Whatever else a value ends in stays, beneath any slashes after it: the
-	 * late report names the folder so, and the stylesheet is served from the address so (#19, "A
-	 * trailing backslash (6)". Rob on #19, "Settled after the build": "empty once its slashes are
-	 * trimmed").
+	 * slashes from an address. Whatever else a value ends in stays, beneath any slashes after it,
+	 * whitespace included: the late report names the folder so, and the stylesheet is served from the
+	 * address so (#19, "A trailing backslash (6)". Rob on #19, "Settled after the build": "empty once
+	 * its slashes are trimmed", and "Answer: an argument that is only whitespace": leave it as built.
+	 * Review of #29, finding 1).
 	 */
 	public function test_only_slashes_are_trimmed_and_nothing_else_a_value_ends_in(): void {
 		$older = $this->copy( 'older', '1.1.0' );
 		$late  = $this->copy( 'late', '1.9.0' );
 		$copy  = $this->copy( 'only', '1.9.0' );
-		foreach ( array( '.', '/.', '..', '-', '_', '~', ':', '|', '0', 'x', '%2F', '#', '?', '\\.', '*' ) as $ending ) {
+		foreach ( array( '.', '/.', '..', '-', '_', '~', ':', '|', '0', 'x', '%2F', '#', '?', '\\.', '*', ' ', '  ', "\t", "\n", "\r", "\r\n", "\x0B", ' /.', '\\ ' ) as $ending ) {
 			foreach ( array( '', '/', '\\/' ) as $slashes ) {
 				$result = $this->request(
 					array(
@@ -3317,7 +3318,7 @@ final class LoaderTest extends TestCase {
 				$this->assertContains( $late['folder'] . $ending, $result['escaped'], 'esc_html() was given the folder less its slashes: ' . $ending . $slashes );
 			}
 		}
-		foreach ( array( '.', '\\', '\\\\', '#', '?', '..', '%2F', ':' ) as $ending ) {
+		foreach ( array( '.', '\\', '\\\\', '#', '?', '..', '%2F', ':', ' ', '  ', "\t", "\n", "\r", "\r\n", "\x0B", '\\ ' ) as $ending ) {
 			foreach ( array( '', '/', '//' ) as $slashes ) {
 				$result = $this->request(
 					array(
@@ -3330,6 +3331,287 @@ final class LoaderTest extends TestCase {
 				$this->assertReports( $result, array() );
 				$this->assertSame( array( array( 'mood-ring-1', $copy['address'] . $ending . '/dist/mood-ring.css', '1.9.0' ) ), $result['registered'], 'The address less its slashes: ' . $ending . $slashes );
 			}
+		}
+	}
+
+	/**
+	 * Folders and addresses that hold nothing but whitespace, and whitespace before a slash.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function whitespace_only(): array {
+		$named = array();
+		foreach ( array( ' ', '  ', "\t", "\n", "\r\n", "\x0B", " \t\n", ' /', "\t//", ' \\' ) as $value ) {
+			$named[ 'the value ' . json_encode( $value ) ] = array( $value );
+		}
+		return $named;
+	}
+
+	/**
+	 * A folder that is only whitespace is not a bad argument: the announcing code tests only for
+	 * nothing at all. It is recorded, and at the choice it is reported as a folder that lacks
+	 * mood-ring.php, under its own name less any slashes after the whitespace. A sound copy beside it
+	 * runs (Rob on #19, "Answer: an argument that is only whitespace": leave it as built. Review of
+	 * #29, finding 1).
+	 *
+	 * @dataProvider whitespace_only
+	 *
+	 * @param string $folder The folder given.
+	 */
+	public function test_a_folder_that_is_only_whitespace_is_not_a_bad_argument( string $folder ): void {
+		$good  = $this->copy( 'good', '1.1.0' );
+		$named = rtrim( $folder, '/\\' );
+		$this->assertNotSame( '', $named, 'The case is whitespace, not slashes alone.' );
+
+		$result = $this->request(
+			array(
+				'copies'   => array(
+					self::placed( $good, 'plugin' ),
+					array(
+						'folder'   => $folder,
+						'address'  => 'https://example.test/blank/mood-ring',
+						'entry'    => $good['folder'],
+						'position' => 'plugin',
+						'major'    => 1,
+					),
+				),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertRan( $result, $good );
+		$this->assertReports( $result, array( array( 'the copy in ' . self::esc( $named ) . ', because', 'mood-ring.php' ) ) );
+		$this->assertSame( 'after_setup_theme', $result['reports'][0]['during'], 'Reported at the choice, as a folder that lacks a file, not as the call is made.' );
+		$this->assertStringNotContainsString( 'It was given', (string) $result['reports'][0]['message'], 'Not the bad-argument report.' );
+	}
+
+	/**
+	 * An address that is only whitespace is not a bad argument: beside a sound folder, the copy is
+	 * chosen with no report, and its stylesheet is served from the address as it was given, less any
+	 * slashes at its end (Rob on #19, "Answer: an argument that is only whitespace", and "Settled
+	 * after the review": an address is used as it was given, apart from the slashes at its end.
+	 * Review of #29, finding 1).
+	 *
+	 * @dataProvider whitespace_only
+	 *
+	 * @param string $address The address given.
+	 */
+	public function test_an_address_that_is_only_whitespace_is_not_a_bad_argument( string $address ): void {
+		if ( str_ends_with( $address, '\\' ) ) {
+			$base = $address;
+		} else {
+			$base = rtrim( $address, '/' );
+		}
+		$older = $this->copy( 'older', '1.1.0' );
+		$copy  = $this->copy( 'blank', '1.9.0' );
+
+		$result = $this->request(
+			array(
+				'copies'   => array( self::placed( $older, 'plugin' ), array( 'address' => $address ) + self::placed( $copy, 'theme' ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertRan( $result, $copy );
+		$this->assertSame( array( $older['folder'] . '/mood-ring.php' ), array_map( 'realpath', self::included_from( $result, $older['folder'] ) ), 'Of the older copy, only its entry file is read.' );
+		$this->assertReports( $result, array() );
+		$this->assertSame( array( array( 'mood-ring-1', $base . '/dist/mood-ring.css', '1.9.0' ) ), $result['registered'] );
+	}
+
+	/**
+	 * Whitespace at either end of a folder is part of its name, so a folder given with it is not the
+	 * folder without it, though only that one exists: the copy given so is reported at the choice as
+	 * lacking its files, under the name it was given, and the older copy runs (Rob on #19, "Answer:
+	 * an argument that is only whitespace". The question it answers: "trimming whitespace could read
+	 * another folder than the one given". Review of #29, finding 1).
+	 */
+	public function test_a_folder_given_with_whitespace_is_not_the_folder_without_it(): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$newer = $this->copy( 'newer', '1.9.0' );
+		$cases = array(
+			$newer['folder'] . ' '        => $newer['folder'] . ' ',
+			$newer['folder'] . "\t"       => $newer['folder'] . "\t",
+			$newer['folder'] . "\n"       => $newer['folder'] . "\n",
+			$newer['folder'] . ' /'       => $newer['folder'] . ' ',
+			$newer['folder'] . ' \\/'     => $newer['folder'] . ' ',
+			' ' . $newer['folder']        => ' ' . $newer['folder'],
+			"\t" . $newer['folder'] . '/' => "\t" . $newer['folder'],
+		);
+		foreach ( $cases as $folder => $named ) {
+			$folder = (string) $folder;
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						self::placed( $older, 'plugin' ),
+						array(
+							'folder' => $folder,
+							'entry'  => $newer['folder'],
+						) + self::placed( $newer, 'theme' ),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertNewerRan( $result, $older, $newer );
+			$this->assertReports( $result, array( array( 'the copy in ' . self::esc( $named ) . ', because', 'mood-ring.php' ) ) );
+			$this->assertSame( 'after_setup_theme', $result['reports'][0]['during'], json_encode( $folder ) . ' is reported at the choice.' );
+		}
+	}
+
+	/**
+	 * How many times pre_uninstall_plugin fires before each product's main file is included: once
+	 * for each product a bulk delete uninstalls.
+	 *
+	 * @return array<string, array{0: int}>
+	 */
+	public static function uninstalled_products(): array {
+		return array(
+			'two products deleted together'   => array( 2 ),
+			'three products deleted together' => array( 3 ),
+		);
+	}
+
+	/**
+	 * When one request uninstalls several products, each registered with an uninstall hook,
+	 * delete_plugins() calls uninstall_plugin() for each, and pre_uninstall_plugin fires again before
+	 * each product's main file is included. No late copy is reported however often the hook has fired,
+	 * and none is chosen: the older copy announced on time runs (#19, Uninstall (1). Decision 19. #29,
+	 * consequence 1: the hook "stays fired to the end of the request". Review of #29, finding 2).
+	 *
+	 * @dataProvider uninstalled_products
+	 *
+	 * @param int $products How many products are uninstalled.
+	 */
+	public function test_a_late_copy_is_not_reported_however_often_the_uninstall_hook_has_fired( int $products ): void {
+		$older  = $this->copy( 'older', '1.1.0' );
+		$copies = array( self::placed( $older, 'plugin' ) );
+		$late   = array();
+		for ( $i = 1; $i <= $products; $i++ ) {
+			$late[ $i ] = $this->copy( 'product-' . $i, '1.' . ( 5 + $i ) . '.0' );
+			$copies[]   = self::late( $late[ $i ], array( self::UNINSTALL ) );
+		}
+
+		foreach ( array( array(), array( 'sandbox' => false ) ) as $sandbox ) {
+			$result = $this->request(
+				array(
+					'copies'   => $copies,
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				) + $sandbox
+			);
+			$this->assertSame( $products, $result['did'][ self::UNINSTALL ] ?? 0, 'The stand-in fired the hook once for each product.' );
+			$this->assertSame( array( self::UNINSTALL => range( 1, $products ) ), $result['counted'], 'did_action() gave each late copy the count so far, not 1.' );
+			$this->assertRan( $result, $older );
+			$this->assertReports( $result, array() );
+			$this->assertSame( array(), $result['escaped'], 'Nothing is escaped for a copy that is not reported.' );
+		}
+
+		// The last product alone, after the hook has fired for each product before it and for itself.
+		$fire   = array_fill( 0, $products, self::UNINSTALL );
+		$result = $this->request(
+			array(
+				'copies'   => array( self::placed( $older, 'plugin' ), self::late( $late[ $products ], $fire ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertSame( $products, $result['did'][ self::UNINSTALL ] ?? 0 );
+		$this->assertSame( array( self::UNINSTALL => array( $products ) ), $result['counted'], 'did_action() gave the late copy the count so far.' );
+		$this->assertNewerRan( $result, $older, $late[ $products ] );
+		$this->assertReports( $result, array() );
+	}
+
+	/**
+	 * Written as what is allowed: an address keeps whatever it begins with. Only the slashes at its
+	 * end are removed, and the stylesheet is served from what is left with /dist/mood-ring.css after
+	 * it: an address that begins with a slash, two slashes, a dot, a backslash, whitespace or a word
+	 * is used so (Rob on #19, "Settled after the review": "Nothing is trimmed from its beginning".
+	 * Review of #29, follow-up 1).
+	 */
+	public function test_an_address_is_used_as_given_apart_from_the_slashes_at_its_end(): void {
+		$copy  = $this->copy( 'only', '1.9.0' );
+		$cases = array(
+			'/wp-content/plugins/a/mood-ring/'   => '/wp-content/plugins/a/mood-ring',
+			'/wp-content/plugins/a/mood-ring'    => '/wp-content/plugins/a/mood-ring',
+			'//example.test/a/mood-ring//'       => '//example.test/a/mood-ring',
+			'///example.test/a/mood-ring'        => '///example.test/a/mood-ring',
+			'./a/mood-ring/'                     => './a/mood-ring',
+			'../a/mood-ring'                     => '../a/mood-ring',
+			'a/mood-ring/'                       => 'a/mood-ring',
+			'\\a\\mood-ring/'                    => '\\a\\mood-ring',
+			' https://example.test/a/mood-ring/' => ' https://example.test/a/mood-ring',
+			"\t/a/mood-ring"                     => "\t/a/mood-ring",
+			'/ /a/'                              => '/ /a',
+			'https://example.test/a/mood-ring'   => 'https://example.test/a/mood-ring',
+		);
+		foreach ( $cases as $address => $base ) {
+			$address = (string) $address;
+			$result  = $this->request(
+				array(
+					'copies'   => array( array( 'address' => $address ) + self::placed( $copy, 'plugin' ) ),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertRan( $result, $copy );
+			$this->assertReports( $result, array() );
+			$this->assertSame( array( array( 'mood-ring-1', $base . '/dist/mood-ring.css', '1.9.0' ) ), $result['registered'], 'The address ' . json_encode( $address ) . ' keeps its beginning.' );
+		}
+	}
+
+	/**
+	 * Written as what is allowed: every bad-argument report reads, in full, "Mood Ring 1 ignored a
+	 * copy, because the folder and the address it is announced with must each be a string that is
+	 * not empty once the slashes at its end are removed. It was given %1$s as the folder and %2$s as
+	 * the address.", with each string escaped in double quotes and anything else as "a value of type"
+	 * and its type (pull request #17, choice 8). A report of any other words fails
+	 * (Rob on #19, "Settled after the review": the bad-argument report reads as built. #29, choice 5.
+	 * Review of #29, follow-up 2).
+	 */
+	public function test_the_bad_argument_report_reads_as_rob_settled(): void {
+		$reason  = 'Mood Ring 1 ignored a copy, because the folder and the address it is announced with must each be a string that is not empty once the slashes at its end are removed.';
+		$bad     = $this->copy( 'bad', '1.9.0' );
+		$good    = $this->copy( 'good', '1.1.0' );
+		$strings = array(
+			array( '/', $bad['address'] ),
+			array( '', '' ),
+			array( $bad['folder'] . '/', '///' ),
+			array( '\\\\//', 'https://example.test/<b>"x"</b>&amp;' ),
+			array( '', $bad['address'] . '/' ),
+		);
+		$others  = array(
+			array( 7, $bad['address'] ),
+			array( $bad['folder'], null ),
+			array( false, array( 'x' ) ),
+		);
+
+		$copies = array( self::placed( $good, 'plugin' ) );
+		foreach ( array_merge( $strings, $others ) as [ $folder, $address ] ) {
+			$copies[] = array(
+				'folder'   => $folder,
+				'address'  => $address,
+				'entry'    => $bad['folder'],
+				'position' => 'plugin',
+				'major'    => 1,
+			);
+		}
+		$result = $this->request(
+			array(
+				'copies'   => $copies,
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertNewerRan( $result, $good, $bad );
+		$this->assertCount( count( $copies ) - 1, $result['reports'], var_export( $result['reports'], true ) );
+
+		$pattern  = '/^' . preg_quote( $reason, '/' ) . ' It was given ("[^"]*"|a value of type [A-Za-z]+) as the folder and ("[^"]*"|a value of type [A-Za-z]+) as the address\.$/D';
+		$messages = array_values( array_map( 'strval', array_column( $result['reports'], 'message' ) ) );
+		foreach ( $messages as $message ) {
+			$this->assertMatchesRegularExpression( $pattern, $message, 'The bad-argument report reads as settled.' );
+		}
+		foreach ( $strings as $i => [ $folder, $address ] ) {
+			$this->assertSame( $reason . ' It was given ' . self::quoted( $folder ) . ' as the folder and ' . self::quoted( $address ) . ' as the address.', $messages[ $i ] );
 		}
 	}
 }

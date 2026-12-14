@@ -42,6 +42,8 @@
  * A copy may also carry fire: a list of hooks fired, in order, just before its entry file is included.
  * pre_uninstall_plugin is fired with the arguments core's uninstall_plugin() gives it, before it
  * includes the main file of a plugin that registered an uninstall hook and has no uninstall.php.
+ * What did_action() answers for each of those hooks, once they have fired, is recorded under
+ * "counted", so that a test can see the count the entry file is given and not only the one kept.
  *
  * @package MoodRing
  */
@@ -73,6 +75,7 @@ $moodring_site = array(
 	'reports'    => array(),
 	'escaped'    => array(),
 	'base'       => null,
+	'counted'    => array(),
 );
 
 set_error_handler(
@@ -378,6 +381,7 @@ register_shutdown_function(
 				'reports'    => $site['reports'],
 				'escaped'    => $site['escaped'],
 				'schemes'    => $schemes,
+				'counted'    => $site['counted'],
 			)
 		);
 	}
@@ -408,6 +412,9 @@ function moodring_site_announce( array $copy ): void {
 	$entry = ( $copy['entry'] ?? $copy['folder'] ) . '/mood-ring.php';
 	foreach ( $copy['fire'] ?? array() as $hook ) {
 		moodring_site_fire( (string) $hook );
+	}
+	foreach ( array_unique( $copy['fire'] ?? array() ) as $hook ) {
+		$GLOBALS['moodring_site']['counted'][ (string) $hook ][] = did_action( (string) $hook );
 	}
 	if ( array_key_exists( 'sandbox', $copy ) && ! defined( 'WP_SANDBOX_SCRAPING' ) ) {
 		define( 'WP_SANDBOX_SCRAPING', $copy['sandbox'] );
