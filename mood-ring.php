@@ -25,10 +25,11 @@
  *   first of them, the major, is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or
  *   `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. No number in it has a
  *   leading zero. Because the code below never changes, this form can never widen.
- * - A copy's `src/boot.php` returns a function that takes the version, the folder and the
- *   address of the chosen copy. When the chosen copy's returns no function, that is reported
- *   and Mood Ring does not load. No other copy is tried, because one copy's boot file has
- *   already run.
+ * - A copy's `src/boot.php` returns anything PHP can call: a closure, the name of a function, a
+ *   class and method pair, or an object with `__invoke`. It is called with the version, the
+ *   folder and the address of the chosen copy. When the chosen copy's returns nothing PHP can
+ *   call, that is reported and Mood Ring does not load. No other copy is tried, because one
+ *   copy's boot file has already run.
  * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
  *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
  *   is not a string, or is empty once the slashes at its end are trimmed, an announcement that
@@ -65,8 +66,8 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 * `uninstall.php`, and fires `pre_uninstall_plugin` first. That copy is late through no fault
 	 * of its product. It is ignored all the same.
 	 *
-	 * The chosen copy is reported too when its `src/boot.php` returns no function. Mood Ring
-	 * does not load then, and no other copy is tried.
+	 * The chosen copy is reported too when its `src/boot.php` returns nothing PHP can call. Mood
+	 * Ring does not load then, and no other copy is tried.
 	 *
 	 * The version is read from the copy, never passed in, so that what a product says and what
 	 * it bundles cannot disagree. Of two copies with the same version, the first announced runs.
