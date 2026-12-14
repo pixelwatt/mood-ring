@@ -63,4 +63,25 @@ final class StandInsTest extends TestCase {
 			$form->submit()
 		);
 	}
+
+	/**
+	 * The form stand-in reads words as a browser presents them: nothing hidden, aria-hidden or inert,
+	 * whether on the element, inside it or around it, and aria-hidden="false" hides nothing. A label
+	 * that is hidden names nothing, and aria-labelledby names a control in its own order.
+	 */
+	public function test_the_form_stand_in_leaves_out_words_a_browser_hides(): void {
+		$form  = new Form(
+			'<div id="w"><label for="a">Name <span aria-hidden="true">Hidden</span><span aria-hidden="false">Shown</span><span hidden>Gone</span><span inert>Inert</span><!-- comment --></label><input id="a">'
+			. '<label for="b" hidden>Label</label><input id="b">'
+			. '<div aria-hidden="TRUE"><label for="c">Label</label></div><input id="c">'
+			. '<span id="one">First</span><span id="two">Second <b hidden>no</b></span><input id="d" aria-labelledby="two one"><label for="d">Not this</label></div>',
+			'f'
+		);
+		$input = static fn( string $id ): \DOMElement => $form->all( '//input[@id="' . $id . '"]' )[0];
+		$this->assertSame( 'Name Shown', $form->name_of( $input( 'a' ) ) );
+		$this->assertSame( array(), $form->labels_of( $input( 'b' ) ), 'A hidden label names nothing.' );
+		$this->assertSame( '', $form->name_of( $input( 'c' ) ), 'A label inside an aria-hidden element names nothing.' );
+		$this->assertSame( 'Second First', $form->accessible_name( $input( 'd' ) ), 'aria-labelledby wins, in its own order.' );
+		$this->assertSame( 'Name Shown', $form->accessible_name( $input( 'a' ) ), 'Without aria-labelledby, the label names it.' );
+	}
 }

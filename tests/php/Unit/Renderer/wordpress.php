@@ -1,6 +1,6 @@
 <?php
 /**
- * Stand-ins for the WordPress functions the renderer's tests need, loaded once by Stand::load().
+ * Stand-ins for the WordPress functions the renderer's tests need, loaded once by Form::load().
  *
  * Each one does what WordPress's does in the respect a test depends on, and no less:
  *

@@ -289,6 +289,12 @@ final class SchemaTest extends TestCase {
 					),
 				),
 			),
+			'a min above the max'                 => array( $field( self::limits( 10, 1 ) ) ),
+			'a min just above the max'            => array( $field( self::limits( 1.0000001, 1 ) ) ),
+			'a float min above a float max'       => array( $field( self::limits( 1.5, 1.4 ) ) ),
+			'an int min above a float max'        => array( $field( self::limits( 2, 1.5 ) ) ),
+			'a negative min above the max'        => array( $field( self::limits( -1, -2 ) ) ),
+			'a min of 0 above a max below it'     => array( $field( self::limits( 0, -0.5 ) ) ),
 			'a field name used twice across tabs' => array(
 				array(
 					'tabs' => array(
@@ -304,6 +310,57 @@ final class SchemaTest extends TestCase {
 				),
 			),
 		);
+	}
+
+	/**
+	 * A number field with the limits given.
+	 *
+	 * @param int|float|null $min The min, or null for none.
+	 * @param int|float|null $max The max, or null for none.
+	 * @return array<string, mixed>
+	 */
+	private static function limits( $min, $max ): array {
+		return array_filter(
+			array(
+				'type'  => 'number',
+				'label' => 'N',
+				'min'   => $min,
+				'max'   => $max,
+			),
+			static fn( $v ): bool => null !== $v
+		);
+	}
+
+	/**
+	 * A min equal to the max, or just below it, or either alone, is accepted (issue 3, "Settled
+	 * after the first review": limits).
+	 */
+	public function test_a_min_at_or_below_the_max_is_accepted(): void {
+		$fields = array(
+			'equal'       => self::limits( 3, 3 ),
+			'equal_float' => self::limits( 1.0, 1 ),
+			'just_below'  => self::limits( 1, 1.0000001 ),
+			'zero_zero'   => self::limits( 0, 0 ),
+			'min_alone'   => self::limits( 10, null ),
+			'max_alone'   => self::limits( null, -10 ),
+		);
+		$schema = self::flat( $fields );
+		$this->assertSame( array_keys( $fields ), array_keys( $schema->fields() ) );
+		$this->assertSame( array( 3, 3 ), array( $schema->fields()['equal']->min, $schema->fields()['equal']->max ) );
+	}
+
+	/**
+	 * A product reads a Field or a Section and does not build one: their constructors are marked
+	 * internal, and Field::CHOICE_TYPES is gone (issue 3, "Settled after the first review": what a
+	 * product may use).
+	 */
+	public function test_a_product_does_not_build_a_field_or_a_section(): void {
+		foreach ( array( \MoodRing\V1\Field::class, \MoodRing\V1\Section::class ) as $class ) {
+			$constructor = ( new \ReflectionClass( $class ) )->getConstructor();
+			$this->assertNotNull( $constructor, $class );
+			$this->assertMatchesRegularExpression( '/^\s*\*\s*@internal\b/m', (string) $constructor->getDocComment(), $class . "'s constructor is marked internal." );
+		}
+		$this->assertFalse( defined( \MoodRing\V1\Field::class . '::CHOICE_TYPES' ), 'Field::CHOICE_TYPES is removed.' );
 	}
 
 	/**

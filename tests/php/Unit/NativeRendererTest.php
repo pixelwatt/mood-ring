@@ -624,4 +624,284 @@ final class NativeRendererTest extends TestCase {
 		$this->assertTrue( $hidden[0]->hasAttribute( 'value' ) );
 		$this->assertSame( '', $hidden[0]->getAttribute( 'value' ) );
 	}
+
+	/**
+	 * Backplane's words on every row, one row of each type, each field required so that its label
+	 * holds the word.
+	 *
+	 * @return array{0: Schema, 1: array<string, string>}
+	 */
+	private static function same_words_on_every_row(): array {
+		$labels = array();
+		$fields = array();
+		foreach ( SchemaTest::every_type() as $name => $args ) {
+			$labels[ $name ] = (string) $args['label'];
+			$fields[ $name ] = array_merge(
+				$args,
+				array(
+					'label'    => $labels[ $name ],
+					'required' => true,
+				)
+			);
+		}
+		return array( SchemaTest::flat( $fields ), $labels );
+	}
+
+	/**
+	 * The inherit box's accessible name is its own words followed by the field's label, without
+	 * "Required", so two boxes with the same words are told apart. On screen its label shows its own
+	 * words alone, and clicking them still ticks it (review of PR 23, finding 1. Issue 3, "Settled
+	 * after the first review").
+	 */
+	public function test_two_inherit_boxes_with_the_same_words_are_named_by_their_fields(): void {
+		[ $schema, $labels ] = self::same_words_on_every_row();
+		$words               = 'Use the network default';
+		$form                = Form::draw(
+			$schema,
+			array(
+				'name'        => 'example',
+				'inheritable' => array_fill_keys( array_keys( $labels ), $words ),
+			)
+		);
+		$names               = array();
+		foreach ( $labels as $field => $label ) {
+			$boxes = $form->all( '//input[@name=' . Form::literal( 'example[_inherit][' . $field . ']' ) . ']' );
+			$this->assertCount( 1, $boxes, $field . ' has one inherit box.' );
+			$box = $boxes[0];
+			$this->assertSame( $words . ' ' . $label, $form->accessible_name( $box ), $field . "'s box is named by its words and the field's label, without Required." );
+			$this->assertSame( $words, $form->name_of( $box ), $field . "'s box shows its own words alone, in a label tied to it." );
+			$names[] = $form->accessible_name( $box );
+		}
+		$this->assertSame( array_unique( $names ), $names, 'No two boxes share a name.' );
+		$this->assertStringContainsString( 'Required', $form->html, 'The fields are required, so the word is there to be left out.' );
+	}
+
+	/**
+	 * Every element drawn carries Mood Ring's own classes only: moodring- names in block, element and
+	 * modifier, and is- and has- states. None of wp-admin's, such as button or regular-text. Read
+	 * over every class of every element, in every state a row can be in (issue 3, "Settled before
+	 * building: classes". Spec, Markup and CSS rules).
+	 */
+	public function test_every_element_carries_mood_rings_own_classes_only(): void {
+		$own               = '/^(moodring(-[a-z0-9]+)*(__[a-z0-9]+(-[a-z0-9]+)*)?(--[a-z0-9]+(-[a-z0-9]+)*)?|(is|has)-[a-z0-9]+(-[a-z0-9]+)*)$/D';
+		$seen              = 0;
+		[ $schema, $args ] = self::every_string( '%s plain' );
+		$required          = SchemaTest::flat( array_map( static fn( array $f ): array => $f + array( 'required' => true ), SchemaTest::every_type() ) );
+		foreach ( array(
+			'every state'       => Form::draw( $schema, $args ),
+			'no state'          => Form::draw( self::every_type() ),
+			'required'          => Form::draw( $required ),
+			'inherited, ticked' => Form::draw(
+				self::every_type(),
+				array(
+					'inherited'   => array( 'f_text' => 'From the network' ),
+					'inheritable' => array( 'f_text' => 'Use the network default' ),
+				)
+			),
+		) as $case => $form ) {
+			foreach ( $form->elements() as $element ) {
+				if ( ! $element->hasAttribute( 'class' ) ) {
+					continue;
+				}
+				$classes = preg_split( '/[ \t\n\f\r]+/', trim( $element->getAttribute( 'class' ) ) );
+				foreach ( false === $classes ? array() : $classes as $class ) {
+					++$seen;
+					$this->assertMatchesRegularExpression( $own, $class, $case . ': <' . $element->tagName . '> carries ' . $class . '.' );
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $seen, 'The markup carries classes, so the test reads some.' );
+	}
+
+	/**
+	 * A field with a description, inherited words and an error ties all three to its control, and
+	 * nothing else (brief MR-03, third rule. Review of PR 23, finding 3).
+	 */
+	public function test_a_description_inherited_words_and_an_error_are_all_tied_to_one_control(): void {
+		$fields = array();
+		$args   = array(
+			'errors'    => array(),
+			'inherited' => array(),
+		);
+		foreach ( SchemaTest::every_type() as $name => $field ) {
+			$fields[ $name ]            = $field + array( 'description' => self::words( $name, 'Description' ) );
+			$args['errors'][ $name ]    = self::words( $name, 'Error' );
+			$args['inherited'][ $name ] = self::words( $name, 'Inherited from the network' );
+		}
+		$form = Form::draw( SchemaTest::flat( $fields ), $args );
+		foreach ( array_keys( $fields ) as $field ) {
+			$this->assertEqualsCanonicalizing(
+				array( self::words( $field, 'Description' ), self::words( $field, 'Inherited from the network' ), self::words( $field, 'Error' ) ),
+				$form->descriptions_of( $this->described( $form, $field ) ),
+				$field . ': the description, the inherited words and the error, each once.'
+			);
+		}
+	}
+
+	/**
+	 * A number stored as null draws an empty box, not its default, so the box shows empty again and
+	 * the next save keeps it empty. A number not stored at all draws its default (issue 3, answer 6.
+	 * Review of PR 23, finding 4).
+	 */
+	public function test_a_number_stored_as_null_draws_empty_and_not_its_default(): void {
+		$schema = SchemaTest::flat(
+			array(
+				'count' => array(
+					'type'    => 'number',
+					'label'   => 'Count',
+					'default' => 5,
+				),
+			)
+		);
+		$this->assertSame( '5', Form::draw( $schema )->control( 'count' )->getAttribute( 'value' ), 'Not stored: the default.' );
+
+		$form = Form::draw( $schema, array( 'values' => array( 'count' => null ) ) );
+		$this->assertSame( '', $form->control( 'count' )->getAttribute( 'value' ), 'Stored as null: empty.' );
+		$read = ( new NativeRenderer() )->read( $schema, $form->submit() );
+		$this->assertNull( $read['values']['count'], 'Saved again as drawn, it stays empty.' );
+
+		$zero = Form::draw( $schema, array( 'values' => array( 'count' => 0 ) ) );
+		$this->assertSame( '0', $zero->control( 'count' )->getAttribute( 'value' ), 'Stored as 0: 0, which is not empty.' );
+	}
+
+	/**
+	 * Cases for a number's attributes: the field's keys, and the min, max and step printed, with
+	 * null for one that is not printed.
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: array{0: ?string, 1: ?string, 2: string}}>
+	 */
+	public static function number_attributes(): array {
+		return array(
+			'no limits, no step'        => array( array(), array( null, null, 'any' ) ),
+			'limits, no step'           => array(
+				array(
+					'min' => 1,
+					'max' => 10,
+				),
+				array( '1', '10', 'any' ),
+			),
+			'float limits, no step'     => array(
+				array(
+					'min' => 0.5,
+					'max' => 2.5,
+				),
+				array( '0.5', '2.5', 'any' ),
+			),
+			'a step of 0.5'             => array( array( 'step' => 0.5 ), array( null, null, '0.5' ) ),
+			'a step of 0.1'             => array( array( 'step' => 0.1 ), array( null, null, '0.1' ) ),
+			'a step of 1'               => array( array( 'step' => 1 ), array( null, null, '1' ) ),
+			'a min of 0'                => array( array( 'min' => 0 ), array( '0', null, 'any' ) ),
+			'a max of 0'                => array(
+				array(
+					'min' => -5,
+					'max' => 0,
+				),
+				array( '-5', '0', 'any' ),
+			),
+			'a max alone'               => array( array( 'max' => 9 ), array( null, '9', 'any' ) ),
+			'min equal to max, stepped' => array(
+				array(
+					'min'  => 3,
+					'max'  => 3,
+					'step' => 2,
+				),
+				array( '3', '3', '2' ),
+			),
+		);
+	}
+
+	/**
+	 * A number carries min and max when the schema gives them, 0 included, and always a step: the
+	 * schema's, or any (issue 3, "Settled after the first review": number fields).
+	 *
+	 * @dataProvider number_attributes
+	 *
+	 * @param array<string, mixed>                     $keys The field's limits and step.
+	 * @param array{0: ?string, 1: ?string, 2: string} $want The min, max and step printed.
+	 */
+	public function test_a_number_carries_its_limits_and_always_a_step( array $keys, array $want ): void {
+		$schema  = SchemaTest::flat(
+			array(
+				'n' => array(
+					'type'  => 'number',
+					'label' => 'N',
+				) + $keys,
+			)
+		);
+		$control = Form::draw( $schema )->control( 'n' );
+		$got     = array();
+		foreach ( array( 'min', 'max', 'step' ) as $attribute ) {
+			$got[] = $control->hasAttribute( $attribute ) ? $control->getAttribute( $attribute ) : null;
+		}
+		$this->assertSame( $want, $got );
+	}
+
+	/**
+	 * Pairs of different form names, each with a schema drawn under both: two plain names, two that
+	 * differ only in case (a submission's keys do), and two where one name and a field name run
+	 * together into the other name and a field name.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public static function two_names(): array {
+		return array(
+			'one and two'              => array( 'one', 'two', 'every type' ),
+			'differ only in case'      => array( 'example', 'Example', 'every type' ),
+			'a name runs into a field' => array( 'site', 'site-network', 'network and label' ),
+		);
+	}
+
+	/**
+	 * Two forms on one screen, with the same schema and different names, share no id, and every id
+	 * a form refers to is in that form: each label's for, aria-describedby and aria-labelledby
+	 * (review of PR 23, follow-up 3).
+	 *
+	 * @dataProvider two_names
+	 *
+	 * @param string $first  One form's name.
+	 * @param string $second The other's.
+	 * @param string $fields Which schema.
+	 */
+	public function test_two_forms_on_one_screen_share_no_id( string $first, string $second, string $fields ): void {
+		if ( 'every type' === $fields ) {
+			[ $schema, $args ] = self::every_string( '%s plain' );
+		} else {
+			$schema = SchemaTest::flat(
+				array(
+					'network' => array(
+						'label'       => 'Network',
+						'description' => 'Where it comes from.',
+					),
+					'label'   => array( 'label' => 'Label' ),
+				)
+			);
+			$args   = array(
+				'errors'      => array( 'label' => 'Enter a label.' ),
+				'inheritable' => array(
+					'network' => 'Use the network default',
+					'label'   => 'Use the network default',
+				),
+			);
+		}
+		$html = array();
+		foreach ( array( $first, $second ) as $name ) {
+			$html[] = '<div data-form="' . $name . '">' . Form::draw( $schema, array( 'name' => $name ) + $args )->html . '</div>';
+		}
+		$screen = new Form( implode( '', $html ), $first );
+		$ids    = array_map( static fn( DOMElement $e ): string => $e->getAttribute( 'id' ), $screen->all( '//*[@id]' ) );
+		$this->assertSame( array(), array_keys( array_filter( array_count_values( $ids ), static fn( int $n ): bool => $n > 1 ) ), 'No two elements on the screen share an id.' );
+
+		$refs = 0;
+		foreach ( array( $first, $second ) as $name ) {
+			$own = $screen->all( '//div[@data-form=' . Form::literal( $name ) . ']' )[0];
+			foreach ( $screen->all( './/*[@for or @aria-describedby or @aria-labelledby]', $own ) as $element ) {
+				$named = explode( ' ', $element->getAttribute( 'for' ) . ' ' . $element->getAttribute( 'aria-describedby' ) . ' ' . $element->getAttribute( 'aria-labelledby' ) );
+				foreach ( array_filter( $named, static fn( string $id ): bool => '' !== trim( $id ) ) as $id ) {
+					++$refs;
+					$this->assertCount( 1, $screen->all( './/*[@id=' . Form::literal( $id ) . ']', $own ), 'Form ' . $name . ' refers to ' . $id . ', which is in that form.' );
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $refs );
+	}
 }

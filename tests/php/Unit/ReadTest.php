@@ -248,7 +248,17 @@ final class ReadTest extends TestCase {
 	 */
 	public function test_a_submission_that_names_no_tab_reads_nothing( bool $tabs, array $data ): void {
 		$schema = $tabs ? SchemaTest::tabbed() : SchemaTest::flat( array( 'site_name' => array( 'label' => 'Site' ) ) );
-		$read   = self::read( $schema, $data, array( 'name' => 'example' ) );
+		$read   = self::read(
+			$schema,
+			$data,
+			array(
+				'name'        => 'example',
+				'inheritable' => array(
+					'site_name' => 'Use the network default',
+					'handle'    => 'Use the network default',
+				),
+			)
+		);
 		$this->assertNull( $read['tab'] );
 		$this->assertSame( array(), $read['values'] );
 		$this->assertSame( array(), $read['inherit'] );
@@ -315,8 +325,10 @@ final class ReadTest extends TestCase {
 	}
 
 	/**
-	 * Reading returns an inherit flag for every field of the tab, and only those, true for each box
-	 * that was ticked (issue 3, answer 3).
+	 * Reading returns an inherit flag for each field of the tab read that inheritable lists, true for
+	 * a box that was ticked and false for one that was not, and no other key: not for a field it
+	 * does not list, a field of another tab, or a key the schema does not name (issue 3, answer 3,
+	 * and "Settled after the first review": inherit flags).
 	 */
 	public function test_reading_returns_which_fields_were_set_to_inherit(): void {
 		$read = self::read(
@@ -325,23 +337,152 @@ final class ReadTest extends TestCase {
 				'example' => array(
 					'_tab'     => 'general',
 					'_inherit' => array(
-						'count'  => '1',
-						'handle' => '1',
-						'evil'   => '1',
+						'count'     => '1',
+						'enabled'   => '1',
+						'handle'    => '1',
+						'evil'      => '1',
+						'site_name' => '1',
 					),
 				),
 			),
-			array( 'name' => 'example' )
+			array(
+				'name'        => 'example',
+				'inheritable' => array(
+					'site_name' => 'Use the network default',
+					'count'     => 'Use the network default',
+					'enabled'   => '',
+					'handle'    => 'Use the network default',
+					'evil'      => 'Use the network default',
+				),
+			)
 		);
 		$this->assertSame(
 			array(
-				'site_name' => false,
-				'enabled'   => false,
 				'count'     => true,
+				'site_name' => true,
 			),
-			$read['inherit']
+			self::sorted( $read['inherit'] ),
+			'enabled is listed with an empty label, handle is on another tab, evil is no field.'
 		);
 		$this->assertSame( array( 'site_name', 'enabled', 'count' ), array_keys( $read['values'] ) );
+	}
+
+	/**
+	 * An array's keys in a fixed order, so a test does not hold an order nobody promised.
+	 *
+	 * @param array<string, mixed> $keyed The array.
+	 * @return array<string, mixed>
+	 */
+	private static function sorted( array $keyed ): array {
+		ksort( $keyed );
+		return $keyed;
+	}
+
+	/**
+	 * What inheritable lists decides which flags are read, whatever the request sends: a field it
+	 * does not list, or lists with an empty label or one that is not a string, has no flag, as it has
+	 * no box when drawn. A listed field whose box was not sent reads false (issue 3, "Settled after
+	 * the first review": inherit flags).
+	 *
+	 * @return array<string, array{0: mixed, 1: mixed, 2: array<string, bool>}>
+	 */
+	public static function inherit_flags(): array {
+		$all = array(
+			'site_name' => '1',
+			'enabled'   => '1',
+			'count'     => '1',
+		);
+		return array(
+			'no inheritable'                   => array( null, $all, array() ),
+			'an empty inheritable'             => array( array(), $all, array() ),
+			'one listed, ticked'               => array( array( 'count' => 'Use it' ), $all, array( 'count' => true ) ),
+			'one listed, not sent'             => array( array( 'count' => 'Use it' ), array( 'site_name' => '1' ), array( 'count' => false ) ),
+			'one listed, nothing sent'         => array( array( 'count' => 'Use it' ), null, array( 'count' => false ) ),
+			'one listed, _inherit is a string' => array( array( 'count' => 'Use it' ), 'count', array( 'count' => false ) ),
+			'a label that is empty'            => array(
+				array(
+					'count'   => '',
+					'enabled' => 'Use it',
+				),
+				$all,
+				array( 'enabled' => true ),
+			),
+			'a label that is not a string'     => array(
+				array(
+					'count'     => true,
+					'site_name' => array( 'Use it' ),
+					'enabled'   => 1,
+				),
+				$all,
+				array(),
+			),
+			'a listed field of another tab'    => array( array( 'handle' => 'Use it' ), array( 'handle' => '1' ), array() ),
+		);
+	}
+
+	/**
+	 * Each case reads the flags it lists.
+	 *
+	 * @dataProvider inherit_flags
+	 *
+	 * @param mixed               $inheritable The inheritable argument, or null for none.
+	 * @param mixed               $sent        What was sent under _inherit, or null for nothing.
+	 * @param array<string, bool> $want        The flags read.
+	 */
+	public function test_only_the_fields_inheritable_lists_have_a_flag( $inheritable, $sent, array $want ): void {
+		$data = array( '_tab' => 'general' );
+		if ( null !== $sent ) {
+			$data['_inherit'] = $sent;
+		}
+		$args = array( 'name' => 'example' );
+		if ( null !== $inheritable ) {
+			$args['inheritable'] = $inheritable;
+		}
+		$read = self::read( SchemaTest::tabbed(), array( 'example' => $data ), $args );
+		$this->assertSame( $want, self::sorted( $read['inherit'] ) );
+	}
+
+	/**
+	 * Reading takes inheritable as render() does: the fields that have a box drawn are the fields that
+	 * have a flag read, and each flag is the box as it was sent.
+	 */
+	public function test_the_flags_read_are_the_boxes_drawn(): void {
+		$schema      = SchemaTest::tabbed();
+		$inheritable = array(
+			'site_name' => 'Use the network default',
+			'enabled'   => '',
+			'count'     => 'Use the network default',
+			'handle'    => 'Use the network default',
+		);
+		$form        = Form::draw(
+			$schema,
+			array(
+				'name'        => 'example',
+				'tab'         => 'general',
+				'inherited'   => array( 'count' => 'Inherited from the network' ),
+				'inheritable' => $inheritable,
+			)
+		);
+		$boxes       = array();
+		foreach ( $form->all( '//input[starts-with(@name, "example[_inherit][")]' ) as $box ) {
+			$boxes[ substr( $box->getAttribute( 'name' ), strlen( 'example[_inherit][' ), -1 ) ] = $box->hasAttribute( 'checked' );
+		}
+		$read = self::read(
+			$schema,
+			$form->submit(),
+			array(
+				'name'        => 'example',
+				'inheritable' => $inheritable,
+			)
+		);
+		$this->assertSame(
+			array(
+				'count'     => true,
+				'site_name' => false,
+			),
+			self::sorted( $boxes )
+		);
+		$this->assertSame( self::sorted( $boxes ), self::sorted( $read['inherit'] ) );
 	}
 
 	/**
@@ -468,6 +609,53 @@ final class ReadTest extends TestCase {
 	}
 
 	/**
+	 * A choice is read back only when it is exactly one of the choices: a string that PHP would call
+	 * equal to a numeric choice, such as 02 or 2.0, or one with a space, is not a choice. For select,
+	 * radio, pills and multiselect (brief MR-03, eighth rule. Review of PR 23, finding 6).
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function near_choices(): array {
+		$near = array();
+		// phpcs:ignore PHPCompatibility.Miscellaneous.ValidIntegers.HexNumericStringFound -- Sent as a string, to show it is not the choice 2.
+		foreach ( array( '02', '2.0', ' 2', '2 ', '+2', '2e0', '0x2', "2\n", 'a ', ' a', "a\n", 'A', '0a' ) as $sent ) {
+			$near[ var_export( $sent, true ) ] = array( $sent ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+		}
+		return $near;
+	}
+
+	/**
+	 * Each near choice reads back as no choice.
+	 *
+	 * @dataProvider near_choices
+	 *
+	 * @param string $sent What was sent.
+	 */
+	public function test_a_choice_must_be_exactly_one_of_the_choices( string $sent ): void {
+		$options = array(
+			'a' => 'A',
+			2   => 'Two',
+			0   => 'Zero',
+		);
+		foreach ( array( 'select', 'radio', 'pills' ) as $type ) {
+			$field = array(
+				'type'    => $type,
+				'label'   => 'C',
+				'options' => $options,
+			);
+			$this->assertSame( '', self::one( $field, $sent ), $type );
+			$this->assertSame( '2', self::one( $field, '2' ), $type . ': the choice itself is read.' );
+		}
+		$field = array(
+			'type'    => 'multiselect',
+			'label'   => 'M',
+			'options' => $options,
+		);
+		$this->assertSame( array(), self::one( $field, array( $sent ) ), 'multiselect' );
+		$this->assertSame( array( 'a', '2' ), self::one( $field, array( $sent, '2', 'a' ) ), 'multiselect: the choices themselves are read.' );
+	}
+
+	/**
 	 * A multiselect reads back as a list of its choices, in the schema's order, without repeats or
 	 * anything that is not a choice (issue 3, answer 4).
 	 */
@@ -561,7 +749,14 @@ final class ReadTest extends TestCase {
 				'inheritable' => array( 'handle' => 'Use the network default' ),
 			)
 		);
-		$read   = self::read( $schema, $form->submit(), array( 'name' => 'example' ) );
+		$read   = self::read(
+			$schema,
+			$form->submit(),
+			array(
+				'name'        => 'example',
+				'inheritable' => array( 'handle' => 'Use the network default' ),
+			)
+		);
 		$this->assertSame( 'social', $read['tab'] );
 		$this->assertSame(
 			array(
@@ -570,13 +765,7 @@ final class ReadTest extends TestCase {
 			),
 			$read['values']
 		);
-		$this->assertSame(
-			array(
-				'networks' => false,
-				'handle'   => true,
-			),
-			$read['inherit']
-		);
+		$this->assertSame( array( 'handle' => true ), $read['inherit'], 'A flag only for the field that has a box.' );
 	}
 
 	/**
@@ -632,6 +821,162 @@ final class ReadTest extends TestCase {
 		$this->assertSame( 'New', Values::merge( array( 'site_name' => 'Old' ), $read['values'] )['site_name'] );
 		$this->assertSame( 'New', $read['values']['site_name'] );
 		$this->assertSame( array(), $GLOBALS['moodring_test_stored'] );
+	}
+
+	/**
+	 * The files that draw, read and merge: the renderer and everything it builds on.
+	 */
+	private const RENDERER_FILES = array( 'NativeRenderer.php', 'Renderer.php', 'Schema.php', 'Field.php', 'Section.php', 'Values.php', 'I18n.php' );
+
+	/**
+	 * Mood Ring's own classes, which the renderer's code may build and call.
+	 */
+	private const OWN_CLASSES = array( 'NativeRenderer', 'Renderer', 'Schema', 'Field', 'Section', 'Values', 'I18n', 'self', 'static' );
+
+	/**
+	 * The functions the renderer's code may call: PHP's own that work on values and nothing else,
+	 * and WordPress's escaping and sanitizing. None of them stores, writes or reaches a database.
+	 */
+	private const CALLS_THAT_STORE_NOTHING = array(
+		// Arrays.
+		'array_fill_keys',
+		'array_filter',
+		'array_flip',
+		'array_intersect',
+		'array_intersect_key',
+		'array_is_list',
+		'array_key_exists',
+		'array_key_first',
+		'array_keys',
+		'array_map',
+		'array_merge',
+		'array_replace',
+		'array_search',
+		'array_slice',
+		'array_unique',
+		'array_values',
+		'count',
+		'in_array',
+		'iterator_to_array',
+		// Types and numbers.
+		'abs',
+		'floatval',
+		'intval',
+		'is_array',
+		'is_bool',
+		'is_callable',
+		'is_finite',
+		'is_float',
+		'is_int',
+		'is_iterable',
+		'is_nan',
+		'is_numeric',
+		'is_object',
+		'is_scalar',
+		'is_string',
+		'max',
+		'min',
+		'round',
+		'strval',
+		'gettype',
+		'get_debug_type',
+		// Strings.
+		'explode',
+		'implode',
+		'ltrim',
+		'number_format',
+		'preg_match',
+		'preg_quote',
+		'preg_replace',
+		'preg_split',
+		'rtrim',
+		'sprintf',
+		'str_contains',
+		'str_ends_with',
+		'str_repeat',
+		'str_replace',
+		'str_starts_with',
+		'strlen',
+		'strtolower',
+		'substr',
+		'trim',
+		'ucfirst',
+		'var_export',
+		// Printing and calling a product's callable.
+		'call_user_func',
+		'printf',
+		// WordPress: escaping and sanitizing only.
+		'esc_attr',
+		'esc_html',
+		'esc_textarea',
+		'sanitize_text_field',
+		'sanitize_textarea_field',
+	);
+
+	/**
+	 * The renderer's code stores nothing that the stand-ins cannot see: no global, no $wpdb, no file,
+	 * no class but Mood Ring's own, and no function call outside a short list that works on values
+	 * and nothing else. Read over every token of every file the renderer is built from, so a store by
+	 * a means no test names fails here (brief MR-03, ninth rule. Review of PR 23, finding 5).
+	 *
+	 * What it leaves out: a callable the product gives for options is the product's code, and is
+	 * called. A variable function such as $f() is refused, so the only way to call one is
+	 * call_user_func(), whose argument this cannot read. The stand-ins that record a store, above,
+	 * see a call made that way to any of WordPress's storing functions.
+	 */
+	public function test_the_renderers_code_calls_nothing_that_stores(): void {
+		$methods = array();
+		foreach ( array( 'NativeRenderer', 'Schema', 'Field', 'Section', 'Values', 'I18n', 'Renderer' ) as $class ) {
+			foreach ( ( new \ReflectionClass( 'MoodRing\\V1\\' . $class ) )->getMethods() as $method ) {
+				$methods[] = strtolower( $method->getName() );
+			}
+		}
+		$skip = array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT );
+		$read = 0;
+		foreach ( self::RENDERER_FILES as $file ) {
+			$path   = dirname( __DIR__, 3 ) . '/src/' . $file;
+			$tokens = array_values( array_filter( token_get_all( (string) file_get_contents( $path ) ), static fn( $t ): bool => ! is_array( $t ) || ! in_array( $t[0], $skip, true ) ) );
+			foreach ( $tokens as $i => $token ) {
+				++$read;
+				$text     = is_array( $token ) ? $token[1] : $token;
+				$previous = $tokens[ $i - 1 ] ?? null;
+				$next     = $tokens[ $i + 1 ] ?? null;
+				$before   = is_array( $previous ) ? $previous[0] : $previous;
+				$opens    = '(' === $next;
+				$where    = $file . ' line ' . ( is_array( $token ) ? $token[2] : '?' ) . ': ' . $text;
+
+				$this->assertNotSame( '`', $text, $where . ' runs a shell command.' );
+				$this->assertFalse( $opens && in_array( $text, array( ')', '}', ']' ), true ), $where . ' calls what an expression returns.' );
+				if ( ! is_array( $token ) ) {
+					continue;
+				}
+				$this->assertNotContains( $token[0], array( T_GLOBAL, T_EVAL, T_INCLUDE, T_INCLUDE_ONCE, T_REQUIRE, T_REQUIRE_ONCE ), $where . ' reaches outside the renderer.' );
+				if ( T_VARIABLE === $token[0] ) {
+					$this->assertNotContains( strtolower( $token[1] ), array( '$wpdb', '$globals', '$_post', '$_get', '$_request', '$_cookie', '$_server', '$_files', '$_session', '$_env' ), $where . ' reads a global.' );
+					$this->assertFalse( $opens, $where . ' is called by a name held in a variable.' );
+					$this->assertNotSame( T_NEW, $before, $where . ' builds a class named at run time.' );
+					$this->assertNotSame( T_DOUBLE_COLON, is_array( $next ) ? $next[0] : $next, $where . ' calls a class named at run time.' );
+					continue;
+				}
+				if ( ! in_array( $token[0], array( T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED ), true ) ) {
+					continue;
+				}
+				$name = strtolower( ltrim( $token[1], '\\' ) );
+				if ( T_NEW === $before || T_DOUBLE_COLON === ( is_array( $next ) ? $next[0] : $next ) ) {
+					$this->assertContains( $token[1], array_merge( self::OWN_CLASSES, array( 'InvalidArgumentException', '\\InvalidArgumentException' ) ), $where . ' is not one of Mood Ring\'s classes.' );
+					continue;
+				}
+				if ( ! $opens || T_FUNCTION === $before || T_CONST === $before ) {
+					continue;
+				}
+				if ( in_array( $before, array( T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON ), true ) ) {
+					$this->assertContains( $name, $methods, $where . ' is not a method of Mood Ring\'s classes.' );
+					continue;
+				}
+				$this->assertContains( $name, self::CALLS_THAT_STORE_NOTHING, $where . ' is not a call known to store nothing.' );
+			}
+		}
+		$this->assertGreaterThan( 1000, $read, 'The files were read.' );
 	}
 
 	/**

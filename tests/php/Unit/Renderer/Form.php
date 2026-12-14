@@ -181,7 +181,34 @@ final class Form {
 				$labels[] = $node;
 			}
 		}
-		return $labels;
+		return array_values( array_filter( $labels, static fn( DOMElement $label ): bool => ! self::is_hidden( $label ) ) );
+	}
+
+	/**
+	 * The name a control is announced by: the text of each element its aria-labelledby names, in
+	 * order, or else its labels' text. As accessible name computation does, aria-labelledby wins
+	 * over a label.
+	 *
+	 * Stricter than a browser in one respect: an element named by aria-labelledby that is itself
+	 * hidden counts for nothing here, where a browser would still read it. A name that is heard and
+	 * not seen is not what the rules ask for.
+	 *
+	 * @param DOMElement $control The control.
+	 */
+	public function accessible_name( DOMElement $control ): string {
+		if ( ! $control->hasAttribute( 'aria-labelledby' ) ) {
+			return $this->name_of( $control );
+		}
+		$text = array();
+		$ids  = preg_split( '/\s+/', trim( $control->getAttribute( 'aria-labelledby' ) ) );
+		foreach ( false === $ids ? array() : $ids as $id ) {
+			if ( '' === $id ) {
+				continue;
+			}
+			$found  = $this->all( '//*[@id=' . self::literal( $id ) . ']' );
+			$text[] = 1 === count( $found ) ? self::text( $found[0] ) : '(no single element with id ' . $id . ')';
+		}
+		return trim( implode( ' ', array_filter( $text, static fn( string $t ): bool => '' !== $t ) ) );
 	}
 
 	/**
@@ -241,12 +268,67 @@ final class Form {
 	}
 
 	/**
-	 * An element's text, with whitespace collapsed.
+	 * An element's text as a browser presents it, with whitespace collapsed: nothing inside an element
+	 * that is hidden, aria-hidden or inert, and nothing at all when the element or one around it is.
+	 *
+	 * What CSS hides is not seen here: no rule of MR-03's markup depends on it, and MR-08's browser
+	 * tests see it.
 	 *
 	 * @param DOMNode $node The element.
 	 */
 	public static function text( DOMNode $node ): string {
-		return trim( (string) preg_replace( '/\s+/u', ' ', (string) $node->textContent ) );
+		if ( self::is_hidden( $node ) ) {
+			return '';
+		}
+		return trim( (string) preg_replace( '/\s+/u', ' ', self::shown( $node ) ) );
+	}
+
+	/**
+	 * Whether a node, or an element around it, is hidden from a person: the hidden attribute,
+	 * aria-hidden="true", or inert.
+	 *
+	 * @param DOMNode $node The node.
+	 */
+	public static function is_hidden( DOMNode $node ): bool {
+		for ( $at = $node; null !== $at; $at = $at->parentNode ) {
+			if ( $at instanceof DOMElement && self::hides( $at ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether an element hides itself and what it holds.
+	 *
+	 * @param DOMElement $element The element.
+	 */
+	private static function hides( DOMElement $element ): bool {
+		return $element->hasAttribute( 'hidden' )
+			|| $element->hasAttribute( 'inert' )
+			|| 'true' === strtolower( trim( $element->getAttribute( 'aria-hidden' ) ) );
+	}
+
+	/**
+	 * The text of a node, leaving out every element inside it that hides itself.
+	 *
+	 * @param DOMNode $node The node.
+	 */
+	private static function shown( DOMNode $node ): string {
+		if ( $node instanceof DOMElement && self::hides( $node ) ) {
+			return '';
+		}
+		if ( $node instanceof \DOMText ) {
+			return (string) $node->textContent;
+		}
+		if ( ! $node->hasChildNodes() ) {
+			return '';
+		}
+		$text = '';
+		foreach ( $node->childNodes as $child ) {
+			$text .= self::shown( $child );
+		}
+		return $text;
 	}
 
 	/**
