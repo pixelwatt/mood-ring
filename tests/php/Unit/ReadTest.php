@@ -486,6 +486,85 @@ final class ReadTest extends TestCase {
 	}
 
 	/**
+	 * What an inherit box may be sent as. Only 1, the value the renderer prints, is ticked; anything
+	 * else, 0 and an empty value included, is not (issue 3, "Settled after the second round of
+	 * tests").
+	 *
+	 * @return array<string, array{0: mixed, 1: bool}>
+	 */
+	public static function inherit_box_values(): array {
+		return array(
+			'one'              => array( '1', true ),
+			'zero'             => array( '0', false ),
+			'empty'            => array( '', false ),
+			'00'               => array( '00', false ),
+			'01'               => array( '01', false ),
+			'1.0'              => array( '1.0', false ),
+			'+1'               => array( '+1', false ),
+			'minus one'        => array( '-1', false ),
+			'two'              => array( '2', false ),
+			'a space before 1' => array( ' 1', false ),
+			'a space after 1'  => array( '1 ', false ),
+			'1 and a newline'  => array( "1\n", false ),
+			'on'               => array( 'on', false ),
+			'true'             => array( 'true', false ),
+			'yes'              => array( 'yes', false ),
+			'a space'          => array( ' ', false ),
+			'an array of 1'    => array( array( '1' ), false ),
+			'an empty array'   => array( array(), false ),
+		);
+	}
+
+	/**
+	 * An inherit box is ticked only when it is sent as 1, and the box the renderer draws sends 1.
+	 *
+	 * @dataProvider inherit_box_values
+	 *
+	 * @param mixed $sent   What the box was sent as.
+	 * @param bool  $ticked Whether it reads as ticked.
+	 */
+	public function test_an_inherit_box_is_ticked_only_when_sent_as_1( $sent, bool $ticked ): void {
+		$inheritable = array(
+			'count'     => 'Use the network default',
+			'site_name' => 'Use the network default',
+		);
+		$box         = Form::draw(
+			SchemaTest::tabbed(),
+			array(
+				'name'        => 'example',
+				'tab'         => 'general',
+				'inheritable' => $inheritable,
+			)
+		)->all( '//input[@name="example[_inherit][count]"]' );
+		$this->assertCount( 1, $box );
+		$this->assertSame( '1', $box[0]->getAttribute( 'value' ), 'The box the renderer draws sends 1.' );
+
+		$read = self::read(
+			SchemaTest::tabbed(),
+			array(
+				'example' => array(
+					'_tab'     => 'general',
+					'_inherit' => array(
+						'count'     => $sent,
+						'site_name' => '1',
+					),
+				),
+			),
+			array(
+				'name'        => 'example',
+				'inheritable' => $inheritable,
+			)
+		);
+		$this->assertSame(
+			array(
+				'count'     => $ticked,
+				'site_name' => true,
+			),
+			self::sorted( $read['inherit'] )
+		);
+	}
+
+	/**
 	 * A toggle and a checkbox read back as true when sent and false when not (issue 3, answer 4).
 	 */
 	public function test_a_toggle_or_checkbox_reads_back_as_true_or_false(): void {
