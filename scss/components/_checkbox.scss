@@ -1,0 +1,36 @@
+// A checkbox. Checked, it takes the lead fill with a check mark in white on it, and the mark stays
+// visible in forced-colors mode, where the fill does not.
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"checkbox": ".moodring-checkbox",
+);
+
+// $selectors: "checkbox".
+@mixin checkbox($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "checkbox")} {
+		@include frame.box(--moodring-checkbox-border);
+		border-radius: var(--moodring-radius-control);
+
+		&:checked {
+			--moodring-checkbox-border: var(--moodring-fill);
+			background-color: var(--moodring-fill);
+			color: var(--moodring-on-fill);
+		}
+
+		&:checked::before {
+			@include frame.mark(0);
+			content: "\2713";
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			border-radius: 0;
+			background-color: transparent;
+			font-size: var(--moodring-font-size-4);
+		}
+	}
+}

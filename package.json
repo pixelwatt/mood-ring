@@ -10,7 +10,7 @@
 	},
 	"scripts": {
 		"build": "node scripts/build.mjs",
-		"lint:css": "stylelint \"scss/**/*.scss\" --allow-empty-input",
+		"lint:css": "stylelint \"scss/**/*.scss\" \"dist/mood-ring.css\" --allow-empty-input",
 		"check": "npm run lint:css && npm run build"
 	},
 	"devDependencies": {

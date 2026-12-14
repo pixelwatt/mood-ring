@@ -1,0 +1,28 @@
+// A list to choose one item from.
+
+// wp-admin draws the arrow as a background image on every select, on the side the text ends,
+// and flips it for right-to-left. The select keeps that image, and the padding at its end leaves
+// room for it.
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"select": ".moodring-select",
+);
+
+// $selectors: "select".
+@mixin select($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "select")} {
+		@include frame.text-control(--moodring-select-border);
+		padding-inline-end: var(--moodring-space-6);
+		cursor: pointer;
+
+		// wp-admin turns a hovered select's text its own blue, which is no scheme's lead.
+		&:hover {
+			color: var(--moodring-on-surface);
+		}
+	}
+}

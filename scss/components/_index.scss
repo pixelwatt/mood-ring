@@ -1,0 +1,41 @@
+// Mood Ring's components. Each is one mixin.
+
+// A mixin takes a map of the selectors it styles, each one class with no scope in front, and
+// fills in Mood Ring's own classes for any it is not given. Output inside the scope's rule, it
+// styles Mood Ring's markup. The CMB2 adapter (MR-07) outputs the same mixin with CMB2's
+// selectors, so the two cannot drift.
+
+@use "field" as -field;
+@use "input" as -input;
+@use "textarea" as -textarea;
+@use "select" as -select;
+@use "checkbox" as -checkbox;
+@use "radio" as -radio;
+@use "choice" as -choice;
+@use "pills" as -pills;
+@use "toggle" as -toggle;
+@use "button" as -button;
+@forward "field";
+@forward "input";
+@forward "textarea";
+@forward "select";
+@forward "checkbox";
+@forward "radio";
+@forward "choice";
+@forward "pills";
+@forward "toggle";
+@forward "button";
+
+// Every component, under Mood Ring's own classes. Include it in the scope's rule.
+@mixin all {
+	@include -field.field;
+	@include -input.input;
+	@include -textarea.textarea;
+	@include -select.select;
+	@include -checkbox.checkbox;
+	@include -radio.radio;
+	@include -choice.choice;
+	@include -pills.pills;
+	@include -toggle.toggle;
+	@include -button.button;
+}

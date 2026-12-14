@@ -3,8 +3,9 @@
  * A small reader for the compiled stylesheet, and a stand-in for a browser's cascade.
  *
  * It understands only what it has to: class, attribute and type selectors, a few pseudo-classes,
- * and the descendant and child combinators. Anything else throws, so that a selector it cannot
- * read fails a test instead of matching nothing in silence.
+ * the ::before and ::after pseudo-elements, and the descendant, child and sibling combinators.
+ * Anything else throws, so that a selector it cannot read fails a test instead of matching nothing
+ * in silence.
  *
  * @package MoodRing
  */
@@ -16,9 +17,12 @@ namespace MoodRing\Tests\Unit\Css;
 /**
  * The rules of one stylesheet, and the values they give an element.
  *
- * An element is a node: its tag, classes, attributes and states, such as focus-visible.
+ * An element is a node: its tag, classes, attributes and states, such as focus-visible, and the
+ * siblings before it, the nearest last. A pseudo-element is a node of its own, inside the element
+ * it belongs to, whose tag is its name, such as ::before.
  *
- * @phpstan-type Node array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>}
+ * @phpstan-type Sibling array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>}
+ * @phpstan-type Node array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>, before?: list<Sibling>}
  * @phpstan-type Compound array{type: ?string, ids: list<string>, classes: list<string>, attrs: list<array{0: string, 1: ?string}>, pseudos: list<string>}
  * @phpstan-type Step array{combinator: string, compound: Compound}
  * @phpstan-type Rule array{selectors: list<string>, declarations: list<array{0: string, 1: string}>, within: string, order: int}
@@ -29,6 +33,12 @@ final class Stylesheet {
 	 * The pseudo-classes the stand-in can match, each against a state the test gives a node.
 	 */
 	private const PSEUDOS = array( 'focus-visible', 'focus', 'focus-within', 'hover', 'active', 'checked', 'disabled', 'root' );
+
+	/**
+	 * The pseudo-elements the stand-in can match. Each one ends its selector, and is read as a
+	 * step of its own, with the combinator '::', whose type is its name, such as ::before.
+	 */
+	private const PSEUDO_ELEMENTS = array( 'before', 'after' );
 
 	/**
 	 * The at-rules whose blocks hold ordinary rules. Their conditions are not evaluated: a rule
@@ -125,15 +135,22 @@ final class Stylesheet {
 	 * @param array<string, string> $attrs   Its attributes.
 	 * @param array                 $states  Its states, such as focus-visible.
 	 * @phpstan-param list<string> $states
+	 * @param array                 $before  The siblings before it, the nearest last, each made by
+	 *                                       this method with no siblings of its own.
+	 * @phpstan-param list<Sibling> $before
 	 * @return Node
 	 */
-	public static function node( string $tag, array $classes = array(), array $attrs = array(), array $states = array() ): array {
-		return array(
+	public static function node( string $tag, array $classes = array(), array $attrs = array(), array $states = array(), array $before = array() ): array {
+		$node = array(
 			'tag'     => $tag,
 			'classes' => $classes,
 			'attrs'   => $attrs,
 			'states'  => $states,
 		);
+		if ( array() !== $before ) {
+			$node['before'] = $before;
+		}
+		return $node;
 	}
 
 	/**
@@ -343,7 +360,11 @@ final class Stylesheet {
 		$n          = strlen( $s );
 		$i          = 0;
 		$ident      = '-?[_a-zA-Z][_a-zA-Z0-9-]*';
+		$element    = null;
 		while ( $i < $n ) {
+			if ( null !== $element ) {
+				throw new \RuntimeException( "A pseudo-element ends a selector: $selector" );
+			}
 			$c = $s[ $i ];
 			if ( ctype_space( $c ) || '>' === $c || '+' === $c || '~' === $c ) {
 				$found = ' ';
@@ -355,9 +376,6 @@ final class Stylesheet {
 						$found = $s[ $i ];
 					}
 					++$i;
-				}
-				if ( '+' === $found || '~' === $found ) {
-					throw new \RuntimeException( "The stand-in does not match sibling combinators: $selector" );
 				}
 				if ( ! $started ) {
 					throw new \RuntimeException( "A selector starts with a combinator: $selector" );
@@ -372,7 +390,14 @@ final class Stylesheet {
 				continue;
 			}
 			$rest = substr( $s, $i );
-			if ( preg_match( '/^\.(' . $ident . ')/', $rest, $m ) ) {
+			if ( preg_match( '/^::(' . $ident . ')(?![(\w-])/', $rest, $m ) && in_array( strtolower( $m[1] ), self::PSEUDO_ELEMENTS, true ) ) {
+				if ( ! $started ) {
+					throw new \RuntimeException( "A pseudo-element belongs to a compound: $selector" );
+				}
+				$element = '::' . strtolower( $m[1] );
+				$i      += strlen( $m[0] );
+				continue;
+			} elseif ( preg_match( '/^\.(' . $ident . ')/', $rest, $m ) ) {
 				$compound['classes'][] = $m[1];
 			} elseif ( preg_match( '/^#(' . $ident . ')/', $rest, $m ) ) {
 				$compound['ids'][] = $m[1];
@@ -397,6 +422,12 @@ final class Stylesheet {
 			'combinator' => $combinator,
 			'compound'   => $compound,
 		);
+		if ( null !== $element ) {
+			$steps[] = array(
+				'combinator' => '::',
+				'compound'   => array( 'type' => $element ) + self::empty_compound(),
+			);
+		}
 		return $steps;
 	}
 
@@ -461,8 +492,29 @@ final class Stylesheet {
 		if ( 0 === $step ) {
 			return true;
 		}
-		if ( '>' === $steps[ $step ]['combinator'] ) {
+		$combinator = $steps[ $step ]['combinator'];
+		if ( '>' === $combinator || '::' === $combinator ) {
 			return self::match_from( $steps, $step - 1, $path, $at - 1 );
+		}
+		if ( '+' === $combinator || '~' === $combinator ) {
+			// The step before is matched on a sibling before this node, in its place in the path.
+			// That sibling's own siblings are the ones before it.
+			$siblings = $path[ $at ]['before'] ?? array();
+			for ( $index = count( $siblings ) - 1; $index >= 0; $index-- ) {
+				$sibling = $siblings[ $index ];
+				if ( $index > 0 ) {
+					$sibling['before'] = array_slice( $siblings, 0, $index );
+				}
+				$beside        = $path;
+				$beside[ $at ] = $sibling;
+				if ( self::match_from( $steps, $step - 1, $beside, $at ) ) {
+					return true;
+				}
+				if ( '+' === $combinator ) {
+					return false;
+				}
+			}
+			return false;
 		}
 		for ( $up = $at - 1; $up >= 0; $up-- ) {
 			if ( self::match_from( $steps, $step - 1, $path, $up ) ) {

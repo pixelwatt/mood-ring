@@ -1,0 +1,32 @@
+// A radio. It is round, the one exception to the 2px corner, because its shape is what tells it
+// from a checkbox (settled on issue 4 of the mood-ring repository). Checked, its border and a dot
+// take the lead. The dot has a border of its own, so it stays visible in forced-colors mode.
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"radio": ".moodring-radio",
+);
+
+// $selectors: "radio".
+@mixin radio($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "radio")} {
+		@include frame.box(--moodring-radio-border);
+		border-radius: var(--moodring-radius-round);
+
+		&:checked {
+			--moodring-radio-border: var(--moodring-fill);
+		}
+
+		&:checked::before {
+			@include frame.mark(var(--moodring-space-1));
+			content: "";
+			border: var(--moodring-border-width) solid var(--moodring-fill);
+			border-radius: var(--moodring-radius-round);
+			background-color: var(--moodring-fill);
+		}
+	}
+}

@@ -1,0 +1,98 @@
+// The four buttons: primary, secondary, destructive and link. Each is at least 40 pixels tall
+// with a 2px corner. A modifier sets the button's own fill, the text on it and its border, and
+// the primary and secondary buttons take the lead. The destructive button takes the error red
+// (spec, Schemes), and has no darker red to turn on hover, so its words are underlined instead.
+// A button with no modifier looks like the secondary one.
+
+@use "sass:map";
+@use "../base";
+
+$-selectors: (
+	"button": ".moodring-button",
+	"primary": ".moodring-button--primary",
+	"secondary": ".moodring-button--secondary",
+	"destructive": ".moodring-button--destructive",
+	"link": ".moodring-button--link",
+);
+
+// A button's colors: its fill, the text on it and its border.
+@mixin -colors($fill, $on-fill, $border) {
+	--moodring-button-fill: var(#{$fill});
+	--moodring-on-button-fill: var(#{$on-fill});
+	--moodring-button-border: var(#{$border});
+}
+
+// $selectors: "button", "primary", "secondary", "destructive" and "link".
+@mixin button($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "button")} {
+		@include -colors(--moodring-surface, --moodring-lead-600, --moodring-lead-600);
+		appearance: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--moodring-space-2);
+		box-sizing: border-box;
+		min-inline-size: var(--moodring-target-min);
+		min-block-size: var(--moodring-control-height);
+		margin: 0;
+		padding-block: var(--moodring-space-1);
+		padding-inline: var(--moodring-space-4);
+		border: var(--moodring-border-width) solid var(--moodring-button-border);
+		border-radius: var(--moodring-radius-control);
+		background-color: var(--moodring-button-fill);
+		box-shadow: none;
+		color: var(--moodring-on-button-fill);
+		font-family: inherit;
+		font-size: var(--moodring-font-size-body);
+		font-weight: var(--moodring-font-weight-600);
+		line-height: 1.5;
+		text-align: center;
+		text-decoration-line: none;
+		vertical-align: middle;
+		cursor: pointer;
+
+		&:hover {
+			@include -colors(--moodring-lead-50, --moodring-lead-700, --moodring-lead-700);
+		}
+
+		@include base.control-focus(--moodring-button-border);
+	}
+
+	#{map.get($s, "primary")} {
+		@include -colors(--moodring-fill, --moodring-on-fill, --moodring-fill);
+
+		&:hover {
+			@include -colors(--moodring-lead-700, --moodring-text-light, --moodring-lead-700);
+		}
+	}
+
+	#{map.get($s, "secondary")} {
+		@include -colors(--moodring-surface, --moodring-lead-600, --moodring-lead-600);
+
+		&:hover {
+			@include -colors(--moodring-lead-50, --moodring-lead-700, --moodring-lead-700);
+		}
+	}
+
+	#{map.get($s, "destructive")} {
+		@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
+
+		&:hover {
+			@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
+			text-decoration-line: underline;
+		}
+	}
+
+	// A link button sits on the surface with no border of its own color, and its words are
+	// underlined.
+	#{map.get($s, "link")} {
+		@include -colors(--moodring-surface, --moodring-lead-600, --moodring-surface);
+		text-decoration-line: underline;
+
+		&:hover {
+			@include -colors(--moodring-surface, --moodring-lead-700, --moodring-surface);
+		}
+	}
+}

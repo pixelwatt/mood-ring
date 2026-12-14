@@ -5,10 +5,15 @@
 @use "scope";
 @use "tokens";
 @use "base";
+@use "components";
 
 #{scope.$selector} {
 	@include tokens.properties;
 	@include base.scope;
+}
+
+#{scope.$selector} {
+	@include components.all;
 }
 
 @include tokens.scheme-rules(scope.$selector);

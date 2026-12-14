@@ -1,0 +1,23 @@
+// One choice in a group of checkboxes or radios: the input, then its label beside it.
+
+@use "sass:map";
+
+$-selectors: (
+	"choice": ".moodring-choice",
+	"label": ".moodring-choice__label",
+);
+
+// $selectors: "choice" and "label".
+@mixin choice($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "choice")} {
+		display: flex;
+		align-items: center;
+		gap: var(--moodring-space-2);
+	}
+
+	#{map.get($s, "label")} {
+		cursor: pointer;
+	}
+}

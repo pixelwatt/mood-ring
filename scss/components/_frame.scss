@@ -1,0 +1,83 @@
+// The frame the text controls share: text, number, textarea and select. Not a component: the
+// component mixins include it, so each one stays whole.
+
+@use "../base";
+
+// A text control's frame, at least 40px tall with a 2px corner, on the surface with the text on
+// it. Nothing has a fixed height, so the control grows with its text (spec, Accessibility).
+// $border: the custom property that holds its border color.
+@mixin text-control($border) {
+	#{$border}: var(--moodring-control-border);
+	appearance: none;
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 100%;
+	min-block-size: var(--moodring-control-height);
+	margin: 0;
+	padding-block: var(--moodring-space-2);
+	padding-inline: var(--moodring-space-3);
+	border: var(--moodring-border-width) solid var(#{$border});
+	border-radius: var(--moodring-radius-control);
+	background-color: var(--moodring-surface);
+	box-shadow: none;
+	color: var(--moodring-on-surface);
+	font-family: inherit;
+	font-size: var(--moodring-font-size-body);
+	font-weight: var(--moodring-font-weight-400);
+	line-height: 1.5;
+
+	// The renderer marks a control whose field has an error. The words say what is wrong, and the
+	// border turns the error red as well (spec, Schemes: status).
+	&[aria-invalid="true"] {
+		#{$border}: var(--moodring-status-error);
+	}
+
+	@include base.control-focus($border);
+}
+
+// The frame a checkbox, a radio and a toggle share: an input drawn by Mood Ring, at least 24 by
+// 24 pixels, with a real border, so it stays visible in forced-colors mode. Its mark is drawn in
+// ::before, as wp-admin draws its own.
+// $border: the custom property that holds its border color.
+@mixin box($border) {
+	#{$border}: var(--moodring-control-border);
+	appearance: none;
+	position: relative;
+	display: inline-block;
+	flex: none;
+	box-sizing: border-box;
+	inline-size: auto;
+	block-size: auto;
+	min-inline-size: var(--moodring-target-min);
+	min-block-size: var(--moodring-target-min);
+	margin: 0;
+	padding: 0;
+	border: var(--moodring-border-width) solid var(#{$border});
+	background-color: var(--moodring-surface);
+	box-shadow: none;
+	color: var(--moodring-on-surface);
+	vertical-align: middle;
+	cursor: pointer;
+
+	&[aria-invalid="true"] {
+		#{$border}: var(--moodring-status-error);
+	}
+
+	@include base.control-focus($border);
+}
+
+// A mark drawn in ::before, placed $inset from its input's edges. wp-admin draws its own check
+// and dot in the same place on a checked box or radio, at 0,2,2, so every property it sets there
+// that the mark does not set itself is set again here.
+// $inset: how far the mark sits from the input's edges.
+@mixin mark($inset) {
+	position: absolute;
+	inset: $inset;
+	float: none;
+	box-sizing: border-box;
+	inline-size: auto;
+	block-size: auto;
+	margin: 0;
+	line-height: 1;
+	vertical-align: middle;
+}

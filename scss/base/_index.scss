@@ -12,3 +12,22 @@
 	outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
 	outline-offset: var(--moodring-focus-ring-offset);
 }
+
+// What every control the helpers draw does on focus (settled on issue 4 of the mood-ring
+// repository). wp-admin gives its fields a box-shadow and a border in its own theme color on
+// :focus, and a transparent outline that hides the ring. A state on one of Mood Ring's classes,
+// at 0,3,0, outweighs wp-admin's field rules at 0,2,1: on :focus the shadow goes and the border
+// keeps the control's own color, and on :focus-visible the ring shows.
+// $border: the custom property that holds the control's border color, such as
+// --moodring-input-border.
+@mixin control-focus($border) {
+
+	&:focus {
+		border-color: var(#{$border});
+		box-shadow: none;
+	}
+
+	&:focus-visible {
+		@include focus-ring;
+	}
+}

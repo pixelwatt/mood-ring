@@ -101,6 +101,44 @@ final class StandInTest extends TestCase {
 	}
 
 	/**
+	 * A sibling combinator matches a sibling before the subject, the nearest for + and any for ~,
+	 * and a pseudo-element is a node inside its element, of type specificity (issue 4: the build
+	 * session extends the stand-in to read what MR-04's selectors need).
+	 */
+	public function test_siblings_and_pseudo_elements_match(): void {
+		$input = Stylesheet::node( 'input', array( 'i' ), array(), array( 'checked' ) );
+		$other = Stylesheet::node( 'span', array( 'o' ) );
+
+		$this->assertTrue( Stylesheet::matches( '.s .i:checked + .l', self::label_after( array( $input ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i:checked + .l', self::label_after( array( $input, $other ) ) ), '+ reads only the nearest sibling.' );
+		$this->assertTrue( Stylesheet::matches( '.s .i:checked ~ .l', self::label_after( array( $input, $other ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i:hover + .l', self::label_after( array( $input ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i + .l', self::label_after( array() ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i .l', self::label_after( array( $input ) ) ), 'A sibling is not an ancestor.' );
+		$this->assertFalse( Stylesheet::matches( '.s + .l', self::label_after( array( $input ) ) ) );
+
+		$element = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'input', array( 'i' ) ) ) );
+		$before  = array_merge( $element, array( Stylesheet::node( '::before' ) ) );
+		$this->assertTrue( Stylesheet::matches( '.s .i::before', $before ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i::before', $element ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i::after', $before ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i', $before ) );
+		$this->assertSame( array( 0, 2, 1 ), Stylesheet::specificity( '.s .i::before' ) );
+		$this->assertSame( array( 0, 4, 0 ), Stylesheet::specificity( '.s .i:checked + .l' ) );
+	}
+
+	/**
+	 * A label inside the scope, with the siblings given before it.
+	 *
+	 * @param array $before The siblings before it, the nearest last.
+	 * @phpstan-param list<array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>}> $before
+	 * @return list<array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>, before?: list<array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>}>}>
+	 */
+	private static function label_after( array $before ): array {
+		return array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'label', array( 'l' ), array(), array(), $before ) ) );
+	}
+
+	/**
 	 * A selector the stand-in cannot read throws, so it never matches nothing in silence.
 	 *
 	 * @dataProvider unreadable
@@ -119,13 +157,14 @@ final class StandInTest extends TestCase {
 	 */
 	public static function unreadable(): array {
 		return array(
-			'a sibling'           => array( '.s + .t' ),
-			'a general sibling'   => array( '.s ~ .t' ),
-			'a functional pseudo' => array( '.s :where(.t)' ),
-			'a negation'          => array( '.s:not(.t)' ),
-			'a pseudo-element'    => array( '.s::before' ),
-			'a prefix match'      => array( '[data-x^=o] .s' ),
-			'an unknown pseudo'   => array( '.s :focus-ring' ),
+			'a functional pseudo'           => array( '.s :where(.t)' ),
+			'a negation'                    => array( '.s:not(.t)' ),
+			'another pseudo-element'        => array( '.s::first-line' ),
+			'a pseudo-element mid-selector' => array( '.s::before .t' ),
+			'a pseudo-element alone'        => array( '::before' ),
+			'a pseudo-element twice'        => array( '.s::before::after' ),
+			'a prefix match'                => array( '[data-x^=o] .s' ),
+			'an unknown pseudo'             => array( '.s :focus-ring' ),
 		);
 	}
 

@@ -1,4 +1,4 @@
-// Mood Ring's fixed values: radius, focus ring, spacing, type and control height.
+// Mood Ring's fixed values: radius, border width, focus ring, spacing, type and control height.
 // They come from tokens/primitives.json (Mood Ring spec, decisions 7 and 14), apart from the
 // font stack, which the token file names but does not hold.
 
@@ -19,6 +19,11 @@ $focus-ring-step: map.get(source.$data, "focus_ring", "step");
 @mixin properties {
 	--moodring-radius-control: #{map.get(source.$data, "radius", "control")};
 	--moodring-radius-panel: #{map.get(source.$data, "radius", "panel")};
+
+	// A radio's corner, and nothing else's: its shape is what tells it from a checkbox (settled on
+	// issue 4 of the mood-ring repository).
+	--moodring-radius-round: #{map.get(source.$data, "radius", "round")};
+	--moodring-border-width: #{map.get(source.$data, "border_width")};
 	--moodring-focus-ring-width: #{map.get(source.$data, "focus_ring", "width")};
 	--moodring-focus-ring-offset: #{map.get(source.$data, "focus_ring", "offset")};
 	--moodring-target-min: #{map.get(source.$data, "target_size", "min")};

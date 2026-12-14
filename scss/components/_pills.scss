@@ -1,0 +1,90 @@
+// Choice pills: a set of radios, each drawn as its label. A chosen pill takes the lead fill and
+// shows its check mark. The renderer prints the mark in every pill, so that it is there for
+// whichever one a person picks with no script, and it shows only in the chosen one (carried from
+// MR-03 on issue 4). The mark keeps its place in the others, so a pill does not change width
+// when it is chosen.
+
+// Each radio lies over its own label, unseen, so a click on the pill picks it. The label shows
+// the focus ring for it.
+
+@use "sass:map";
+@use "../base";
+
+$-selectors: (
+	"pills": ".moodring-pills",
+	"pill": ".moodring-pill",
+	"input": ".moodring-pill__input",
+	"label": ".moodring-pill__label",
+	"check": ".moodring-pill__check",
+);
+
+// $selectors: "pills", "pill", "input", "label" and "check".
+@mixin pills($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "pills")} {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--moodring-space-2);
+	}
+
+	#{map.get($s, "pill")} {
+		position: relative;
+		display: flex;
+	}
+
+	#{map.get($s, "input")} {
+		appearance: none;
+		position: absolute;
+		inset: 0;
+		inline-size: auto;
+		block-size: auto;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+
+		&:focus {
+			box-shadow: none;
+		}
+	}
+
+	#{map.get($s, "label")} {
+		--moodring-pill-border: var(--moodring-control-border);
+		display: flex;
+		align-items: center;
+		gap: var(--moodring-space-1);
+		box-sizing: border-box;
+		min-block-size: var(--moodring-control-height);
+		padding-block: var(--moodring-space-1);
+		padding-inline: var(--moodring-space-3);
+		border: var(--moodring-border-width) solid var(--moodring-pill-border);
+		border-radius: var(--moodring-radius-control);
+		background-color: var(--moodring-surface);
+		color: var(--moodring-on-surface);
+		fill-opacity: 0;
+		cursor: pointer;
+	}
+
+	#{map.get($s, "check")} {
+		flex: none;
+	}
+
+	#{map.get($s, "input")}:hover + #{map.get($s, "label")} {
+		--moodring-pill-border: var(--moodring-lead-600);
+	}
+
+	#{map.get($s, "input")}:checked + #{map.get($s, "label")} {
+		--moodring-pill-border: var(--moodring-fill);
+		background-color: var(--moodring-fill);
+		color: var(--moodring-on-fill);
+		fill-opacity: 1;
+	}
+
+	#{map.get($s, "input")}[aria-invalid="true"] + #{map.get($s, "label")} {
+		--moodring-pill-border: var(--moodring-status-error);
+	}
+
+	#{map.get($s, "input")}:focus-visible + #{map.get($s, "label")} {
+		@include base.focus-ring;
+	}
+}

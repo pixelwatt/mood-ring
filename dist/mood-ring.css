@@ -1,3 +1,4 @@
+@charset "UTF-8";
 .moodring {
   --moodring-teal-50: #f0f9f8;
   --moodring-teal-100: #ddf0ef;
@@ -120,6 +121,8 @@
   --moodring-text-light: #ffffff;
   --moodring-radius-control: 2px;
   --moodring-radius-panel: 3px;
+  --moodring-radius-round: 50%;
+  --moodring-border-width: 1px;
   --moodring-focus-ring-width: 2px;
   --moodring-focus-ring-offset: 2px;
   --moodring-target-min: 24px;
@@ -179,8 +182,484 @@
   --moodring-fill: var(--moodring-lead-600);
   --moodring-on-fill: var(--moodring-text-light);
   --moodring-focus-ring-color: var(--moodring-lead-600);
+  --moodring-control-border: var(--moodring-gray-30);
   font-family: var(--moodring-font-family);
   font-size: var(--moodring-font-size-body);
+}
+
+.moodring .moodring-field {
+  min-inline-size: 0;
+  margin: 0;
+  margin-block-end: var(--moodring-space-5);
+  padding: 0;
+  border: 0;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-field__label {
+  display: block;
+  margin: 0;
+  margin-block-end: var(--moodring-space-2);
+  padding: 0;
+  font-weight: var(--moodring-font-weight-600);
+}
+.moodring .moodring-field__required {
+  font-weight: var(--moodring-font-weight-400);
+}
+.moodring .moodring-field__control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--moodring-space-2);
+}
+.moodring .moodring-field--checkbox .moodring-field__control {
+  flex-direction: row;
+  align-items: center;
+}
+.moodring .moodring-field--checkbox .moodring-field__label {
+  margin-block-end: 0;
+}
+.moodring .moodring-field__description,
+.moodring .moodring-field__inherited,
+.moodring .moodring-field__error {
+  margin: 0;
+  margin-block-start: var(--moodring-space-2);
+}
+.moodring .moodring-field__error {
+  font-weight: var(--moodring-font-weight-600);
+}
+.moodring .moodring-field__inherit {
+  display: flex;
+  align-items: center;
+  gap: var(--moodring-space-2);
+  margin-block-start: var(--moodring-space-2);
+}
+.moodring .moodring-input {
+  --moodring-input-border: var(--moodring-control-border);
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-2);
+  padding-inline: var(--moodring-space-3);
+  border: var(--moodring-border-width) solid var(--moodring-input-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+}
+.moodring .moodring-input[aria-invalid=true] {
+  --moodring-input-border: var(--moodring-status-error);
+}
+.moodring .moodring-input:focus {
+  border-color: var(--moodring-input-border);
+  box-shadow: none;
+}
+.moodring .moodring-input:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-textarea {
+  --moodring-textarea-border: var(--moodring-control-border);
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-2);
+  padding-inline: var(--moodring-space-3);
+  border: var(--moodring-border-width) solid var(--moodring-textarea-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+}
+.moodring .moodring-textarea[aria-invalid=true] {
+  --moodring-textarea-border: var(--moodring-status-error);
+}
+.moodring .moodring-textarea:focus {
+  border-color: var(--moodring-textarea-border);
+  box-shadow: none;
+}
+.moodring .moodring-textarea:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-textarea {
+  resize: vertical;
+}
+.moodring .moodring-select {
+  --moodring-select-border: var(--moodring-control-border);
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-2);
+  padding-inline: var(--moodring-space-3);
+  border: var(--moodring-border-width) solid var(--moodring-select-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+}
+.moodring .moodring-select[aria-invalid=true] {
+  --moodring-select-border: var(--moodring-status-error);
+}
+.moodring .moodring-select:focus {
+  border-color: var(--moodring-select-border);
+  box-shadow: none;
+}
+.moodring .moodring-select:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-select {
+  padding-inline-end: var(--moodring-space-6);
+  cursor: pointer;
+}
+.moodring .moodring-select:hover {
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-checkbox {
+  --moodring-checkbox-border: var(--moodring-control-border);
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-target-min);
+  margin: 0;
+  padding: 0;
+  border: var(--moodring-border-width) solid var(--moodring-checkbox-border);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-checkbox[aria-invalid=true] {
+  --moodring-checkbox-border: var(--moodring-status-error);
+}
+.moodring .moodring-checkbox:focus {
+  border-color: var(--moodring-checkbox-border);
+  box-shadow: none;
+}
+.moodring .moodring-checkbox:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-checkbox {
+  border-radius: var(--moodring-radius-control);
+}
+.moodring .moodring-checkbox:checked {
+  --moodring-checkbox-border: var(--moodring-fill);
+  background-color: var(--moodring-fill);
+  color: var(--moodring-on-fill);
+}
+.moodring .moodring-checkbox:checked::before {
+  position: absolute;
+  inset: 0;
+  float: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  line-height: 1;
+  vertical-align: middle;
+  content: "✓";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  background-color: transparent;
+  font-size: var(--moodring-font-size-4);
+}
+.moodring .moodring-radio {
+  --moodring-radio-border: var(--moodring-control-border);
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-target-min);
+  margin: 0;
+  padding: 0;
+  border: var(--moodring-border-width) solid var(--moodring-radio-border);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-radio[aria-invalid=true] {
+  --moodring-radio-border: var(--moodring-status-error);
+}
+.moodring .moodring-radio:focus {
+  border-color: var(--moodring-radio-border);
+  box-shadow: none;
+}
+.moodring .moodring-radio:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-radio {
+  border-radius: var(--moodring-radius-round);
+}
+.moodring .moodring-radio:checked {
+  --moodring-radio-border: var(--moodring-fill);
+}
+.moodring .moodring-radio:checked::before {
+  position: absolute;
+  inset: var(--moodring-space-1);
+  float: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  line-height: 1;
+  vertical-align: middle;
+  content: "";
+  border: var(--moodring-border-width) solid var(--moodring-fill);
+  border-radius: var(--moodring-radius-round);
+  background-color: var(--moodring-fill);
+}
+.moodring .moodring-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--moodring-space-2);
+}
+.moodring .moodring-choice__label {
+  cursor: pointer;
+}
+.moodring .moodring-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--moodring-space-2);
+}
+.moodring .moodring-pill {
+  position: relative;
+  display: flex;
+}
+.moodring .moodring-pill__input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.moodring .moodring-pill__input:focus {
+  box-shadow: none;
+}
+.moodring .moodring-pill__label {
+  --moodring-pill-border: var(--moodring-control-border);
+  display: flex;
+  align-items: center;
+  gap: var(--moodring-space-1);
+  box-sizing: border-box;
+  min-block-size: var(--moodring-control-height);
+  padding-block: var(--moodring-space-1);
+  padding-inline: var(--moodring-space-3);
+  border: var(--moodring-border-width) solid var(--moodring-pill-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-surface);
+  color: var(--moodring-on-surface);
+  fill-opacity: 0;
+  cursor: pointer;
+}
+.moodring .moodring-pill__check {
+  flex: none;
+}
+.moodring .moodring-pill__input:hover + .moodring-pill__label {
+  --moodring-pill-border: var(--moodring-lead-600);
+}
+.moodring .moodring-pill__input:checked + .moodring-pill__label {
+  --moodring-pill-border: var(--moodring-fill);
+  background-color: var(--moodring-fill);
+  color: var(--moodring-on-fill);
+  fill-opacity: 1;
+}
+.moodring .moodring-pill__input[aria-invalid=true] + .moodring-pill__label {
+  --moodring-pill-border: var(--moodring-status-error);
+}
+.moodring .moodring-pill__input:focus-visible + .moodring-pill__label {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-toggle {
+  --moodring-toggle-border: var(--moodring-control-border);
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-target-min);
+  margin: 0;
+  padding: 0;
+  border: var(--moodring-border-width) solid var(--moodring-toggle-border);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-toggle[aria-invalid=true] {
+  --moodring-toggle-border: var(--moodring-status-error);
+}
+.moodring .moodring-toggle:focus {
+  border-color: var(--moodring-toggle-border);
+  box-shadow: none;
+}
+.moodring .moodring-toggle:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-toggle {
+  --moodring-toggle-knob: var(--moodring-control-border);
+  min-inline-size: var(--moodring-space-7);
+  border-radius: var(--moodring-radius-control);
+}
+.moodring .moodring-toggle::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--moodring-space-1);
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-space-4);
+  min-block-size: var(--moodring-space-4);
+  border: var(--moodring-border-width) solid var(--moodring-toggle-knob);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-toggle-knob);
+  translate: 0 -50%;
+}
+.moodring .moodring-toggle:checked {
+  --moodring-toggle-border: var(--moodring-fill);
+  --moodring-toggle-knob: var(--moodring-surface);
+  background-color: var(--moodring-fill);
+}
+.moodring .moodring-toggle:checked::before {
+  position: absolute;
+  inset: auto;
+  float: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  line-height: 1;
+  vertical-align: middle;
+  content: "";
+  inset-block-start: 50%;
+  inset-inline-end: var(--moodring-space-1);
+}
+.moodring .moodring-button {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--moodring-space-2);
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-1);
+  padding-inline: var(--moodring-space-4);
+  border: var(--moodring-border-width) solid var(--moodring-button-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-button-fill);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1.5;
+  text-align: center;
+  text-decoration-line: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-button:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-button:focus {
+  border-color: var(--moodring-button-border);
+  box-shadow: none;
+}
+.moodring .moodring-button:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-button--primary {
+  --moodring-button-fill: var(--moodring-fill);
+  --moodring-on-button-fill: var(--moodring-on-fill);
+  --moodring-button-border: var(--moodring-fill);
+}
+.moodring .moodring-button--primary:hover {
+  --moodring-button-fill: var(--moodring-lead-700);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-button--secondary {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+}
+.moodring .moodring-button--secondary:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-button--destructive {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+}
+.moodring .moodring-button--destructive:hover {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: underline;
+}
+.moodring .moodring-button--link {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-button--link:hover {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-surface);
 }
 
 [data-moodring=method] .moodring {

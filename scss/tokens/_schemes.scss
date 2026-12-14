@@ -33,6 +33,10 @@ $neutral: (
 	"950": "100",
 );
 
+// The gray a control's border takes: gray-30, #8c8f94, at 3.24:1 on white. It is wp-admin's own
+// field border since WordPress 5.7 (settled on issue 4 of the mood-ring repository).
+$control-border-gray: "30";
+
 // The most support families any scheme has. The neutral sets that many support roles.
 $support-count: 0;
 
@@ -75,6 +79,9 @@ $focus-ring-step: primitives.$focus-ring-step;
 	--moodring-fill: var(--moodring-lead-#{$fill-step});
 	--moodring-on-fill: var(--moodring-text-light);
 	--moodring-focus-ring-color: var(--moodring-lead-#{$focus-ring-step});
+
+	// A control's border is the same gray in every scheme, at least 3:1 on the surface.
+	--moodring-control-border: var(--moodring-gray-#{$control-border-gray});
 }
 
 // One family's steps, under a role's name, such as --moodring-lead-600.
