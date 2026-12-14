@@ -76,6 +76,262 @@ final class StylesheetTest extends TestCase {
 	private const COLOR_PROPERTY_KEYWORDS = array( '0', 'auto', 'inherit', 'initial', 'unset', 'none', 'transparent', 'currentcolor', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset', 'thin', 'medium', 'thick' );
 
 	/**
+	 * Every color CSS names, in lower case: its named colors, its system colors, the system
+	 * colors it deprecates and the prefixed ones browsers have added, as css-tree's grammar of
+	 * <color> lists them. Not transparent or currentColor, which the linter allows. A name on
+	 * this list is refused in any property, since the properties that take a color are a list
+	 * that can leave one off and CSS's names are not (review of pull request 24 at 4518ebc,
+	 * follow-up 3). test_the_color_names_are_css_own tests it against css-tree.
+	 */
+	private const COLOR_NAMES = array(
+		// <named-color>, 148.
+		'aliceblue',
+		'antiquewhite',
+		'aqua',
+		'aquamarine',
+		'azure',
+		'beige',
+		'bisque',
+		'black',
+		'blanchedalmond',
+		'blue',
+		'blueviolet',
+		'brown',
+		'burlywood',
+		'cadetblue',
+		'chartreuse',
+		'chocolate',
+		'coral',
+		'cornflowerblue',
+		'cornsilk',
+		'crimson',
+		'cyan',
+		'darkblue',
+		'darkcyan',
+		'darkgoldenrod',
+		'darkgray',
+		'darkgreen',
+		'darkgrey',
+		'darkkhaki',
+		'darkmagenta',
+		'darkolivegreen',
+		'darkorange',
+		'darkorchid',
+		'darkred',
+		'darksalmon',
+		'darkseagreen',
+		'darkslateblue',
+		'darkslategray',
+		'darkslategrey',
+		'darkturquoise',
+		'darkviolet',
+		'deeppink',
+		'deepskyblue',
+		'dimgray',
+		'dimgrey',
+		'dodgerblue',
+		'firebrick',
+		'floralwhite',
+		'forestgreen',
+		'fuchsia',
+		'gainsboro',
+		'ghostwhite',
+		'gold',
+		'goldenrod',
+		'gray',
+		'green',
+		'greenyellow',
+		'grey',
+		'honeydew',
+		'hotpink',
+		'indianred',
+		'indigo',
+		'ivory',
+		'khaki',
+		'lavender',
+		'lavenderblush',
+		'lawngreen',
+		'lemonchiffon',
+		'lightblue',
+		'lightcoral',
+		'lightcyan',
+		'lightgoldenrodyellow',
+		'lightgray',
+		'lightgreen',
+		'lightgrey',
+		'lightpink',
+		'lightsalmon',
+		'lightseagreen',
+		'lightskyblue',
+		'lightslategray',
+		'lightslategrey',
+		'lightsteelblue',
+		'lightyellow',
+		'lime',
+		'limegreen',
+		'linen',
+		'magenta',
+		'maroon',
+		'mediumaquamarine',
+		'mediumblue',
+		'mediumorchid',
+		'mediumpurple',
+		'mediumseagreen',
+		'mediumslateblue',
+		'mediumspringgreen',
+		'mediumturquoise',
+		'mediumvioletred',
+		'midnightblue',
+		'mintcream',
+		'mistyrose',
+		'moccasin',
+		'navajowhite',
+		'navy',
+		'oldlace',
+		'olive',
+		'olivedrab',
+		'orange',
+		'orangered',
+		'orchid',
+		'palegoldenrod',
+		'palegreen',
+		'paleturquoise',
+		'palevioletred',
+		'papayawhip',
+		'peachpuff',
+		'peru',
+		'pink',
+		'plum',
+		'powderblue',
+		'purple',
+		'rebeccapurple',
+		'red',
+		'rosybrown',
+		'royalblue',
+		'saddlebrown',
+		'salmon',
+		'sandybrown',
+		'seagreen',
+		'seashell',
+		'sienna',
+		'silver',
+		'skyblue',
+		'slateblue',
+		'slategray',
+		'slategrey',
+		'snow',
+		'springgreen',
+		'steelblue',
+		'tan',
+		'teal',
+		'thistle',
+		'tomato',
+		'turquoise',
+		'violet',
+		'wheat',
+		'white',
+		'whitesmoke',
+		'yellow',
+		'yellowgreen',
+		// <system-color>, 19.
+		'accentcolor',
+		'accentcolortext',
+		'activetext',
+		'buttonborder',
+		'buttonface',
+		'buttontext',
+		'canvas',
+		'canvastext',
+		'field',
+		'fieldtext',
+		'graytext',
+		'highlight',
+		'highlighttext',
+		'linktext',
+		'mark',
+		'marktext',
+		'selecteditem',
+		'selecteditemtext',
+		'visitedtext',
+		// <deprecated-system-color>, 23.
+		'activeborder',
+		'activecaption',
+		'appworkspace',
+		'background',
+		'buttonhighlight',
+		'buttonshadow',
+		'captiontext',
+		'inactiveborder',
+		'inactivecaption',
+		'inactivecaptiontext',
+		'infobackground',
+		'infotext',
+		'menu',
+		'menutext',
+		'scrollbar',
+		'threeddarkshadow',
+		'threedface',
+		'threedhighlight',
+		'threedlightshadow',
+		'threedshadow',
+		'window',
+		'windowframe',
+		'windowtext',
+		// <-non-standard-color>, 45.
+		'-moz-buttondefault',
+		'-moz-buttonhoverface',
+		'-moz-buttonhovertext',
+		'-moz-cellhighlight',
+		'-moz-cellhighlighttext',
+		'-moz-combobox',
+		'-moz-comboboxtext',
+		'-moz-dialog',
+		'-moz-dialogtext',
+		'-moz-dragtargetzone',
+		'-moz-eventreerow',
+		'-moz-field',
+		'-moz-fieldtext',
+		'-moz-html-cellhighlight',
+		'-moz-html-cellhighlighttext',
+		'-moz-mac-accentdarkestshadow',
+		'-moz-mac-accentdarkshadow',
+		'-moz-mac-accentface',
+		'-moz-mac-accentlightesthighlight',
+		'-moz-mac-accentlightshadow',
+		'-moz-mac-accentregularhighlight',
+		'-moz-mac-accentregularshadow',
+		'-moz-mac-chrome-active',
+		'-moz-mac-chrome-inactive',
+		'-moz-mac-focusring',
+		'-moz-mac-menuselect',
+		'-moz-mac-menushadow',
+		'-moz-mac-menutextselect',
+		'-moz-menuhover',
+		'-moz-menuhovertext',
+		'-moz-menubartext',
+		'-moz-menubarhovertext',
+		'-moz-nativehyperlinktext',
+		'-moz-oddtreerow',
+		'-moz-win-communicationstext',
+		'-moz-win-mediatext',
+		'-moz-activehyperlinktext',
+		'-moz-default-background-color',
+		'-moz-default-color',
+		'-moz-hyperlinktext',
+		'-moz-visitedhyperlinktext',
+		'-webkit-activelink',
+		'-webkit-focus-ring-color',
+		'-webkit-link',
+		'-webkit-text',
+	);
+
+	/**
+	 * The properties whose keywords name other properties, in which background, one of the
+	 * deprecated system colors, is the property and not a color.
+	 */
+	private const NAMES_PROPERTIES = '/^(?:transition|transition-property|will-change)$/i';
+
+	/**
 	 * The neutral lead of a scope with no scheme, settled on issue 2: wp-admin's gray-70.
 	 */
 	private const NEUTRAL_LEAD = '#3c434a';
@@ -1770,14 +2026,16 @@ final class StylesheetTest extends TestCase {
 	 * strings, commas and slashes, and a percentage where the property is not held to tokens. In a
 	 * property that takes a color, a keyword is one of the linter's (0, auto, inherit, initial,
 	 * unset, none, transparent, currentColor) or one of the line styles, widths and inset that a
-	 * border, an outline or a shadow names, and never a color name. calc() adds and subtracts
-	 * tokens and percentages, and multiplies one token by -1, and takes no other number or factor.
+	 * border, an outline or a shadow names. In any property, a keyword is never a color name: one
+	 * of COLOR_NAMES, save background where a property names properties. calc() adds and
+	 * subtracts tokens and percentages, and multiplies one token by -1, and takes no other number
+	 * or factor. A product is that token and that -1 and nothing more, so a * -1 * b is refused.
 	 * min(), max() and clamp() choose among the same, separated by commas. Anything else is
 	 * refused, such as a dimension in any unit, a hex color, any other function, a var() with a
 	 * fallback, an operator outside a math function and a keyword inside one (AGENTS.md rule 4.
 	 * Third review of pull request 16, follow-up 3. Rob Clark on issue 20, "Settled after the
 	 * tests: percentages" and "Settled after the first review". Review of pull request 24,
-	 * follow-ups 3 to 5).
+	 * follow-ups 3 to 5. Second review of pull request 24, finding 1 and follow-up 3).
 	 *
 	 * @param string $name  The property, in any case.
 	 * @param string $value Its value.
@@ -1859,7 +2117,12 @@ final class StylesheetTest extends TestCase {
 					}
 					break;
 				case '*':
-					if ( ! $math || ! ( ( $minus_one( $before ) && $is_var( $after ) ) || ( $is_var( $before ) && $minus_one( $after ) ) ) ) {
+					// A product is one token and one -1 and nothing more, so its operand after may
+					// not have another * on its far side, as in a * -1 * b. The first * of a
+					// longer product always has one there, so one side is enough.
+					if ( ! $math
+						|| ! ( ( $minus_one( $before ) && $is_var( $after ) ) || ( $is_var( $before ) && $minus_one( $after ) ) )
+						|| '*' === ( $pieces[ $index + 2 ][0] ?? null ) ) {
 						return $text;
 					}
 					break;
@@ -1874,7 +2137,11 @@ final class StylesheetTest extends TestCase {
 					}
 					break;
 				case 'keyword':
-					if ( $math || ( $color && ! in_array( strtolower( $text ), self::COLOR_PROPERTY_KEYWORDS, true ) ) ) {
+					$lower = strtolower( $text );
+					if ( $math || ( $color && ! in_array( $lower, self::COLOR_PROPERTY_KEYWORDS, true ) ) ) {
+						return $text;
+					}
+					if ( in_array( $lower, self::COLOR_NAMES, true ) && ! ( 'background' === $lower && 1 === preg_match( self::NAMES_PROPERTIES, $name ) ) ) {
 						return $text;
 					}
 					break;
@@ -1924,6 +2191,11 @@ final class StylesheetTest extends TestCase {
 			array( 'outline', '0' ),
 			array( 'outline-color', 'unset' ),
 			array( 'transition-property', 'opacity' ),
+			array( 'transition-property', 'opacity, Background' ),
+			array( 'will-change', 'background' ),
+			array( 'transition', 'opacity, background' ),
+			array( 'row-rule', 'var(--moodring-focus-ring-width) solid var(--moodring-lead-600)' ),
+			array( 'row-rule', 'currentcolor' ),
 		);
 		foreach ( $allowed as [ $name, $value ] ) {
 			$this->assertNull( self::ordinary_value_refusal( $name, $value ), "Allowed: $name: $value" );
@@ -1968,6 +2240,15 @@ final class StylesheetTest extends TestCase {
 			array( 'margin-block', 'calc(var(--moodring-space-1) * +1)' ),
 			array( 'margin-block', 'calc(var(--moodring-space-1) * 1)' ),
 			array( 'margin-block', 'calc(var(--moodring-space-1) * var(--moodring-space-2))' ),
+			// A product is one token and one -1 and nothing more (second review of pull request 24,
+			// finding 1).
+			array( 'border-start-start-radius', 'calc(var(--moodring-font-weight-400) * -1 * var(--moodring-radius-control) * -1)' ),
+			array( 'inline-size', 'calc(var(--moodring-space-1) * -1 * var(--moodring-font-weight-600) * -1)' ),
+			array( 'row-gap', 'max(var(--moodring-space-1), var(--moodring-font-weight-400) * -1 * var(--moodring-space-1) * -1)' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * -1 * var(--moodring-space-2))' ),
+			array( 'margin-block', 'calc(-1 * var(--moodring-space-1) * -1)' ),
+			array( 'margin-block', 'calc(-1 * var(--moodring-space-1) * -1 * var(--moodring-space-2))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-2) + var(--moodring-space-1) * -1 * var(--moodring-space-1))' ),
 			array( 'margin-block', 'calc(var(--moodring-space-1) / 2)' ),
 			array( 'margin-block', 'calc(var(--moodring-space-1) / -1)' ),
 			array( 'margin-block', 'calc(var(--moodring-space-7) / var(--moodring-space-1))' ),
@@ -2007,6 +2288,18 @@ final class StylesheetTest extends TestCase {
 			array( 'caret-color', 'navy' ),
 			array( 'color', '#de698e' ),
 			array( 'color', '#fff' ),
+			// A color name in a property no list names, and background where it is a color
+			// (second review of pull request 24, follow-up 3).
+			array( 'row-rule', 'var(--moodring-focus-ring-width) solid tomato' ),
+			array( '-webkit-box-shadow', 'inset 0 0 0 var(--moodring-focus-ring-width) tomato' ),
+			array( 'mask-border-source', 'RebeccaPurple' ),
+			array( 'x-not-a-property', 'canvastext' ),
+			array( 'row-rule', 'WindowText' ),
+			array( 'row-rule', '-webkit-link' ),
+			array( 'row-rule', 'background' ),
+			array( 'transition-property', 'opacity, tomato' ),
+			array( 'will-change', 'red' ),
+			array( 'transition-property-x', 'background' ),
 		);
 		foreach ( $refused as [ $name, $value ] ) {
 			$this->assertNotNull( self::ordinary_value_refusal( $name, $value ), "Refused: $name: $value" );
@@ -2031,6 +2324,61 @@ final class StylesheetTest extends TestCase {
 		foreach ( self::COLOR_PROPERTY_KEYWORDS as $keyword ) {
 			$this->assertNotContains( $keyword, array( 'white', 'black', 'red', 'tomato', 'canvas', 'canvastext', 'buttonface', 'highlight', 'graytext' ), "$keyword is a color name." );
 		}
+	}
+
+	/**
+	 * Every color CSS names is refused in any property, in any case: in one that takes a color,
+	 * in one no list names, and in one that takes no color at all. Only background, where a
+	 * property names properties, is let through (second review of pull request 24, follow-up 3).
+	 */
+	public function test_every_color_name_is_refused_in_any_property(): void {
+		$this->assertCount( 148 + 19 + 23 + 45, self::COLOR_NAMES );
+		$this->assertSame( self::COLOR_NAMES, array_values( array_unique( self::COLOR_NAMES ) ) );
+		foreach ( array( 'color', 'row-rule', '-webkit-box-shadow', 'x-not-a-property', 'display', 'transition-property', 'will-change' ) as $name ) {
+			foreach ( self::COLOR_NAMES as $color ) {
+				if ( 'background' === $color && 1 === preg_match( self::NAMES_PROPERTIES, $name ) ) {
+					continue;
+				}
+				foreach ( array( $color, strtoupper( $color ), ucfirst( $color ) ) as $written ) {
+					$this->assertSame( $written, self::ordinary_value_refusal( $name, $written ), "Refused: $name: $written" );
+					$this->assertSame( $written, self::ordinary_value_refusal( $name, "var(--moodring-space-1) solid $written" ), "Refused: $name: ... $written" );
+				}
+			}
+		}
+		foreach ( array( 'transition', 'transition-property', 'will-change', 'Will-Change' ) as $name ) {
+			$this->assertNull( self::ordinary_value_refusal( $name, 'background' ), "Allowed: $name: background" );
+		}
+	}
+
+	/**
+	 * The color names above are CSS's own: css-tree's grammar of <named-color>, <system-color>,
+	 * <deprecated-system-color> and <-non-standard-color>, each name once and no other.
+	 * css-tree is Stylelint's parser, locked in package-lock.json. Skipped where the Node tools
+	 * are not installed, such as CI's unit jobs. CI's Styles job runs it (second review of pull
+	 * request 24, follow-up 3).
+	 */
+	public function test_the_color_names_are_css_own(): void {
+		$data = self::root() . '/node_modules/css-tree/dist/data.js';
+		if ( ! is_file( $data ) ) {
+			self::skip_without_node( 'css-tree is not installed. Run npm ci.' );
+		}
+		$script = 'const t = require(process.argv[1]).default.types;'
+			. 'console.log(JSON.stringify(["named-color", "system-color", "deprecated-system-color", "-non-standard-color"].map((k) => t[k])));';
+		$output = array();
+		$status = 1;
+		exec( 'node -e ' . escapeshellarg( $script ) . ' ' . escapeshellarg( $data ), $output, $status );
+		$this->assertSame( 0, $status, implode( "\n", $output ) );
+		$grammars = json_decode( implode( "\n", $output ), true, 4, JSON_THROW_ON_ERROR );
+		$this->assertIsArray( $grammars );
+		$names = array();
+		foreach ( $grammars as $grammar ) {
+			$this->assertIsString( $grammar );
+			$this->assertMatchesRegularExpression( '/^-?[a-z][a-z0-9-]*(?:\|-?[a-z][a-z0-9-]*)+$/i', $grammar, 'Each grammar is a list of keywords.' );
+			foreach ( explode( '|', $grammar ) as $name ) {
+				$names[] = strtolower( $name );
+			}
+		}
+		$this->assertSame( $names, self::COLOR_NAMES );
 	}
 
 	/**
