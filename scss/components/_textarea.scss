@@ -1,0 +1,23 @@
+// A text box of several lines. It starts at the height of its rows and a person can make it
+// taller.
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"textarea": ".moodring-textarea",
+);
+
+// $selectors: "textarea".
+@mixin textarea($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "textarea")} {
+		@include frame.text-control(--moodring-textarea-border);
+		resize: vertical;
+
+		@include frame.invalid(--moodring-textarea-border);
+
+		@include frame.disabled(--moodring-textarea-border);
+	}
+}

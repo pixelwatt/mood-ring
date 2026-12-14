@@ -1,0 +1,42 @@
+// A list to choose one item from.
+
+// A select draws its own arrow, the browser's, the same on every WordPress version (settled on
+// issue 4 of the mood-ring repository, after the first review). wp-admin takes the browser's arrow
+// away and draws one of its own as a background image, which differs between its versions: the
+// select sets its appearance back and clears that image. With a border and a fill of the
+// author's, each browser draws its arrow at the end the text ends, in system colors in
+// forced-colors mode, and gray when the select is disabled.
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"select": ".moodring-select",
+);
+
+// $selectors: "select".
+@mixin select($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "select")} {
+		@include frame.text-control(--moodring-select-border);
+		appearance: auto;
+		background-image: none;
+		cursor: pointer;
+
+		// wp-admin turns a hovered select's words its own blue on 6.6, and its border near black on
+		// 7.2, and gives a pressed select a gray border of its own, each at 0,2,1.
+		&:hover,
+		&:active {
+			border-color: var(--moodring-select-border);
+			color: var(--moodring-on-surface);
+		}
+
+		@include frame.invalid(--moodring-select-border);
+
+		// wp-admin draws its arrow again, in gray, on a disabled select.
+		@include frame.disabled(--moodring-select-border) {
+			background-image: none;
+		}
+	}
+}

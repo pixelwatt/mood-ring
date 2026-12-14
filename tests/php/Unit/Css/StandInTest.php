@@ -101,6 +101,61 @@ final class StandInTest extends TestCase {
 	}
 
 	/**
+	 * A sibling combinator matches a sibling before the subject, the nearest for + and any for ~,
+	 * and a pseudo-element is a node inside its element, of type specificity (issue 4: the build
+	 * session extends the stand-in to read what MR-04's selectors need).
+	 */
+	public function test_siblings_and_pseudo_elements_match(): void {
+		$input = Stylesheet::node( 'input', array( 'i' ), array(), array( 'checked' ) );
+		$other = Stylesheet::node( 'span', array( 'o' ) );
+
+		$this->assertTrue( Stylesheet::matches( '.s .i:checked + .l', self::label_after( array( $input ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i:checked + .l', self::label_after( array( $input, $other ) ) ), '+ reads only the nearest sibling.' );
+		$this->assertTrue( Stylesheet::matches( '.s .i:checked ~ .l', self::label_after( array( $input, $other ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i:hover + .l', self::label_after( array( $input ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i + .l', self::label_after( array() ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i .l', self::label_after( array( $input ) ) ), 'A sibling is not an ancestor.' );
+		$this->assertFalse( Stylesheet::matches( '.s + .l', self::label_after( array( $input ) ) ) );
+
+		$element = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'input', array( 'i' ) ) ) );
+		$before  = array_merge( $element, array( Stylesheet::node( '::before' ) ) );
+		$this->assertTrue( Stylesheet::matches( '.s .i::before', $before ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i::before', $element ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i::after', $before ) );
+		$this->assertFalse( Stylesheet::matches( '.s .i', $before ) );
+		$this->assertSame( array( 0, 2, 1 ), Stylesheet::specificity( '.s .i::before' ) );
+		$this->assertSame( array( 0, 4, 0 ), Stylesheet::specificity( '.s .i:checked + .l' ) );
+	}
+
+	/**
+	 * Firefox's :-moz-focusring is read as a state of its own, as wp-admin 6.6 writes it on a
+	 * select, so that a rule of wp-admin's that only Firefox applies is weighed and not dropped
+	 * (the review of #26, finding 2).
+	 */
+	public function test_moz_focusring_is_a_state_of_its_own(): void {
+		$select = static fn ( array $states ): array => array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'select', array(), array(), array_values( array_map( 'strval', $states ) ) ) ) );
+		$this->assertTrue( Stylesheet::matches( '.s select:-moz-focusring', $select( array( 'focus', 'focus-visible', '-moz-focusring' ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s select:-moz-focusring', $select( array( 'focus', 'focus-visible' ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s select:-moz-focusring', $select( array( 'focus' ) ) ) );
+		$this->assertSame( array( 0, 2, 1 ), Stylesheet::specificity( '.s select:-moz-focusring' ) );
+		$css = new Stylesheet( '.s select { color: red; } .s select:-moz-focusring { color: transparent; text-shadow: 0 0 0 blue; }' );
+		$this->assertSame( 'transparent', $css->value( $select( array( 'focus', '-moz-focusring' ) ), 'color' ) );
+		$this->assertSame( '0 0 0 blue', $css->value( $select( array( 'focus', '-moz-focusring' ) ), 'text-shadow' ) );
+		$this->assertSame( 'red', $css->value( $select( array( 'focus' ) ), 'color' ) );
+	}
+
+	/**
+	 * A label inside the scope, with the siblings given before it.
+	 *
+	 * @param array $before The siblings before it, the nearest last.
+	 * @phpstan-param list<array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>}> $before
+	 * @return list<array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>, before?: list<array{tag: string, classes: list<string>, attrs: array<string, string>, states: list<string>}>}>
+	 */
+	private static function label_after( array $before ): array {
+		return array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'label', array( 'l' ), array(), array(), $before ) ) );
+	}
+
+	/**
 	 * A selector the stand-in cannot read throws, so it never matches nothing in silence.
 	 *
 	 * @dataProvider unreadable
@@ -119,13 +174,14 @@ final class StandInTest extends TestCase {
 	 */
 	public static function unreadable(): array {
 		return array(
-			'a sibling'           => array( '.s + .t' ),
-			'a general sibling'   => array( '.s ~ .t' ),
-			'a functional pseudo' => array( '.s :where(.t)' ),
-			'a negation'          => array( '.s:not(.t)' ),
-			'a pseudo-element'    => array( '.s::before' ),
-			'a prefix match'      => array( '[data-x^=o] .s' ),
-			'an unknown pseudo'   => array( '.s :focus-ring' ),
+			'a functional pseudo'           => array( '.s :where(.t)' ),
+			'a negation'                    => array( '.s:not(.t)' ),
+			'another pseudo-element'        => array( '.s::first-line' ),
+			'a pseudo-element mid-selector' => array( '.s::before .t' ),
+			'a pseudo-element alone'        => array( '::before' ),
+			'a pseudo-element twice'        => array( '.s::before::after' ),
+			'a prefix match'                => array( '[data-x^=o] .s' ),
+			'an unknown pseudo'             => array( '.s :focus-ring' ),
 		);
 	}
 
@@ -235,6 +291,54 @@ final class StandInTest extends TestCase {
 
 		$this->expectException( \InvalidArgumentException::class );
 		$css->value( $path, 'outline' );
+	}
+
+	/**
+	 * A border's and a background's longhands follow the cascade as an outline's do: a later or
+	 * weightier longhand wins, and a shorthand that leaves one out resets it. A background's
+	 * position, size and repeat are not read as its color. MR-04's tests read a control's border
+	 * and fill beside wp-admin's, which sets both with the shorthands.
+	 */
+	public function test_border_and_background_longhands_follow_the_cascade(): void {
+		$path = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'input', array( 'c' ), array( 'type' => 'radio' ), array( 'checked' ) ) ) );
+
+		$css = new Stylesheet( '.s { --b: gray; } .s .c { border: 1px solid var(--b); } input[type="radio"]:checked { border-color: blue; }' );
+		$this->assertSame( 'blue', $css->value( $path, 'border-color' ), 'A longhand of more weight wins over a shorthand.' );
+		$this->assertSame( 'solid', $css->value( $path, 'border-style' ) );
+		$this->assertSame( '1px', $css->value( $path, 'border-width' ) );
+
+		$css = new Stylesheet( '.s .c { border-color: red; } .s .c { border: 2px dashed; }' );
+		$this->assertSame( 'currentcolor', $css->value( $path, 'border-color' ), 'A later shorthand resets the color it leaves out.' );
+		$this->assertSame( 'dashed', $css->value( $path, 'border-style' ) );
+
+		$css = new Stylesheet( '.s .c { background-color: white; } input[type="radio"]:checked { background: #fff url(data:x;y) no-repeat right 5px top 55%; }' );
+		$this->assertSame( '#fff', $css->value( $path, 'background-color' ), 'The shorthand of more weight sets the color.' );
+		$this->assertSame( 'url(data:x;y)', $css->value( $path, 'background-image' ) );
+
+		$css = new Stylesheet( 'input[type="radio"]:checked { background: url(x) center / 16px 16px; } .s .c:checked { background-color: red; }' );
+		$this->assertSame( 'red', $css->value( $path, 'background-color' ) );
+		$css = new Stylesheet( '.s .c:checked { background-color: red; } input[type="radio"]:checked { background: url(x) center / 16px 16px; }' );
+		$this->assertSame( 'red', $css->value( $path, 'background-color' ), 'A shorthand of less weight changes nothing.' );
+		$css = new Stylesheet( '.s .c { background-color: red; } .s .c { background: none; }' );
+		$this->assertSame( 'transparent', $css->value( $path, 'background-color' ), 'A later shorthand with no color resets it.' );
+
+		$this->expectException( \RuntimeException::class );
+		( new Stylesheet( '.s .c { background: url(a), red; }' ) )->value( $path, 'background-color' );
+	}
+
+	/**
+	 * A stylesheet with its conditions left out does not answer from the whole stylesheet's
+	 * cache, and the same path asked twice gets the same answer.
+	 */
+	public function test_leaving_the_conditions_out_does_not_read_the_cache(): void {
+		$css  = new Stylesheet( '.s { --a: base; } @media print { .s { --a: print; } }' );
+		$path = self::scoped( 'x' );
+		$this->assertSame( 'print', $css->custom_properties( $path )['--a'] );
+		$this->assertCount( 2, $css->matching_rules( $path ) );
+		$bare = $css->without_conditions();
+		$this->assertSame( 'base', $bare->custom_properties( $path )['--a'] );
+		$this->assertCount( 1, $bare->matching_rules( $path ) );
+		$this->assertSame( 'print', $css->custom_properties( $path )['--a'] );
 	}
 
 	/**

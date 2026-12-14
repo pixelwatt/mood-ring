@@ -1,0 +1,64 @@
+// A toggle: a checkbox with the switch role, drawn as a track with a knob in it. Off, the knob
+// sits at the start in the border's gray. On, the track takes the lead fill and the knob moves
+// to the end in white, so its place says which it is without the color. The knob has a border of
+// its own, so it stays visible in forced-colors mode. The track and the knob keep the control's
+// 2px corner (settled on issue 4 of the mood-ring repository).
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"toggle": ".moodring-toggle",
+);
+
+// $selectors: "toggle".
+@mixin toggle($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "toggle")} {
+		@include frame.box(--moodring-toggle-border);
+		--moodring-toggle-knob: var(--moodring-control-border);
+		min-inline-size: var(--moodring-space-7);
+
+		// A field row lays its control out in a column, which would stretch the toggle across the
+		// row. It keeps its own 48 by 24 (settled on issue 4 of the mood-ring repository).
+		align-self: flex-start;
+		border-radius: var(--moodring-radius-control);
+
+		&::before {
+			content: "";
+			position: absolute;
+			inset-block-start: 50%;
+			inset-inline-start: var(--moodring-space-1);
+			box-sizing: border-box;
+			min-inline-size: var(--moodring-space-4);
+			min-block-size: var(--moodring-space-4);
+			border: var(--moodring-border-width) solid var(--moodring-toggle-knob);
+			border-radius: var(--moodring-radius-control);
+			background-color: var(--moodring-toggle-knob);
+			translate: 0 -50%;
+		}
+
+		&:checked {
+			--moodring-toggle-border: var(--moodring-fill);
+			--moodring-toggle-knob: var(--moodring-surface);
+			border-color: var(--moodring-toggle-border);
+			background-color: var(--moodring-fill);
+		}
+
+		&:checked::before {
+			@include frame.mark(auto);
+			content: "";
+			inset-block-start: 50%;
+			inset-inline-end: var(--moodring-space-1);
+		}
+
+		@include frame.invalid(--moodring-toggle-border);
+
+		@include frame.disabled(--moodring-toggle-border);
+
+		&:disabled {
+			--moodring-toggle-knob: var(--moodring-on-disabled);
+		}
+	}
+}

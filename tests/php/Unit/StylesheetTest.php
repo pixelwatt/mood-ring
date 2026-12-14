@@ -782,9 +782,10 @@ final class StylesheetTest extends TestCase {
 					array(
 						'control' => '2px',
 						'panel'   => '3px',
+						'round'   => '50%',
 					),
 					$primitives['radius'],
-					'Decision 7: 2px on controls, 3px on panels.'
+					'Decision 7: 2px on controls, 3px on panels. A radio alone is round (issue 4, "Settled before building").'
 				);
 				$this->assertSame( '24px', $primitives['target_size']['min'], 'Spec, Accessibility: targets of at least 24 by 24 pixels.' );
 
@@ -1245,9 +1246,13 @@ final class StylesheetTest extends TestCase {
 		foreach ( self::css()->rules as $rule ) {
 			$this->assertMatchesRegularExpression( '/^$|^@(media|supports)\b/', $rule['within'], 'A rule sits at the top level or in @media or @supports.' );
 			foreach ( $rule['selectors'] as $selector ) {
-				$scoped = false;
+				$scoped   = false;
+				$previous = null;
 				foreach ( Stylesheet::parse_selector( $selector ) as $step ) {
-					$scoped = $scoped || in_array( self::SCOPE, $step['compound']['classes'], true );
+					// A sibling of the scope is outside it. A sibling of an element inside it is not.
+					$this->assertFalse( null !== $previous && in_array( $step['combinator'], array( '+', '~' ), true ) && in_array( self::SCOPE, $previous['compound']['classes'], true ), "\"$selector\" matches a sibling of the scope." );
+					$scoped   = $scoped || in_array( self::SCOPE, $step['compound']['classes'], true );
+					$previous = $step;
 				}
 				$this->assertTrue( $scoped, "\"$selector\" has the scope class in it." );
 			}
@@ -1401,7 +1406,8 @@ final class StylesheetTest extends TestCase {
 				$scope = $index;
 			}
 		}
-		if ( null === $scope || in_array( 'disabled', $steps[ $last ]['compound']['pseudos'], true ) ) {
+		// A rule on a pseudo-element, such as ::before, styles that and not its element's outline.
+		if ( null === $scope || in_array( 'disabled', $steps[ $last ]['compound']['pseudos'], true ) || '::' === $steps[ $last ]['combinator'] ) {
 			return array();
 		}
 		$element = static function ( array $compound, string $tag, array $states ): array {
@@ -1432,11 +1438,21 @@ final class StylesheetTest extends TestCase {
 				Stylesheet::node( 'body', array( 'wp-admin', 'wp-core-ui' ) ),
 				Stylesheet::node( 'div', array( 'wrap' ), null === $wrapper ? array() : array( 'data-moodring' => $wrapper ) ),
 			);
+			// A compound followed by + or ~ is a sibling before the next one, not an element around it.
+			$siblings = array();
 			foreach ( $steps as $index => $step ) {
 				$states = $index === $last ? array( 'focus', 'focus-visible' ) : array();
 				$node   = $element( $step['compound'], $index === $last ? 'button' : 'div', $states );
 				if ( $index === $scope && null !== $own && ! array_key_exists( 'data-moodring', $node['attrs'] ) ) {
 					$node['attrs']['data-moodring'] = $own;
+				}
+				if ( in_array( $steps[ $index + 1 ]['combinator'] ?? '', array( '+', '~' ), true ) ) {
+					$siblings[] = $node;
+					continue;
+				}
+				if ( array() !== $siblings ) {
+					$node['before'] = $siblings;
+					$siblings       = array();
 				}
 				$path[] = $node;
 			}
@@ -1512,8 +1528,13 @@ final class StylesheetTest extends TestCase {
 	public function test_every_text_and_background_token_pair_passes_4_5_to_1(): void {
 		$this->holds_with_and_without_conditions(
 			function (): void {
+				// The scope's own pairs. A component's pair, such as --moodring-on-button-fill, sits on
+				// the element the component draws, and is read there (decision 23. Issue 4).
 				$pairs = array();
 				foreach ( self::compiled()->rules as $rule ) {
+					if ( ! self::is_the_scopes_rule( $rule ) ) {
+						continue;
+					}
 					foreach ( $rule['declarations'] as [ $name ] ) {
 						if ( preg_match( '/^--moodring-on-(.+)$/', $name, $m ) ) {
 							$pairs[ $m[1] ] = true;
@@ -1573,6 +1594,8 @@ final class StylesheetTest extends TestCase {
 		$out['--moodring-font-size-page-title'] = $primitives['type']['page_title_size'];
 		$out['--moodring-radius-control']       = $primitives['radius']['control'];
 		$out['--moodring-radius-panel']         = $primitives['radius']['panel'];
+		$out['--moodring-radius-round']         = $primitives['radius']['round'];
+		$out['--moodring-border-width']         = $primitives['border_width'];
 		$out['--moodring-control-height']       = $primitives['control_height'];
 		$out['--moodring-target-min']           = $primitives['target_size']['min'];
 		$out['--moodring-focus-ring-width']     = $primitives['focus_ring']['width'];

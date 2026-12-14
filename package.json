@@ -11,7 +11,9 @@
 	"scripts": {
 		"build": "node scripts/build.mjs",
 		"lint:css": "stylelint \"scss/**/*.scss\" --allow-empty-input",
-		"check": "npm run lint:css && npm run build"
+		"lint:dist": "stylelint \"dist/mood-ring.css\"",
+		"check": "npm run lint:css && npm run build",
+		"postcheck": "npm run lint:dist"
 	},
 	"devDependencies": {
 		"@wordpress/stylelint-config": "^27.3.0",

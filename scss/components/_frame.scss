@@ -1,0 +1,116 @@
+// The frame the text controls share: text, number, textarea and select. Not a component: the
+// component mixins include it, so each one stays whole.
+
+@use "../base";
+
+// A text control's frame, at least 40px tall with a 2px corner, on the surface with the text on
+// it. Nothing has a fixed height, so the control grows with its text (spec, Accessibility).
+// $border: the custom property that holds its border color.
+@mixin text-control($border) {
+	#{$border}: var(--moodring-control-border);
+	appearance: none;
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 100%;
+	min-block-size: var(--moodring-control-height);
+	margin: 0;
+	padding-block: var(--moodring-space-2);
+	padding-inline: var(--moodring-space-3);
+	border: var(--moodring-border-width) solid var(#{$border});
+	border-radius: var(--moodring-radius-control);
+	background-color: var(--moodring-surface);
+	box-shadow: none;
+	color: var(--moodring-on-surface);
+	font-family: inherit;
+	font-size: var(--moodring-font-size-body);
+	font-weight: var(--moodring-font-weight-400);
+	line-height: 1.5;
+
+	// wp-admin changes a focused select's words, and in Firefox on WordPress 6.6 draws them with a
+	// text shadow in its own blue, at 0,2,1 (.wp-core-ui select:focus and select:-moz-focusring).
+	@include base.control-focus($border) {
+		color: var(--moodring-on-surface);
+		text-shadow: none;
+	}
+}
+
+// The frame a checkbox, a radio and a toggle share: an input drawn by Mood Ring, at least 24 by
+// 24 pixels, with a real border, so it stays visible in forced-colors mode. Its mark is drawn in
+// ::before, as wp-admin draws its own.
+// $border: the custom property that holds its border color.
+@mixin box($border) {
+	#{$border}: var(--moodring-control-border);
+	appearance: none;
+	position: relative;
+	display: inline-block;
+	flex: none;
+	box-sizing: border-box;
+	inline-size: auto;
+	block-size: auto;
+	min-inline-size: var(--moodring-target-min);
+	min-block-size: var(--moodring-target-min);
+	margin: 0;
+	padding: 0;
+	border: var(--moodring-border-width) solid var(#{$border});
+	background-color: var(--moodring-surface);
+	box-shadow: none;
+	color: var(--moodring-on-surface);
+	vertical-align: middle;
+	cursor: pointer;
+
+	@include base.control-focus($border);
+}
+
+// The renderer marks a control whose field has an error. The words say what is wrong, and the
+// border turns the error red as well, in every state, checked included (spec, Schemes: status.
+// Settled on issue 4 of the mood-ring repository, after the first review). Include it after a
+// component's hover and checked states, so that it outweighs them at the same specificity, and
+// before disabled. It sets the border's color itself, not only the token, because wp-admin sets
+// a border color on states of its own at 0,2,1.
+// $border: the custom property that holds the control's border color.
+@mixin invalid($border) {
+
+	&[aria-invalid="true"] {
+		#{$border}: var(--moodring-status-error);
+		border-color: var(#{$border});
+	}
+}
+
+// A disabled control looks off: its border, fill and words are grays, and no lead or status color
+// shows on it (settled on issue 4 of the mood-ring repository, after the build). Include it last
+// in a component, after its hover, checked and error states, so that it outweighs each of them
+// at the same specificity. wp-admin dims a disabled checkbox and radio to 0.7 opacity, and gives
+// a disabled select a text shadow, at 0,2,1: both are taken off. wp-admin sets a disabled
+// control's border color at 0,2,1 too, so the rule sets it, not only the token.
+// $border: the custom property that holds the control's border color.
+// Content: anything else a control sets again when disabled, where wp-admin changes it.
+@mixin disabled($border) {
+
+	&:disabled {
+		#{$border}: var(--moodring-disabled-border);
+		border-color: var(#{$border});
+		background-color: var(--moodring-disabled);
+		box-shadow: none;
+		color: var(--moodring-on-disabled);
+		text-shadow: none;
+		opacity: 1;
+		cursor: default;
+		@content;
+	}
+}
+
+// A mark drawn in ::before, placed $inset from its input's edges. wp-admin draws its own check
+// and dot in the same place on a checked box or radio, at 0,2,2, so every property it sets there
+// that the mark does not set itself is set again here.
+// $inset: how far the mark sits from the input's edges.
+@mixin mark($inset) {
+	position: absolute;
+	inset: $inset;
+	float: none;
+	box-sizing: border-box;
+	inline-size: auto;
+	block-size: auto;
+	margin: 0;
+	line-height: 1;
+	vertical-align: middle;
+}

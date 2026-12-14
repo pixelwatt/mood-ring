@@ -33,6 +33,17 @@ $neutral: (
 	"950": "100",
 );
 
+// The gray a control's border takes: gray-40, #787c82, at 4.20:1 on white and 3.68:1 on
+// wp-admin's page gray, #f0f0f1. A helper cannot know which of the two a product puts a field on
+// (settled on issue 4 of the mood-ring repository, after the first review).
+$control-border-gray: "40";
+
+// The grays of a disabled control or button. The fill and the border are the ones wp-admin gives
+// a disabled select.
+$disabled-gray: "0";
+$on-disabled-gray: "50";
+$disabled-border-gray: "5";
+
 // The most support families any scheme has. The neutral sets that many support roles.
 $support-count: 0;
 
@@ -75,6 +86,16 @@ $focus-ring-step: primitives.$focus-ring-step;
 	--moodring-fill: var(--moodring-lead-#{$fill-step});
 	--moodring-on-fill: var(--moodring-text-light);
 	--moodring-focus-ring-color: var(--moodring-lead-#{$focus-ring-step});
+
+	// A control's border is the same gray in every scheme, at least 3:1 on the surface.
+	--moodring-control-border: var(--moodring-gray-#{$control-border-gray});
+
+	// A disabled control or button is gray in every scheme: its fill, the words on it and its
+	// border (settled on issue 4 of the mood-ring repository, after the build). The words are
+	// gray-50 on gray-0, 5.15:1.
+	--moodring-disabled: var(--moodring-gray-#{$disabled-gray});
+	--moodring-on-disabled: var(--moodring-gray-#{$on-disabled-gray});
+	--moodring-disabled-border: var(--moodring-gray-#{$disabled-border-gray});
 }
 
 // One family's steps, under a role's name, such as --moodring-lead-600.

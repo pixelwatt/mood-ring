@@ -1,0 +1,21 @@
+// A one-line text control: text and number.
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"input": ".moodring-input",
+);
+
+// $selectors: "input".
+@mixin input($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "input")} {
+		@include frame.text-control(--moodring-input-border);
+
+		@include frame.invalid(--moodring-input-border);
+
+		@include frame.disabled(--moodring-input-border);
+	}
+}

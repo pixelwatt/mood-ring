@@ -1,0 +1,33 @@
+// One choice in a group of checkboxes or radios: the input, then its label beside it.
+
+@use "sass:map";
+
+$-selectors: (
+	"choice": ".moodring-choice",
+	"label": ".moodring-choice__label",
+	"checkbox": ".moodring-checkbox",
+	"radio": ".moodring-radio",
+);
+
+// $selectors: "choice", "label", and the input before the label: "checkbox" and "radio".
+@mixin choice($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "choice")} {
+		display: flex;
+		align-items: center;
+		gap: var(--moodring-space-2);
+	}
+
+	#{map.get($s, "label")} {
+		cursor: pointer;
+	}
+
+	// The label of a disabled choice is gray, as a disabled text field's words are, and shows no
+	// pointer (settled after round two on issue 4 of the mood-ring repository).
+	#{map.get($s, "checkbox")}:disabled + #{map.get($s, "label")},
+	#{map.get($s, "radio")}:disabled + #{map.get($s, "label")} {
+		color: var(--moodring-on-disabled);
+		cursor: default;
+	}
+}

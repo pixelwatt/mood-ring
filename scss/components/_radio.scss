@@ -1,0 +1,45 @@
+// A radio. It is round, the one exception to the 2px corner, because its shape is what tells it
+// from a checkbox (settled on issue 4 of the mood-ring repository). Checked, its border and a dot
+// take the lead. The dot has a border of its own, so it stays visible in forced-colors mode.
+
+@use "sass:map";
+@use "frame";
+
+$-selectors: (
+	"radio": ".moodring-radio",
+);
+
+// $selectors: "radio".
+@mixin radio($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "radio")} {
+		@include frame.box(--moodring-radio-border);
+		--moodring-radio-mark: var(--moodring-fill);
+		border-radius: var(--moodring-radius-round);
+
+		// wp-admin 7.2 fills a checked radio with its own theme color, at 0,2,1. A radio stays on
+		// the surface, and its dot shows it is chosen.
+		&:checked {
+			--moodring-radio-border: var(--moodring-fill);
+			border-color: var(--moodring-radio-border);
+			background-color: var(--moodring-surface);
+		}
+
+		&:checked::before {
+			@include frame.mark(var(--moodring-space-1));
+			content: "";
+			border: var(--moodring-border-width) solid var(--moodring-radio-mark);
+			border-radius: var(--moodring-radius-round);
+			background-color: var(--moodring-radio-mark);
+		}
+
+		@include frame.invalid(--moodring-radio-border);
+
+		@include frame.disabled(--moodring-radio-border);
+
+		&:disabled {
+			--moodring-radio-mark: var(--moodring-on-disabled);
+		}
+	}
+}

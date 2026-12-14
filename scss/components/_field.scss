@@ -1,0 +1,97 @@
+// A field row: its label, its control, and the description, the inherited value, the error and
+// the box to inherit under it. A row is always stacked, the label above the control, at every
+// width (settled on issue 4 of the mood-ring repository). So it needs no width condition to
+// reflow at 320 pixels, and nothing in it has a fixed height.
+
+// A row of a single checkbox puts its label beside the box. A row of choices is a fieldset whose
+// legend is its label.
+
+@use "sass:map";
+
+$-selectors: (
+	"field": ".moodring-field",
+	"checkbox-field": ".moodring-field--checkbox",
+	"label": ".moodring-field__label",
+	"required": ".moodring-field__required",
+	"control": ".moodring-field__control",
+	"description": ".moodring-field__description",
+	"inherited": ".moodring-field__inherited",
+	"error": ".moodring-field__error",
+	"inherit": ".moodring-field__inherit",
+	"inherit-label": ".moodring-field__inherit-label",
+	"checkbox": ".moodring-checkbox",
+);
+
+// $selectors: "field", "checkbox-field", "label", "required", "control", "description",
+// "inherited", "error", "inherit", "inherit-label", and "checkbox": the box of a single checkbox
+// and the box to inherit, each before its label.
+@mixin field($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	// A fieldset's own border, padding and least width are taken off, so a row of choices looks
+	// like any other row.
+	#{map.get($s, "field")} {
+		min-inline-size: 0;
+		margin: 0;
+		margin-block-end: var(--moodring-space-5);
+		padding: 0;
+		border: 0;
+		color: var(--moodring-on-surface);
+	}
+
+	#{map.get($s, "label")} {
+		display: block;
+		margin: 0;
+		margin-block-end: var(--moodring-space-2);
+		padding: 0;
+		font-weight: var(--moodring-font-weight-600);
+	}
+
+	// "Required", in words beside the label.
+	#{map.get($s, "required")} {
+		font-weight: var(--moodring-font-weight-400);
+	}
+
+	#{map.get($s, "control")} {
+		display: flex;
+		flex-direction: column;
+		gap: var(--moodring-space-2);
+	}
+
+	#{map.get($s, "checkbox-field")} #{map.get($s, "control")} {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	#{map.get($s, "checkbox-field")} #{map.get($s, "label")} {
+		margin-block-end: 0;
+	}
+
+	#{map.get($s, "description")},
+	#{map.get($s, "inherited")},
+	#{map.get($s, "error")} {
+		margin: 0;
+		margin-block-start: var(--moodring-space-2);
+	}
+
+	// The error is named in words, under the control the renderer marks in the error red.
+	#{map.get($s, "error")} {
+		font-weight: var(--moodring-font-weight-600);
+	}
+
+	#{map.get($s, "inherit")} {
+		display: flex;
+		align-items: center;
+		gap: var(--moodring-space-2);
+		margin-block-start: var(--moodring-space-2);
+	}
+
+	// The label of a disabled single checkbox, and of a disabled box to inherit, is gray, as a
+	// disabled text field's words are, and shows no pointer (settled after round two on issue 4 of
+	// the mood-ring repository).
+	#{map.get($s, "checkbox")}:disabled + #{map.get($s, "label")},
+	#{map.get($s, "checkbox")}:disabled + #{map.get($s, "inherit-label")} {
+		color: var(--moodring-on-disabled);
+		cursor: default;
+	}
+}
