@@ -18,10 +18,13 @@ $-selectors: (
 	"inherited": ".moodring-field__inherited",
 	"error": ".moodring-field__error",
 	"inherit": ".moodring-field__inherit",
+	"inherit-label": ".moodring-field__inherit-label",
+	"checkbox": ".moodring-checkbox",
 );
 
 // $selectors: "field", "checkbox-field", "label", "required", "control", "description",
-// "inherited", "error" and "inherit".
+// "inherited", "error", "inherit", "inherit-label", and "checkbox": the box of a single checkbox
+// and the box to inherit, each before its label.
 @mixin field($selectors: ()) {
 	$s: map.merge($-selectors, $selectors);
 
@@ -81,5 +84,14 @@ $-selectors: (
 		align-items: center;
 		gap: var(--moodring-space-2);
 		margin-block-start: var(--moodring-space-2);
+	}
+
+	// The label of a disabled single checkbox, and of a disabled box to inherit, is gray, as a
+	// disabled text field's words are, and shows no pointer (settled after round two on issue 4 of
+	// the mood-ring repository).
+	#{map.get($s, "checkbox")}:disabled + #{map.get($s, "label")},
+	#{map.get($s, "checkbox")}:disabled + #{map.get($s, "inherit-label")} {
+		color: var(--moodring-on-disabled);
+		cursor: default;
 	}
 }

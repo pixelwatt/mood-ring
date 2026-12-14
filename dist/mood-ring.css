@@ -235,6 +235,11 @@
   gap: var(--moodring-space-2);
   margin-block-start: var(--moodring-space-2);
 }
+.moodring .moodring-checkbox:disabled + .moodring-field__label,
+.moodring .moodring-checkbox:disabled + .moodring-field__inherit-label {
+  color: var(--moodring-on-disabled);
+  cursor: default;
+}
 .moodring .moodring-input {
   --moodring-input-border: var(--moodring-control-border);
   appearance: none;
@@ -525,6 +530,11 @@
 }
 .moodring .moodring-choice__label {
   cursor: pointer;
+}
+.moodring .moodring-checkbox:disabled + .moodring-choice__label,
+.moodring .moodring-radio:disabled + .moodring-choice__label {
+  color: var(--moodring-on-disabled);
+  cursor: default;
 }
 .moodring .moodring-pills {
   display: flex;
