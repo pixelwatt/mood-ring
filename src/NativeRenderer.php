@@ -21,16 +21,24 @@ use InvalidArgumentException;
  *     $renderer->render(
  *         $schema,
  *         array(
- *             'name'   => 'example',
- *             'tab'    => $tab,
- *             'values' => get_option( 'example', array() ),
- *             'errors' => array( 'site_name' => 'Enter a site name.' ),
+ *             'name'        => 'example',
+ *             'tab'         => $tab,
+ *             'values'      => get_option( 'example', array() ),
+ *             'errors'      => array( 'site_name' => 'Enter a site name.' ),
+ *             'inheritable' => array( 'site_name' => 'Use the network default' ),
  *         )
  *     );
  *
- * When the form comes back:
+ * When the form comes back, with the same `inheritable`:
  *
- *     $read = $renderer->read( $schema, wp_unslash( $_POST ), array( 'name' => 'example' ) );
+ *     $read = $renderer->read(
+ *         $schema,
+ *         wp_unslash( $_POST ),
+ *         array(
+ *             'name'        => 'example',
+ *             'inheritable' => array( 'site_name' => 'Use the network default' ),
+ *         )
+ *     );
  */
 final class NativeRenderer implements Renderer {
 
@@ -66,7 +74,9 @@ final class NativeRenderer implements Renderer {
 	 *   it comes from, such as "Inherited from the network".
 	 * - `inheritable` (array): for each field that can inherit, the label of the box that sets it
 	 *   to inherit, such as "Use the network default". The box is ticked when the field is in
-	 *   `inherited`.
+	 *   `inherited`. Its accessible name is these words followed by the field's label, without
+	 *   "Required", so that two boxes with the same words are told apart. On screen it shows these
+	 *   words alone.
 	 *
 	 * @param Schema              $schema The fields.
 	 * @param array<string,mixed> $args   As above.
@@ -134,16 +144,26 @@ final class NativeRenderer implements Renderer {
 	 * - toggle and checkbox: true or false.
 	 * - text: one line, through `sanitize_text_field()`.
 	 * - textarea: through `sanitize_textarea_field()`.
-	 * - number: an int or a float, brought within `min` and `max`. Null when empty or not a number.
+	 * - number: an int or a float, brought to the nearest of `min` and `max` when outside them.
+	 *   Null when empty or not a number. The control carries `min` and `max`, so a browser refuses
+	 *   such an entry itself, and only a hand-made request reaches this.
 	 * - select, radio and pills: one of the field's choices, as a string. '' when it is none of them.
 	 * - multiselect: a list of the field's choices, in the order the schema gives them.
 	 *
-	 * `inherit` holds, for every field of the tab, whether its box to inherit was ticked.
+	 * `inherit` holds, for every field of the tab that `inheritable` lists, whether its box to
+	 * inherit was ticked. A field it does not list has no key there, whatever the submission holds.
 	 *
 	 * `tab` is the id of the tab that was read, '' for a schema without tabs, and null when nothing
 	 * was read.
 	 *
-	 * Arguments, each optional: `name`, as `render()` takes it. The tab is never an argument here.
+	 * Arguments, each optional, as `render()` takes them:
+	 *
+	 * - `name` (string): the key the fields were submitted under.
+	 * - `inheritable` (array): the fields that can inherit, by name, with the box's label as
+	 *   `render()` takes it. Pass the same array to both. Only the keys are read here, and a key
+	 *   whose label is empty or not a string is left out, as `render()` leaves out its box.
+	 *
+	 * The tab is never an argument here.
 	 *
 	 * @param Schema              $schema The fields.
 	 * @param array<mixed,mixed>  $data   The whole submission, unslashed, such as `wp_unslash( $_POST )`.
@@ -152,9 +172,10 @@ final class NativeRenderer implements Renderer {
 	 * @throws InvalidArgumentException When `name` has another form.
 	 */
 	public function read( Schema $schema, array $data, array $args = array() ): array {
-		$name      = self::name( $args );
-		$submitted = isset( $data[ $name ] ) && is_array( $data[ $name ] ) ? $data[ $name ] : array();
-		$tab       = isset( $submitted[ self::TAB ] ) && is_string( $submitted[ self::TAB ] ) ? $submitted[ self::TAB ] : null;
+		$name        = self::name( $args );
+		$inheritable = self::strings( $args, 'inheritable' );
+		$submitted   = isset( $data[ $name ] ) && is_array( $data[ $name ] ) ? $data[ $name ] : array();
+		$tab         = isset( $submitted[ self::TAB ] ) && is_string( $submitted[ self::TAB ] ) ? $submitted[ self::TAB ] : null;
 
 		if ( null === $tab || $tab !== $schema->tab( $tab ) ) {
 			return array(
@@ -170,8 +191,11 @@ final class NativeRenderer implements Renderer {
 		$inherit = array();
 
 		foreach ( $schema->fields( $tab ) as $field ) {
-			$values[ $field->name ]  = array_key_exists( $field->name, $submitted ) ? self::clean( $field, $submitted[ $field->name ] ) : $field->empty_value();
-			$inherit[ $field->name ] = isset( $boxes[ $field->name ] ) && is_scalar( $boxes[ $field->name ] ) && ! empty( $boxes[ $field->name ] );
+			$values[ $field->name ] = array_key_exists( $field->name, $submitted ) ? self::clean( $field, $submitted[ $field->name ] ) : $field->empty_value();
+
+			if ( array_key_exists( $field->name, $inheritable ) ) {
+				$inherit[ $field->name ] = isset( $boxes[ $field->name ] ) && is_scalar( $boxes[ $field->name ] ) && ! empty( $boxes[ $field->name ] );
+			}
 		}
 
 		return array(
@@ -309,7 +333,7 @@ final class NativeRenderer implements Renderer {
 			}
 
 			$html  = '<fieldset' . self::attributes( $attributes ) . '>';
-			$html .= '<legend class="moodring-field__label">' . self::label_text( $field ) . '</legend>';
+			$html .= '<legend class="moodring-field__label">' . self::label_text( $field, $id ) . '</legend>';
 			$html .= '<div class="moodring-field__control">' . $this->choices( $field, $id, $input_name, $value, $invalid ) . '</div>';
 		} elseif ( 'checkbox' === $field->type ) {
 			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
@@ -323,11 +347,11 @@ final class NativeRenderer implements Renderer {
 					'value' => '1',
 				) + self::flag( 'checked', ! empty( $value ) ) + $aria + $invalid + $required
 			) . '>';
-			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field ) . '</label>';
+			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id ) . '</label>';
 			$html .= '</div>';
 		} else {
 			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
-			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field ) . '</label>';
+			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id ) . '</label>';
 			$html .= '<div class="moodring-field__control">' . $this->control( $field, $id, $input_name, $value, $aria + $invalid + $required ) . '</div>';
 		}
 
@@ -354,8 +378,9 @@ final class NativeRenderer implements Renderer {
 					'name'  => $name . '[' . self::INHERIT . '][' . $field->name . ']',
 					'value' => '1',
 				) + self::flag( 'checked', '' !== $inherited )
+				+ array( 'aria-labelledby' => $box . '-label ' . $id . '-label' )
 			) . '>';
-			$html .= '<label class="moodring-field__inherit-label" for="' . esc_attr( $box ) . '">' . esc_html( $inherit_label ) . '</label>';
+			$html .= '<label class="moodring-field__inherit-label" id="' . esc_attr( $box . '-label' ) . '" for="' . esc_attr( $box ) . '">' . esc_html( $inherit_label ) . '</label>';
 			$html .= '</div>';
 		}
 
@@ -365,10 +390,14 @@ final class NativeRenderer implements Renderer {
 	/**
 	 * Builds the label's words, with "Required" in words when the field is required.
 	 *
-	 * @param Field $field The field.
+	 * The words alone carry the id `{field id}-label`, so that the box to inherit can name them
+	 * without "Required".
+	 *
+	 * @param Field  $field The field.
+	 * @param string $id    The field's id.
 	 */
-	private static function label_text( Field $field ): string {
-		$html = '<span class="moodring-field__label-text">' . esc_html( $field->label ) . '</span>';
+	private static function label_text( Field $field, string $id ): string {
+		$html = '<span class="moodring-field__label-text" id="' . esc_attr( $id . '-label' ) . '">' . esc_html( $field->label ) . '</span>';
 
 		if ( $field->required ) {
 			$html .= ' <span class="moodring-field__required">' . esc_html( I18n::text( 'Required' ) ) . '</span>';
@@ -417,7 +446,7 @@ final class NativeRenderer implements Renderer {
 					+ array( 'value' => $text )
 					+ self::optional( 'min', null === $field->min ? '' : (string) $field->min )
 					+ self::optional( 'max', null === $field->max ? '' : (string) $field->max )
-					+ self::optional( 'step', null === $field->step ? '' : (string) $field->step )
+					+ array( 'step' => null === $field->step ? 'any' : (string) $field->step )
 					+ self::optional( 'placeholder', $field->placeholder )
 					+ $aria
 				) . '>';

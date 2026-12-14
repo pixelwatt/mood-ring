@@ -14,7 +14,8 @@ use InvalidArgumentException;
 /**
  * A field as a product describes it once, filled in and checked.
  *
- * A product does not build one: it writes an array in a `Schema`, which builds its fields.
+ * A product reads one and does not build one: it writes an array in a `Schema`, which builds its
+ * fields.
  */
 final class Field {
 
@@ -22,11 +23,6 @@ final class Field {
 	 * The field types the native renderer draws.
 	 */
 	public const TYPES = array( 'toggle', 'text', 'textarea', 'number', 'select', 'multiselect', 'checkbox', 'radio', 'pills' );
-
-	/**
-	 * The types that offer a set of choices.
-	 */
-	public const CHOICE_TYPES = array( 'select', 'multiselect', 'radio', 'pills' );
 
 	/**
 	 * The field's name: its key in a submission and in the values a renderer reads back.
@@ -92,7 +88,7 @@ final class Field {
 	public readonly int|float|null $max;
 
 	/**
-	 * The step between numbers, or null for the browser's own.
+	 * The step between numbers, or null for any step at all.
 	 *
 	 * @var int|float|null
 	 */
@@ -106,7 +102,9 @@ final class Field {
 	private $options;
 
 	/**
-	 * Builds a field from what a schema says about it.
+	 * Builds a field from what a schema says about it. Only `Schema` calls it.
+	 *
+	 * @internal A product writes its fields in a `Schema` and does not build one.
 	 *
 	 * @param string             $name The field's name.
 	 * @param array<mixed,mixed> $args What the schema says about it.
@@ -136,6 +134,10 @@ final class Field {
 			if ( isset( $args[ $key ] ) && ! is_int( $args[ $key ] ) && ! is_float( $args[ $key ] ) ) {
 				throw new InvalidArgumentException( sprintf( 'Field "%s": "%s" must be a number.', esc_html( $name ), esc_html( $key ) ) );
 			}
+		}
+
+		if ( isset( $args['min'], $args['max'] ) && $args['min'] > $args['max'] ) {
+			throw new InvalidArgumentException( sprintf( 'Field "%s": "min" must not be above "max".', esc_html( $name ) ) );
 		}
 
 		$this->name        = $name;
