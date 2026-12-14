@@ -100,7 +100,7 @@ final class NativeRenderer implements Renderer {
 		) . '>';
 
 		foreach ( $schema->sections_of( $tab ) as $section ) {
-			$section_id = 'moodring-' . self::slug( $name ) . '--section-' . $section->id;
+			$section_id = self::id_prefix( $name ) . 'section.' . $section->id;
 			$html      .= '<section class="moodring-section"' . ( '' !== $section->label ? ' aria-labelledby="' . esc_attr( $section_id ) . '"' : '' ) . '>';
 
 			if ( '' !== $section->label ) {
@@ -151,7 +151,9 @@ final class NativeRenderer implements Renderer {
 	 * - multiselect: a list of the field's choices, in the order the schema gives them.
 	 *
 	 * `inherit` holds, for every field of the tab that `inheritable` lists, whether its box to
-	 * inherit was ticked. A field it does not list has no key there, whatever the submission holds.
+	 * inherit was ticked. A box counts as ticked only when it is sent as the string `1`, the value
+	 * the renderer prints; anything else, `0` and '' included, is not ticked. A field it does not
+	 * list has no key there, whatever the submission holds.
 	 *
 	 * `tab` is the id of the tab that was read, '' for a schema without tabs, and null when nothing
 	 * was read.
@@ -194,7 +196,7 @@ final class NativeRenderer implements Renderer {
 			$values[ $field->name ] = array_key_exists( $field->name, $submitted ) ? self::clean( $field, $submitted[ $field->name ] ) : $field->empty_value();
 
 			if ( array_key_exists( $field->name, $inheritable ) ) {
-				$inherit[ $field->name ] = isset( $boxes[ $field->name ] ) && is_scalar( $boxes[ $field->name ] ) && ! empty( $boxes[ $field->name ] );
+				$inherit[ $field->name ] = '1' === ( $boxes[ $field->name ] ?? null );
 			}
 		}
 
@@ -292,7 +294,7 @@ final class NativeRenderer implements Renderer {
 	 * @param string $inherit_label The label of the box that sets the field to inherit, or '' for no box.
 	 */
 	private function row( Field $field, string $name, mixed $value, string $error, string $inherited, string $inherit_label ): string {
-		$id          = 'moodring-' . self::slug( $name ) . '-' . $field->name;
+		$id          = self::id_prefix( $name ) . $field->name;
 		$input_name  = $name . '[' . $field->name . ']';
 		$group       = in_array( $field->type, array( 'multiselect', 'radio', 'pills' ), true );
 		$describedby = array();
@@ -595,11 +597,16 @@ final class NativeRenderer implements Renderer {
 	}
 
 	/**
-	 * Turns a submission's name into a part of an id.
+	 * Builds the start of every id in one form: `moodring-{name}.`, the name's case kept.
 	 *
-	 * @param string $name The name.
+	 * A form's name holds only letters, digits, hyphens and underscores, so the `.` marks where it
+	 * ends, and two forms with different names share no id. After it comes a field's name, which
+	 * holds no `.` or `-`, and then `-` and the part of the row, such as `-label`; or `section.` and
+	 * a section's id. A field named `section` gives `section` or `section-…`, never `section.…`.
+	 *
+	 * @param string $name The key the fields are submitted under.
 	 */
-	private static function slug( string $name ): string {
-		return strtolower( $name );
+	private static function id_prefix( string $name ): string {
+		return 'moodring-' . $name . '.';
 	}
 }
