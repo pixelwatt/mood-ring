@@ -1,0 +1,87 @@
+<?php
+/**
+ * Tests that the renderer tests' WordPress stand-ins can fail.
+ *
+ * @package MoodRing
+ */
+
+declare( strict_types=1 );
+
+namespace MoodRing\Tests\Unit;
+
+use MoodRing\Tests\Unit\Renderer\Form;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * A stand-in that hands back what it was given cannot show a missing escape.
+ */
+final class StandInsTest extends TestCase {
+
+	/**
+	 * Loads the stand-ins.
+	 */
+	public static function setUpBeforeClass(): void {
+		Form::load();
+	}
+
+	/**
+	 * Each escaping stand-in changes markup and quotes, so a string printed without it shows.
+	 */
+	public function test_the_escaping_stand_ins_escape(): void {
+		$raw = '<b>"x"</b> \'y\' &';
+		foreach ( array( 'esc_html', 'esc_attr', 'esc_textarea' ) as $escape ) {
+			$escaped = $escape( $raw );
+			$this->assertStringNotContainsString( '<', $escaped, $escape );
+			$this->assertStringNotContainsString( '"', $escaped, $escape );
+			$this->assertStringNotContainsString( "'", $escaped, $escape );
+			$this->assertSame( $raw, html_entity_decode( $escaped, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $escape . ' loses nothing.' );
+		}
+		$this->assertSame( '&amp;amp;', esc_textarea( '&amp;' ), 'esc_textarea() encodes an entity again, as WordPress does.' );
+	}
+
+	/**
+	 * The two text stand-ins give different answers for text with a line break, so a test can tell
+	 * which one cleaned a value.
+	 */
+	public function test_the_two_text_stand_ins_differ_on_a_line_break(): void {
+		$this->assertSame( 'a b', sanitize_text_field( "a\n<i>b</i>" ) );
+		$this->assertSame( "a\nb", sanitize_textarea_field( "a\n<i>b</i>" ) );
+	}
+
+	/**
+	 * The form stand-in sends a box only when it is ticked, as a browser does.
+	 */
+	public function test_the_form_stand_in_sends_only_ticked_boxes(): void {
+		$form = new Form( '<input type="checkbox" name="f[a]" value="1"><input type="checkbox" name="f[b]" value="1" checked><input type="hidden" name="f[_tab]" value="">', 'f' );
+		$this->assertSame(
+			array(
+				'f' => array(
+					'b'    => '1',
+					'_tab' => '',
+				),
+			),
+			$form->submit()
+		);
+	}
+
+	/**
+	 * The form stand-in reads words as a browser presents them: nothing hidden, aria-hidden or inert,
+	 * whether on the element, inside it or around it, and aria-hidden="false" hides nothing. A label
+	 * that is hidden names nothing, and aria-labelledby names a control in its own order.
+	 */
+	public function test_the_form_stand_in_leaves_out_words_a_browser_hides(): void {
+		$form  = new Form(
+			'<div id="w"><label for="a">Name <span aria-hidden="true">Hidden</span><span aria-hidden="false">Shown</span><span hidden>Gone</span><span inert>Inert</span><!-- comment --></label><input id="a">'
+			. '<label for="b" hidden>Label</label><input id="b">'
+			. '<div aria-hidden="TRUE"><label for="c">Label</label></div><input id="c">'
+			. '<span id="one">First</span><span id="two">Second <b hidden>no</b></span><input id="d" aria-labelledby="two one"><label for="d">Not this</label></div>',
+			'f'
+		);
+		$input = static fn( string $id ): \DOMElement => $form->all( '//input[@id="' . $id . '"]' )[0];
+		$this->assertSame( 'Name Shown', $form->name_of( $input( 'a' ) ) );
+		$this->assertSame( array(), $form->labels_of( $input( 'b' ) ), 'A hidden label names nothing.' );
+		$this->assertSame( '', $form->name_of( $input( 'c' ) ), 'A label inside an aria-hidden element names nothing.' );
+		$this->assertSame( 'Second First', $form->accessible_name( $input( 'd' ) ), 'aria-labelledby wins, in its own order.' );
+		$this->assertSame( 'Name Shown', $form->accessible_name( $input( 'a' ) ), 'Without aria-labelledby, the label names it.' );
+	}
+}
