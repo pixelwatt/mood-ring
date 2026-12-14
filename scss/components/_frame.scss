@@ -66,6 +66,25 @@
 	@include base.control-focus($border);
 }
 
+// A disabled control looks off: its border, fill and words are grays, and no lead or status color
+// shows on it (settled on issue 4 of the mood-ring repository, after the build). Include it last
+// in a component, after its hover, checked and error states, so that it outweighs each of them
+// at the same specificity. wp-admin dims a disabled checkbox and radio to 0.7 opacity, and gives
+// a disabled select a text shadow, at 0,2,1: both are taken off.
+// $border: the custom property that holds the control's border color.
+@mixin disabled($border) {
+
+	&:disabled {
+		#{$border}: var(--moodring-disabled-border);
+		background-color: var(--moodring-disabled);
+		box-shadow: none;
+		color: var(--moodring-on-disabled);
+		text-shadow: none;
+		opacity: 1;
+		cursor: default;
+	}
+}
+
 // A mark drawn in ::before, placed $inset from its input's edges. wp-admin draws its own check
 // and dot in the same place on a checked box or radio, at 0,2,2, so every property it sets there
 // that the mark does not set itself is set again here.

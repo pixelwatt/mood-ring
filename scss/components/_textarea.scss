@@ -15,5 +15,7 @@ $-selectors: (
 	#{map.get($s, "textarea")} {
 		@include frame.text-control(--moodring-textarea-border);
 		resize: vertical;
+
+		@include frame.disabled(--moodring-textarea-border);
 	}
 }

@@ -13,5 +13,7 @@ $-selectors: (
 
 	#{map.get($s, "input")} {
 		@include frame.text-control(--moodring-input-border);
+
+		@include frame.disabled(--moodring-input-border);
 	}
 }

@@ -15,6 +15,7 @@ $-selectors: (
 
 	#{map.get($s, "radio")} {
 		@include frame.box(--moodring-radio-border);
+		--moodring-radio-mark: var(--moodring-fill);
 		border-radius: var(--moodring-radius-round);
 
 		&:checked {
@@ -24,9 +25,15 @@ $-selectors: (
 		&:checked::before {
 			@include frame.mark(var(--moodring-space-1));
 			content: "";
-			border: var(--moodring-border-width) solid var(--moodring-fill);
+			border: var(--moodring-border-width) solid var(--moodring-radio-mark);
 			border-radius: var(--moodring-radius-round);
-			background-color: var(--moodring-fill);
+			background-color: var(--moodring-radio-mark);
+		}
+
+		@include frame.disabled(--moodring-radio-border);
+
+		&:disabled {
+			--moodring-radio-mark: var(--moodring-on-disabled);
 		}
 	}
 }

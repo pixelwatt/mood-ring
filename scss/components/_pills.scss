@@ -87,4 +87,17 @@ $-selectors: (
 	#{map.get($s, "input")}:focus-visible + #{map.get($s, "label")} {
 		@include base.focus-ring;
 	}
+
+	// A disabled pill looks off, whatever state it is in, and its check mark, chosen, is gray
+	// (settled on issue 4 of the mood-ring repository, after the build).
+	#{map.get($s, "input")}:disabled {
+		cursor: default;
+	}
+
+	#{map.get($s, "input")}:disabled + #{map.get($s, "label")} {
+		--moodring-pill-border: var(--moodring-disabled-border);
+		background-color: var(--moodring-disabled);
+		color: var(--moodring-on-disabled);
+		cursor: default;
+	}
 }

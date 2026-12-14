@@ -24,5 +24,7 @@ $-selectors: (
 		&:hover {
 			color: var(--moodring-on-surface);
 		}
+
+		@include frame.disabled(--moodring-select-border);
 	}
 }

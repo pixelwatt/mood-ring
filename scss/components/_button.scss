@@ -95,4 +95,16 @@ $-selectors: (
 			@include -colors(--moodring-surface, --moodring-lead-700, --moodring-surface);
 		}
 	}
+
+	// A disabled button looks off, whatever its modifier, and hovering it changes nothing (settled
+	// on issue 4 of the mood-ring repository, after the build). It comes after every modifier's
+	// hover, at the same specificity, so it outweighs them.
+	#{map.get($s, "button")}:disabled {
+		@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
+		cursor: default;
+	}
+
+	#{map.get($s, "destructive")}:disabled {
+		text-decoration-line: none;
+	}
 }

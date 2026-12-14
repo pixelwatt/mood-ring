@@ -19,6 +19,10 @@ $-selectors: (
 		@include frame.box(--moodring-toggle-border);
 		--moodring-toggle-knob: var(--moodring-control-border);
 		min-inline-size: var(--moodring-space-7);
+
+		// A field row lays its control out in a column, which would stretch the toggle across the
+		// row. It keeps its own 48 by 24 (settled on issue 4 of the mood-ring repository).
+		align-self: flex-start;
 		border-radius: var(--moodring-radius-control);
 
 		&::before {
@@ -46,6 +50,12 @@ $-selectors: (
 			content: "";
 			inset-block-start: 50%;
 			inset-inline-end: var(--moodring-space-1);
+		}
+
+		@include frame.disabled(--moodring-toggle-border);
+
+		&:disabled {
+			--moodring-toggle-knob: var(--moodring-on-disabled);
 		}
 	}
 }
