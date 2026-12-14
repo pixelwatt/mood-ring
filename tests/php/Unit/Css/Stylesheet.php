@@ -60,12 +60,48 @@ final class Stylesheet {
 	 * Shorthands the stand-in expands, each with its longhands and their initial values.
 	 */
 	private const SHORTHANDS = array(
-		'outline' => array(
+		'outline'    => array(
 			'outline-color' => 'currentcolor',
 			'outline-style' => 'none',
 			'outline-width' => 'medium',
 		),
+		'border'     => array(
+			'border-color' => 'currentcolor',
+			'border-style' => 'none',
+			'border-width' => 'medium',
+		),
+		'background' => array(
+			'background-color' => 'transparent',
+			'background-image' => 'none',
+		),
 	);
+
+	/**
+	 * The words in a background shorthand that are neither its color nor its image: its repeat,
+	 * position, size, attachment, origin and clip.
+	 */
+	private const BACKGROUND_WORDS = array( 'no-repeat', 'repeat', 'repeat-x', 'repeat-y', 'space', 'round', 'left', 'right', 'top', 'bottom', 'center', 'fixed', 'scroll', 'local', 'border-box', 'padding-box', 'content-box', 'text', 'auto', 'cover', 'contain', '/' );
+
+	/**
+	 * Each selector parsed, so that a test over many elements does not parse it again.
+	 *
+	 * @var array<string, list<Step>>
+	 */
+	private static array $parsed = array();
+
+	/**
+	 * Each path's computed custom properties, by the path's serialized form.
+	 *
+	 * @var array<string, array<string, string>>
+	 */
+	private array $computed = array();
+
+	/**
+	 * Each path's matching rules, by the path's serialized form.
+	 *
+	 * @var array<string, list<Rule>>
+	 */
+	private array $matched = array();
 
 	/**
 	 * Properties the stand-in cannot read. Each one sets or resets another property it is asked
@@ -121,8 +157,10 @@ final class Stylesheet {
 	 * layers either.
 	 */
 	public function without_conditions(): self {
-		$copy        = clone $this;
-		$copy->rules = array_values( array_filter( $this->rules, static fn ( array $rule ): bool => '' === $rule['within'] ) );
+		$copy           = clone $this;
+		$copy->computed = array();
+		$copy->matched  = array();
+		$copy->rules    = array_values( array_filter( $this->rules, static fn ( array $rule ): bool => '' === $rule['within'] ) );
 		return $copy;
 	}
 
@@ -352,6 +390,20 @@ final class Stylesheet {
 	 * @throws \RuntimeException When the selector uses anything the stand-in cannot match.
 	 */
 	public static function parse_selector( string $selector ): array {
+		if ( ! isset( self::$parsed[ $selector ] ) ) {
+			self::$parsed[ $selector ] = self::parse( $selector );
+		}
+		return self::$parsed[ $selector ];
+	}
+
+	/**
+	 * Parses one complex selector, as parse_selector() does, without the cache.
+	 *
+	 * @param string $selector A selector with no commas.
+	 * @return list<Step>
+	 * @throws \RuntimeException When the selector uses anything the stand-in cannot match.
+	 */
+	private static function parse( string $selector ): array {
 		$steps      = array();
 		$combinator = '';
 		$compound   = self::empty_compound();
@@ -569,6 +621,22 @@ final class Stylesheet {
 	 * @return list<Rule>
 	 */
 	public function matching_rules( array $path ): array {
+		$key = serialize( $path ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- A cache key, never unserialized.
+		if ( ! isset( $this->matched[ $key ] ) ) {
+			$this->matched[ $key ] = $this->find_matching_rules( $path );
+		}
+		return $this->matched[ $key ];
+	}
+
+	/**
+	 * Finds the rules that match the last node of a path, as matching_rules() does, without the
+	 * cache.
+	 *
+	 * @param array $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @return list<Rule>
+	 */
+	private function find_matching_rules( array $path ): array {
 		$found = array();
 		foreach ( $this->rules as $rule ) {
 			$best = null;
@@ -597,6 +665,22 @@ final class Stylesheet {
 	 * @return array<string, string>
 	 */
 	public function custom_properties( array $path ): array {
+		$key = serialize( $path ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- A cache key, never unserialized.
+		if ( ! isset( $this->computed[ $key ] ) ) {
+			$this->computed[ $key ] = $this->compute_custom( $path );
+		}
+		return $this->computed[ $key ];
+	}
+
+	/**
+	 * Computes the custom properties of the last node of a path, as custom_properties() does,
+	 * without the cache.
+	 *
+	 * @param array $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @return array<string, string>
+	 */
+	private function compute_custom( array $path ): array {
 		$inherited = array();
 		$count     = count( $path );
 		for ( $depth = 1; $depth <= $count; $depth++ ) {
@@ -667,6 +751,9 @@ final class Stylesheet {
 		if ( in_array( strtolower( $value ), array( 'initial', 'unset' ), true ) ) {
 			return $out;
 		}
+		if ( 'background' === $shorthand ) {
+			return self::background( $value, $out );
+		}
 		$styles = array( 'auto', 'none', 'hidden', 'dotted', 'dashed', 'solid', 'double', 'groove', 'ridge', 'inset', 'outset' );
 		$set    = array();
 		foreach ( self::split_top_level( (string) preg_replace( '/\s+/', ' ', $value ), ' ' ) as $part ) {
@@ -675,17 +762,44 @@ final class Stylesheet {
 				throw new \RuntimeException( "The stand-in cannot read $shorthand: $value" );
 			}
 			if ( in_array( $lower, $styles, true ) ) {
-				$longhand = 'outline-style';
+				$longhand = "$shorthand-style";
 			} elseif ( preg_match( '/^(thin|medium|thick|0|-?\d*\.?\d+[a-z]+|calc\(.*\))$/i', $part ) ) {
-				$longhand = 'outline-width';
+				$longhand = "$shorthand-width";
 			} else {
-				$longhand = 'outline-color';
+				$longhand = "$shorthand-color";
 			}
 			if ( isset( $set[ $longhand ] ) ) {
 				throw new \RuntimeException( "Two values for $longhand in $shorthand: $value" );
 			}
 			$set[ $longhand ] = true;
 			$out[ $longhand ] = $part;
+		}
+		return $out;
+	}
+
+	/**
+	 * Splits a background shorthand into its color and its image. Its other parts, such as its
+	 * position and size, are not read. A shorthand of more than one layer throws.
+	 *
+	 * @param string                $value The value, with var() resolved.
+	 * @param array<string, string> $out   The longhands' initial values.
+	 * @return array<string, string>
+	 * @throws \RuntimeException When the value is one the stand-in cannot split.
+	 */
+	private static function background( string $value, array $out ): array {
+		if ( count( self::split_top_level( $value, ',' ) ) > 1 ) {
+			throw new \RuntimeException( "The stand-in cannot read a background of more than one layer: $value" );
+		}
+		foreach ( self::split_top_level( (string) preg_replace( '/\s+/', ' ', $value ), ' ' ) as $part ) {
+			$lower = strtolower( $part );
+			if ( in_array( $lower, array( 'inherit', 'revert', 'revert-layer' ), true ) ) {
+				throw new \RuntimeException( "The stand-in cannot read background: $value" );
+			}
+			if ( 'none' === $lower || preg_match( '/^(?:url|(?:repeating-)?(?:linear|radial|conic)-gradient|image-set)\(/', $lower ) ) {
+				$out['background-image'] = $part;
+			} elseif ( ! in_array( $lower, self::BACKGROUND_WORDS, true ) && ! preg_match( '/^[+-]?[\d.]/', $lower ) && ! str_contains( $lower, '/' ) ) {
+				$out['background-color'] = $part;
+			}
 		}
 		return $out;
 	}

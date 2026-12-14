@@ -1,0 +1,298 @@
+/*
+ * wp-admin's own rules that reach the markup Mood Ring's helpers draw: src/wp-admin/css/forms.css
+ * and src/wp-admin/css/common.css in wordpress-develop, at the 7.2.0 tag, read on 14 December 2026.
+ * Written by a script, not by hand: each rule kept has a selector the CSS stand-in can read that
+ * matches an element the native renderer draws, or a button, in some state. Left out, because the
+ * stand-in cannot weigh them: every rule inside an at-rule, such as wp-admin's small screens at
+ * 782px, every !important declaration, every font shorthand, and every selector the stand-in
+ * cannot read. GPL-2.0-or-later, as WordPress is.
+ */
+
+/* forms.css */
+input,
+select,
+textarea,
+button {
+	box-sizing: border-box;
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: inherit;
+}
+
+/* forms.css */
+textarea,
+input {
+	font-size: 14px;
+}
+
+/* forms.css */
+textarea {
+	overflow: auto;
+	padding: 8px 12px;
+	line-height: 1.42857143;
+	resize: vertical;
+}
+
+/* forms.css */
+input,
+select {
+	margin: 0 1px;
+}
+
+/* forms.css */
+input[type="text"],
+input[type="number"],
+select,
+textarea {
+	box-shadow: 0 0 0 transparent;
+	border-radius: 2px;
+	border: 1px solid #949494;
+	background-color: #fff;
+	color: #1e1e1e;
+}
+
+/* forms.css */
+input[type="text"],
+input[type="number"] {
+	padding: 0 12px;
+	min-height: 40px;
+}
+
+/* forms.css */
+select {
+	padding: 0 24px 0 12px;
+	line-height: 2.71428571;
+	min-height: 40px;
+}
+
+/* forms.css */
+input[type="text"]:focus,
+input[type="number"]:focus,
+select:focus,
+textarea:focus {
+	border-color: var(--wp-admin-theme-color);
+	box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 1.5px) var(--wp-admin-theme-color);
+	outline: 2px solid transparent;
+}
+
+/* forms.css */
+input[type="checkbox"]:focus,
+input[type="radio"]:focus {
+	border-color: #1e1e1e;
+	box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--wp-admin-theme-color);
+	outline: 2px solid transparent;
+}
+
+/* forms.css */
+input[type="checkbox"],
+input[type="radio"] {
+	border: 1px solid #1e1e1e;
+	border-radius: 2px;
+	background: #fff;
+	color: #1e1e1e;
+	clear: none;
+	cursor: pointer;
+	display: inline-block;
+	line-height: 0;
+	height: 1rem;
+	margin: -0.25rem 0.25rem 0 0;
+	outline: 0;
+	text-align: center;
+	vertical-align: middle;
+	width: 1rem;
+	min-width: 1rem;
+	-webkit-appearance: none;
+	box-shadow: none;
+	transition: 0.05s border-color ease-in-out;
+}
+
+/* forms.css */
+input[type="radio"]:checked + label::before {
+	color: #949494;
+}
+
+/* forms.css */
+input[type="radio"] {
+	display: inline-flex;
+	border-radius: 50%;
+	margin-right: 0.25rem;
+	align-items: center;
+	justify-content: center;
+}
+
+/* forms.css */
+input[type="checkbox"]:checked::before,
+input[type="radio"]:checked::before {
+	float: left;
+	display: inline-block;
+	vertical-align: middle;
+	width: 1rem;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+/* forms.css */
+input[type="checkbox"]:checked::before {
+	content: url(data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2020%2020%27%3E%3Cpath%20d%3D%27M14.83%204.89l1.34.94-5.81%208.38H9.02L5.78%209.67l1.34-1.25%202.57%202.4z%27%20fill%3D%27%23ffffff%27%2F%3E%3C%2Fsvg%3E);
+	content: url(data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2020%2020%27%3E%3Cpath%20d%3D%27M14.83%204.89l1.34.94-5.81%208.38H9.02L5.78%209.67l1.34-1.25%202.57%202.4z%27%20fill%3D%27%23ffffff%27%2F%3E%3C%2Fsvg%3E) / "";
+	margin: -0.1875rem 0 0 -0.25rem;
+	height: 1.3125rem;
+	width: 1.3125rem;
+}
+
+/* forms.css */
+input[type="checkbox"]:checked {
+	background: var(--wp-admin-theme-color);
+	border-color: var(--wp-admin-theme-color);
+}
+
+/* forms.css */
+input[type="radio"]:checked {
+	background: var(--wp-admin-theme-color);
+	border-color: var(--wp-admin-theme-color);
+}
+
+/* forms.css */
+input[type="radio"]:checked::before {
+	content: "";
+	border-radius: 50%;
+	width: 0.5rem;
+	height: 0.5rem;
+	margin: auto;
+	background-color: #fff;
+	outline: 4px solid transparent;
+}
+
+/* forms.css */
+input:disabled,
+select:disabled,
+textarea:disabled {
+	background: #f0f0f0;
+	border-color: #ccc;
+	box-shadow: none;
+	color: #949494;
+}
+
+/* forms.css */
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled,
+input[type="checkbox"]:disabled:checked::before,
+input[type="radio"]:disabled:checked::before {
+	opacity: 0.7;
+	cursor: default;
+}
+
+/* forms.css */
+.wp-core-ui select {
+	font-size: 14px;
+	line-height: 2.71428571;
+	color: #1e1e1e;
+	border-color: #949494;
+	box-shadow: none;
+	border-radius: 2px;
+	padding: 0 24px 0 12px;
+	min-height: 40px;
+	max-width: 25rem;
+	-webkit-appearance: none;
+	background: #fff url(data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%231e1e1e%22%2F%3E%3C%2Fsvg%3E) no-repeat right 8px top 55%;
+	background-size: 16px 16px;
+	cursor: pointer;
+	vertical-align: middle;
+}
+
+/* forms.css */
+.wp-core-ui select:hover {
+	color: #1e1e1e;
+	border-color: #1e1e1e;
+}
+
+/* forms.css */
+.wp-core-ui select:focus {
+	border-color: var(--wp-admin-theme-color);
+	color: #1e1e1e;
+	box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 1.5px) var(--wp-admin-theme-color);
+	outline: 2px solid transparent;
+}
+
+/* forms.css */
+.wp-core-ui select:active {
+	border-color: #949494;
+	box-shadow: none;
+}
+
+/* forms.css */
+.wp-core-ui select:disabled {
+	color: #a7aaad;
+	border-color: #dcdcde;
+	background-color: #f6f7f7;
+	background-image: url(data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%23a0a5aa%22%2F%3E%3C%2Fsvg%3E);
+	box-shadow: none;
+	text-shadow: 0 1px 0 #fff;
+	cursor: default;
+	transform: none;
+}
+
+/* forms.css */
+label {
+	vertical-align: middle;
+}
+
+/* forms.css */
+fieldset label {
+	vertical-align: middle;
+}
+
+/* common.css */
+a {
+	color: #2271b1;
+	transition-property: border, background, color;
+	transition-duration: 0.05s;
+	transition-timing-function: ease-in-out;
+}
+
+/* common.css */
+a,
+div {
+	outline: 0;
+}
+
+/* common.css */
+a:hover,
+a:active {
+	color: #135e96;
+}
+
+/* common.css */
+a:focus {
+	color: #043959;
+	border-radius: 2px;
+	box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 1.5px) var(--wp-admin-theme-color, #3858e9);
+	outline: 2px solid transparent;
+}
+
+/* common.css */
+p {
+	font-size: 13px;
+	line-height: 1.5;
+	margin: 1em 0;
+}
+
+/* common.css */
+h2 {
+	display: block;
+	font-weight: 600;
+}
+
+/* common.css */
+h2 {
+	color: #1d2327;
+	font-size: 1.3em;
+	margin: 1em 0;
+}
+
+/* common.css */
+fieldset {
+	border: 0;
+	padding: 0;
+	margin: 0;
+}

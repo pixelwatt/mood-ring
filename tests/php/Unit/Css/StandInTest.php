@@ -277,6 +277,54 @@ final class StandInTest extends TestCase {
 	}
 
 	/**
+	 * A border's and a background's longhands follow the cascade as an outline's do: a later or
+	 * weightier longhand wins, and a shorthand that leaves one out resets it. A background's
+	 * position, size and repeat are not read as its color. MR-04's tests read a control's border
+	 * and fill beside wp-admin's, which sets both with the shorthands.
+	 */
+	public function test_border_and_background_longhands_follow_the_cascade(): void {
+		$path = array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'input', array( 'c' ), array( 'type' => 'radio' ), array( 'checked' ) ) ) );
+
+		$css = new Stylesheet( '.s { --b: gray; } .s .c { border: 1px solid var(--b); } input[type="radio"]:checked { border-color: blue; }' );
+		$this->assertSame( 'blue', $css->value( $path, 'border-color' ), 'A longhand of more weight wins over a shorthand.' );
+		$this->assertSame( 'solid', $css->value( $path, 'border-style' ) );
+		$this->assertSame( '1px', $css->value( $path, 'border-width' ) );
+
+		$css = new Stylesheet( '.s .c { border-color: red; } .s .c { border: 2px dashed; }' );
+		$this->assertSame( 'currentcolor', $css->value( $path, 'border-color' ), 'A later shorthand resets the color it leaves out.' );
+		$this->assertSame( 'dashed', $css->value( $path, 'border-style' ) );
+
+		$css = new Stylesheet( '.s .c { background-color: white; } input[type="radio"]:checked { background: #fff url(data:x;y) no-repeat right 5px top 55%; }' );
+		$this->assertSame( '#fff', $css->value( $path, 'background-color' ), 'The shorthand of more weight sets the color.' );
+		$this->assertSame( 'url(data:x;y)', $css->value( $path, 'background-image' ) );
+
+		$css = new Stylesheet( 'input[type="radio"]:checked { background: url(x) center / 16px 16px; } .s .c:checked { background-color: red; }' );
+		$this->assertSame( 'red', $css->value( $path, 'background-color' ) );
+		$css = new Stylesheet( '.s .c:checked { background-color: red; } input[type="radio"]:checked { background: url(x) center / 16px 16px; }' );
+		$this->assertSame( 'red', $css->value( $path, 'background-color' ), 'A shorthand of less weight changes nothing.' );
+		$css = new Stylesheet( '.s .c { background-color: red; } .s .c { background: none; }' );
+		$this->assertSame( 'transparent', $css->value( $path, 'background-color' ), 'A later shorthand with no color resets it.' );
+
+		$this->expectException( \RuntimeException::class );
+		( new Stylesheet( '.s .c { background: url(a), red; }' ) )->value( $path, 'background-color' );
+	}
+
+	/**
+	 * A stylesheet with its conditions left out does not answer from the whole stylesheet's
+	 * cache, and the same path asked twice gets the same answer.
+	 */
+	public function test_leaving_the_conditions_out_does_not_read_the_cache(): void {
+		$css  = new Stylesheet( '.s { --a: base; } @media print { .s { --a: print; } }' );
+		$path = self::scoped( 'x' );
+		$this->assertSame( 'print', $css->custom_properties( $path )['--a'] );
+		$this->assertCount( 2, $css->matching_rules( $path ) );
+		$bare = $css->without_conditions();
+		$this->assertSame( 'base', $bare->custom_properties( $path )['--a'] );
+		$this->assertCount( 1, $bare->matching_rules( $path ) );
+		$this->assertSame( 'print', $css->custom_properties( $path )['--a'] );
+	}
+
+	/**
 	 * An inherited property takes the nearest value set on the path, and inherit passes the
 	 * parent's down.
 	 */
