@@ -32,9 +32,11 @@
  * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
  *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
  *   is not a string or is empty, an announcement that comes too late, a folder that lacks this
- *   file or `src/boot.php`, and a version of any other form. One late copy is ignored without
- *   a report: one announced where WordPress has defined `WP_SANDBOX_SCRAPING`, as it does
- *   before it includes a plugin in order to activate it. That product did nothing wrong.
+ *   file or `src/boot.php`, and a version of any other form. A late copy is ignored without a
+ *   report on a request where WordPress itself includes a plugin late: one where it has defined
+ *   `WP_SANDBOX_SCRAPING`, as it does before it includes a plugin in order to activate it, and
+ *   one where `pre_uninstall_plugin` has fired, as it does before WordPress uninstalls a
+ *   plugin. That product did nothing wrong.
  *
  * @package MoodRing
  */
@@ -50,9 +52,15 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 *
 	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
 	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
-	 * and a folder or a version when the choice is made. A late copy is not reported where
-	 * WordPress has defined `WP_SANDBOX_SCRAPING`: it includes a plugin late in order to activate
-	 * it, so that copy is late through no fault of its product. It is ignored all the same.
+	 * and a folder or a version when the choice is made. Every report that names a copy's folder
+	 * names it without a slash or a backslash at its end. Only the report of a bad argument shows
+	 * the folder and the address as they were given.
+	 *
+	 * A late copy is not reported on a request where WordPress itself includes a plugin late. It
+	 * does so in order to activate a plugin, and defines `WP_SANDBOX_SCRAPING` first. It does so
+	 * again in order to uninstall a plugin that registered an uninstall hook and has no
+	 * `uninstall.php`, and fires `pre_uninstall_plugin` first. That copy is late through no fault
+	 * of its product. It is ignored all the same.
 	 *
 	 * The chosen copy is reported too when its `src/boot.php` returns no function. Mood Ring
 	 * does not load then, and no other copy is tried.
@@ -91,12 +99,19 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 			return;
 		}
 
+		// A folder may end in a slash or a backslash, and an address in a slash. Both are trimmed
+		// here, once, after the one report that shows them as given. Nothing below has the
+		// untrimmed folder to name or to record.
+		$folder  = rtrim( $folder, '/\\' );
+		$address = rtrim( $address, '/' );
+
 		// Too late. The choice is made as this hook starts to fire.
 		if ( false === $copies || did_action( 'after_setup_theme' ) ) {
-			// WordPress defines this constant before it includes a plugin in order to activate it,
-			// which it does after the hook. The constant decides only whether the report is made:
-			// the one return below is outside it, so a late copy is ignored either way.
-			if ( ! defined( 'WP_SANDBOX_SCRAPING' ) || ! constant( 'WP_SANDBOX_SCRAPING' ) ) {
+			// WordPress itself includes a plugin after the hook on two kinds of request. Before it
+			// includes one in order to activate it, it defines this constant. Before it uninstalls
+			// one, it fires pre_uninstall_plugin. The two decide only whether the report is made:
+			// the one return below is outside them, so a late copy is ignored either way.
+			if ( ! did_action( 'pre_uninstall_plugin' ) && ( ! defined( 'WP_SANDBOX_SCRAPING' ) || ! constant( 'WP_SANDBOX_SCRAPING' ) ) ) {
 				_doing_it_wrong(
 					'mood_ring_1_announce',
 					sprintf(
@@ -117,8 +132,8 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 		}
 
 		$copies[] = array(
-			'folder'  => rtrim( $folder, '/\\' ),
-			'address' => rtrim( $address, '/' ),
+			'folder'  => $folder,
+			'address' => $address,
 		);
 
 		// The first announcement on a request sets up the choice.
