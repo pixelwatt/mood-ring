@@ -141,7 +141,8 @@ final class NativeRenderer implements Renderer {
 	 * dropped, and a field the browser did not send, such as an unticked box, reads back as its
 	 * type's empty value. Each value is cleaned for its type:
 	 *
-	 * - toggle and checkbox: true or false.
+	 * - toggle and checkbox: true only when sent as the string `1`, the value the renderer prints,
+	 *   as the box to inherit is. Anything else, `on`, `yes`, `0` and '' included, is false.
 	 * - text: one line, through `sanitize_text_field()`.
 	 * - textarea: through `sanitize_textarea_field()`.
 	 * - number: an int or a float, brought to the nearest of `min` and `max` when outside them.
@@ -217,7 +218,7 @@ final class NativeRenderer implements Renderer {
 		switch ( $field->type ) {
 			case 'toggle':
 			case 'checkbox':
-				return is_scalar( $raw ) && ! empty( $raw );
+				return '1' === $raw;
 
 			case 'text':
 				return is_scalar( $raw ) ? sanitize_text_field( (string) $raw ) : '';

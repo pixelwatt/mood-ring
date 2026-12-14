@@ -48,8 +48,9 @@ use InvalidArgumentException;
  * - `options`: for select, multiselect, radio and pills. Value to label, or a callable that
  *   returns them.
  * - `placeholder`: for text, textarea and number.
- * - `min`, `max` and `step`: for number. A `min` above `max` is refused. The control always
- *   carries a step: `step`, or `any` when it is left out, so a decimal is not refused.
+ * - `min`, `max` and `step`: for number. Each must be a finite int or float, a `step` must be
+ *   above 0, and a `min` above `max` is refused. The control always carries a step: `step`, or
+ *   `any` when it is left out, so a decimal is not refused.
  *
  * A field's name is unique in the whole schema, across tabs, so every tab can be kept under one
  * stored value.

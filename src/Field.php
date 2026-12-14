@@ -131,9 +131,13 @@ final class Field {
 		}
 
 		foreach ( array( 'min', 'max', 'step' ) as $key ) {
-			if ( isset( $args[ $key ] ) && ! is_int( $args[ $key ] ) && ! is_float( $args[ $key ] ) ) {
-				throw new InvalidArgumentException( sprintf( 'Field "%s": "%s" must be a number.', esc_html( $name ), esc_html( $key ) ) );
+			if ( isset( $args[ $key ] ) && ( ! ( is_int( $args[ $key ] ) || is_float( $args[ $key ] ) ) || ! is_finite( (float) $args[ $key ] ) ) ) {
+				throw new InvalidArgumentException( sprintf( 'Field "%s": "%s" must be a finite number.', esc_html( $name ), esc_html( $key ) ) );
 			}
+		}
+
+		if ( isset( $args['step'] ) && $args['step'] <= 0 ) {
+			throw new InvalidArgumentException( sprintf( 'Field "%s": "step" must be above 0.', esc_html( $name ) ) );
 		}
 
 		if ( isset( $args['min'], $args['max'] ) && $args['min'] > $args['max'] ) {
