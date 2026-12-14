@@ -195,6 +195,9 @@ final class Page {
 	 *   carries WordPress's `notice`, `is-dismissible` and `inline` classes, which WordPress's
 	 *   script looks for. `inline` keeps the notice where it is drawn.
 	 *
+	 * An empty message draws nothing, since a message may come from data. The status is still
+	 * checked.
+	 *
 	 * @param string              $status  The status.
 	 * @param string              $message The message.
 	 * @param array<string,mixed> $args    As above.
@@ -202,6 +205,10 @@ final class Page {
 	 */
 	public static function notice( string $status, string $message, array $args = array() ): void {
 		self::status( $status );
+
+		if ( '' === trim( $message ) ) {
+			return;
+		}
 
 		$words = array(
 			'success' => I18n::text( 'Success:' ),
@@ -226,6 +233,8 @@ final class Page {
 	/**
 	 * Draws a badge: the status's icon and the product's words, on the status color.
 	 *
+	 * Empty words draw nothing, since they may come from data. The status is still checked.
+	 *
 	 * @param string $status The status.
 	 * @param string $text   The words, such as "Published".
 	 * @throws InvalidArgumentException When the status is not one of the four.
@@ -236,7 +245,8 @@ final class Page {
 	}
 
 	/**
-	 * Returns what `badge()` prints, escaped, for a list table's cell.
+	 * Returns what `badge()` prints, escaped, for a list table's cell: an empty string when the
+	 * words are empty.
 	 *
 	 * @param string $status The status.
 	 * @param string $text   The words.
@@ -244,6 +254,10 @@ final class Page {
 	 */
 	public static function get_badge( string $status, string $text ): string {
 		self::status( $status );
+
+		if ( '' === trim( $text ) ) {
+			return '';
+		}
 
 		return Markup::badge( $status, $text );
 	}
@@ -259,12 +273,16 @@ final class Page {
 	 * - `value` (string): what was found.
 	 * - `note` (string): an explanation or a fix. None when empty or left out.
 	 *
-	 * Words that are not a string are drawn as none.
+	 * Words that are not a string are drawn as none. A table with no rows draws nothing.
 	 *
 	 * @param array<array-key,mixed> $rows The rows, in order.
 	 * @throws InvalidArgumentException When a row is not an array, or its status is not one of the four.
 	 */
 	public static function status_table( array $rows ): void {
+		if ( array() === $rows ) {
+			return;
+		}
+
 		$words = array(
 			'success' => I18n::text( 'Good' ),
 			'info'    => I18n::text( 'Information' ),
