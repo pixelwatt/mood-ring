@@ -31,8 +31,10 @@ final class Stylesheet {
 
 	/**
 	 * The pseudo-classes the stand-in can match, each against a state the test gives a node.
+	 * Firefox's :-moz-focusring is here because wp-admin 6.6 styles a select with it, and it
+	 * matches where :focus-visible does (the review of #26, finding 2).
 	 */
-	private const PSEUDOS = array( 'focus-visible', 'focus', 'focus-within', 'hover', 'active', 'checked', 'disabled', 'root' );
+	private const PSEUDOS = array( 'focus-visible', 'focus', 'focus-within', 'hover', 'active', 'checked', 'disabled', 'root', '-moz-focusring' );
 
 	/**
 	 * The pseudo-elements the stand-in can match. Each one ends its selector, and is read as a

@@ -60,7 +60,10 @@ final class ComponentsTest extends TestCase {
 	/**
 	 * Each component's mixin, the parts its map of selectors names, and the class of the markup
 	 * each part takes when the map leaves it out (pull request 26, "How to use one". The classes
-	 * are the native renderer's, from MR-03, and the buttons' from the spec's examples).
+	 * are the native renderer's, from MR-03, and the buttons' from the spec's examples). The four
+	 * parts for the input beside a label, checkbox and radio on choice and checkbox and
+	 * inherit-label on field, are Rob's on issue 4, "Settled after round two", so that a disabled
+	 * choice's label can be gray.
 	 */
 	private const PARTS = array(
 		'field'    => array(
@@ -73,6 +76,8 @@ final class ComponentsTest extends TestCase {
 			'inherited'      => 'moodring-field__inherited',
 			'error'          => 'moodring-field__error',
 			'inherit'        => 'moodring-field__inherit',
+			'checkbox'       => 'moodring-checkbox',
+			'inherit-label'  => 'moodring-field__inherit-label',
 		),
 		'input'    => array( 'input' => 'moodring-input' ),
 		'textarea' => array( 'textarea' => 'moodring-textarea' ),
@@ -80,8 +85,10 @@ final class ComponentsTest extends TestCase {
 		'checkbox' => array( 'checkbox' => 'moodring-checkbox' ),
 		'radio'    => array( 'radio' => 'moodring-radio' ),
 		'choice'   => array(
-			'choice' => 'moodring-choice',
-			'label'  => 'moodring-choice__label',
+			'choice'   => 'moodring-choice',
+			'label'    => 'moodring-choice__label',
+			'checkbox' => 'moodring-checkbox',
+			'radio'    => 'moodring-radio',
 		),
 		'pills'    => array(
 			'pills' => 'moodring-pills',
@@ -266,8 +273,9 @@ final class ComponentsTest extends TestCase {
 	}
 
 	/**
-	 * The colors a control may show in a scheme: the lead family, the grays, white and the four
-	 * status colors. A support family is not among them, and nor is any other family.
+	 * The colors any control may show in a scheme: the lead family, the grays and white. A support
+	 * family is not among them, nor any other family, nor a status color, which a control shows
+	 * only where the brief puts one (see may_be_red()).
 	 *
 	 * @param string|null $scheme A product's name, or null for none.
 	 * @return list<string>
@@ -279,8 +287,7 @@ final class ComponentsTest extends TestCase {
 				array_merge(
 					self::lead( $scheme ),
 					array_values( self::grays() ),
-					array( strtolower( $palette['neutral']['white'] ), strtolower( $palette['text']['dark'] ), strtolower( $palette['text']['light'] ) ),
-					array_values( self::statuses() )
+					array( strtolower( $palette['neutral']['white'] ), strtolower( $palette['text']['dark'] ), strtolower( $palette['text']['light'] ) )
 				)
 			)
 		);
@@ -469,7 +476,9 @@ final class ComponentsTest extends TestCase {
 
 	/**
 	 * The states a control can be in, each with the states it gives the control. A link cannot be
-	 * disabled, and a disabled control cannot take focus.
+	 * disabled, and a disabled control cannot take focus. Focused from the keyboard, Firefox
+	 * matches :-moz-focusring as well, where it matches :focus-visible, and wp-admin 6.6 styles a
+	 * select by it (the review of #26, finding 2).
 	 *
 	 * @param array $control The control.
 	 * @phpstan-param Control $control
@@ -481,13 +490,13 @@ final class ComponentsTest extends TestCase {
 			'hovered'                   => array( 'hover' ),
 			'pressed'                   => array( 'hover', 'active' ),
 			'clicked'                   => array( 'focus' ),
-			'focused from the keyboard' => array( 'focus', 'focus-visible' ),
+			'focused from the keyboard' => array( 'focus', 'focus-visible', '-moz-focusring' ),
 		);
 		$checkable = self::checkable( $control['kind'] );
 		if ( $checkable ) {
 			$out['checked']                            = array( 'checked' );
 			$out['checked and hovered']                = array( 'checked', 'hover' );
-			$out['checked, focused from the keyboard'] = array( 'checked', 'focus', 'focus-visible' );
+			$out['checked, focused from the keyboard'] = array( 'checked', 'focus', 'focus-visible', '-moz-focusring' );
 		}
 		if ( 'a' !== $control['control']->tagName ) {
 			$out['disabled']             = array( 'disabled' );
@@ -529,7 +538,10 @@ final class ComponentsTest extends TestCase {
 
 	/**
 	 * The path to an element of the markup inside a scope, with one control in some states. Each
-	 * node carries the elements before it, so that a + or a ~ is matched wherever it sits.
+	 * node carries the elements before it, so that a + or a ~ is matched wherever it sits. As in a
+	 * browser, everything around a hovered or pressed control is hovered or pressed too, and
+	 * everything around a focused one matches :focus-within. Without this, a rule on
+	 * .moodring-choice:hover went unread (round two's breaks).
 	 *
 	 * @param DOMElement      $target  The element.
 	 * @param array           $scope   The path to the scope.
@@ -544,8 +556,20 @@ final class ComponentsTest extends TestCase {
 		for ( $element = $target; $element instanceof DOMElement && 'body' !== $element->tagName; $element = $element->parentNode ) {
 			array_unshift( $chain, $element );
 		}
-		$own  = static fn ( DOMElement $element ): array => null !== $control && $element->isSameNode( $control ) ? $states : array();
-		$path = $scope;
+		$around = array_values( array_intersect( $states, array( 'hover', 'active' ) ) );
+		if ( in_array( 'focus', $states, true ) ) {
+			$around[] = 'focus-within';
+		}
+		$holds = static function ( DOMElement $element ) use ( $control ): bool {
+			for ( $node = $control?->parentNode; $node instanceof DOMElement; $node = $node->parentNode ) {
+				if ( $node->isSameNode( $element ) ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		$own   = static fn ( DOMElement $element ): array => null === $control ? array() : ( $element->isSameNode( $control ) ? $states : ( $holds( $element ) ? $around : array() ) );
+		$path  = null === $control ? $scope : self::with_states( $scope, $around );
 		foreach ( $chain as $element ) {
 			$node   = self::node_of( $element, $own( $element ) );
 			$before = array();
@@ -558,6 +582,22 @@ final class ComponentsTest extends TestCase {
 			$path[] = $node;
 		}
 		return $path;
+	}
+
+	/**
+	 * Nodes with some states added to each.
+	 *
+	 * @param array $nodes  The nodes.
+	 * @phpstan-param list<Node> $nodes
+	 * @param array $states The states.
+	 * @phpstan-param list<string> $states
+	 * @return list<Node>
+	 */
+	private static function with_states( array $nodes, array $states ): array {
+		return array_map(
+			static fn ( array $node ): array => Stylesheet::node( $node['tag'], $node['classes'], $node['attrs'], array_values( array_unique( array_merge( $node['states'], $states ) ) ), $node['before'] ?? array() ),
+			$nodes
+		);
 	}
 
 	/**
@@ -1153,8 +1193,11 @@ final class ComponentsTest extends TestCase {
 	/**
 	 * Only the lead family appears on a control. Every color every rule gives a control and a
 	 * button the helpers draw, their marks and the words in them, in every state and every
-	 * scheme, is the lead family, a gray, white or a status color. A support family never is, and
-	 * nor is any other family (brief MR-04. Spec, Schemes. AGENTS.md rule 5).
+	 * scheme, is the lead family, a gray or white. A support family never is, nor any other
+	 * family. A status color appears only where the brief puts one: the error red on the
+	 * destructive button, and on the border of a control whose field has an error. Hovered,
+	 * pressed or focused, no control turns green, amber or blue (brief MR-04. Spec, Schemes.
+	 * AGENTS.md rules 5 and 6. The review of #26, finding 4).
 	 */
 	public function test_only_the_lead_family_appears_on_a_control(): void {
 		foreach ( self::contexts() as $where => [ $scope, $scheme ] ) {
@@ -1163,25 +1206,50 @@ final class ComponentsTest extends TestCase {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
 					$targets = array();
 					foreach ( self::and_inside( $control['shown'] ) as $element ) {
-						$targets[] = self::path_to( $element, $scope, $control['control'], $states );
+						$targets[] = array( self::path_to( $element, $scope, $control['control'], $states ), $element->isSameNode( $control['shown'] ) );
 					}
-					$targets[] = self::before( $targets[0] );
+					$targets[] = array( self::before( $targets[0][0] ), false );
 					if ( $control['control'] !== $control['shown'] ) {
-						$targets[] = self::path_to( $control['control'], $scope, $control['control'], $states );
+						$targets[] = array( self::path_to( $control['control'], $scope, $control['control'], $states ), true );
 					}
-					foreach ( $targets as $path ) {
+					foreach ( $targets as [ $path, $is_the_control ] ) {
 						$colors                      = self::computed( self::dist(), $path );
 						$colors                      = array_filter( $colors, static fn ( $value, string $name ): bool => ! str_starts_with( $name, '--' ), ARRAY_FILTER_USE_BOTH );
 						$colors['color (inherited)'] = self::dist()->inherited_value( $path, 'color' );
 						foreach ( $colors as $property => $value ) {
 							foreach ( self::hexes( (string) $value ) as $hex ) {
-								$this->assertContains( $hex, $allowed, sprintf( '%s, %s, in %s: %s on %s is %s, from %s.', $control['name'], $state, $where, $property, $path[ count( $path ) - 1 ]['tag'], $hex, self::whose( $hex ) ?? 'no family' ) );
+								if ( self::may_be_red( $control, $is_the_control, $property, $hex ) ) {
+									continue;
+								}
+								$this->assertContains( $hex, $allowed, sprintf( '%s, %s, in %s: %s on %s is %s, from %s.', $control['name'], $state, $where, $property, $path[ count( $path ) - 1 ]['tag'], $hex, self::whose( $hex ) ?? ( in_array( $hex, self::statuses(), true ) ? 'a status color' : 'no family' ) ) );
 							}
 						}
 					}
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether a control may show a color because it is the error red where the brief puts it: on
+	 * anything of the destructive button, or on the border of a control whose field has an error,
+	 * the element that shows it and not its mark (brief MR-04. AGENTS.md rule 6. Issue 4,
+	 * "Settled after the first review").
+	 *
+	 * @param array  $control        The control.
+	 * @phpstan-param Control $control
+	 * @param bool   $is_the_control Whether the color is on the control or the element that shows it.
+	 * @param string $property       The property that shows the color.
+	 * @param string $hex            The color.
+	 */
+	private static function may_be_red( array $control, bool $is_the_control, string $property, string $hex ): bool {
+		if ( self::statuses()['error'] !== $hex ) {
+			return false;
+		}
+		if ( in_array( 'moodring-button--destructive', self::classes( $control['control'] ), true ) ) {
+			return true;
+		}
+		return $is_the_control && 'border-color' === $property && 'true' === $control['control']->getAttribute( 'aria-invalid' );
 	}
 
 	/**
@@ -1212,6 +1280,14 @@ final class ComponentsTest extends TestCase {
 				if ( in_array( 'moodring-button--primary', $classes, true ) ) {
 					$this->assertSame( array( $fill ), self::hexes( (string) self::dist()->value( $path, 'background-color' ) ), "{$control['name']} in $where is filled with the lead's 600." );
 					$this->assertSame( $white, self::text_color( self::dist(), $path ), "{$control['name']} in $where has white words." );
+					// Hovered, pressed or focused, the fill stays in the lead family (the review of #26, finding 4).
+					foreach ( self::scenarios( $control ) as $state => $states ) {
+						if ( in_array( 'disabled', $states, true ) ) {
+							continue;
+						}
+						$in_state = self::path_to( $control['shown'], $scope, $control['control'], $states );
+						$this->assertContains( self::hexes( (string) self::dist()->value( $in_state, 'background-color' ) )[0] ?? 'none', self::lead( $scheme ), "{$control['name']}, $state, in $where is filled from the lead family." );
+					}
 				}
 				if ( in_array( 'moodring-button--secondary', $classes, true ) || in_array( 'moodring-button--link', $classes, true ) ) {
 					$this->assertContains( self::text_color( self::dist(), $path ), self::lead( $scheme ), "{$control['name']} in $where has the lead's words." );
@@ -1251,14 +1327,16 @@ final class ComponentsTest extends TestCase {
 	}
 
 	/**
-	 * Text, number and select controls, the choice pills and every button are 40 pixels tall, and a
-	 * textarea at least that. A checkbox and a radio are 24 by 24, and a toggle 48 by 24 (issue 4,
+	 * Text, number and select controls, the choice pills, every button and a textarea are at least
+	 * 40 pixels tall: the test reads their minimum height, and the height a browser renders, with
+	 * padding and line height, goes to MR-08 (the review of #26, follow-up 1). A checkbox and a
+	 * radio are 24 by 24, and a toggle 48 by 24 (issue 4,
 	 * answers given in the build session, and "Settled after the build"). Every control is at
 	 * least 24 by 24. Each size is the outer one, border included. Each holds in every state,
 	 * alone and beside wp-admin's rules, whose physical sizes must not outweigh Mood Ring's logical
 	 * ones (brief MR-04. Spec, Accessibility. Decision 14).
 	 */
-	public function test_controls_and_buttons_are_40px_tall_and_nothing_pressed_is_under_24_by_24(): void {
+	public function test_controls_and_buttons_are_at_least_40px_tall_and_nothing_pressed_is_under_24_by_24(): void {
 		$scope = self::contexts()['no scheme'][0];
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::controls() as $control ) {
@@ -1270,9 +1348,6 @@ final class ComponentsTest extends TestCase {
 					$this->assertSame( 'border-box', $css->value( $path, 'box-sizing' ), "$what: its size includes its border." );
 					$this->assertNotNull( $block, "$what: it has a minimum height in pixels." );
 					switch ( $control['kind'] ) {
-						case 'textarea':
-							$this->assertGreaterThanOrEqual( 40.0, $block, "$what: at least 40px tall." );
-							break;
 						case 'checkbox':
 						case 'radio':
 							$this->assertSame( 24.0, $block, "$what: 24px tall." );
@@ -1283,7 +1358,7 @@ final class ComponentsTest extends TestCase {
 							$this->assertSame( 48.0, $inline, "$what: 48px wide." );
 							break;
 						default:
-							$this->assertSame( 40.0, $block, "$what: 40px tall." );
+							$this->assertGreaterThanOrEqual( 40.0, $block, "$what: at least 40px tall." );
 					}
 					$wide = '100%' === $css->value( $path, 'inline-size' ) || max( $inline ?? 0.0, self::least_inline( $css, $path ) ) >= 24.0;
 					$this->assertTrue( $wide, "$what: at least 24px wide, whatever its words." );
@@ -1477,7 +1552,10 @@ final class ComponentsTest extends TestCase {
 	 * rules, every property the stylesheet gives a control, the element that shows it and its mark
 	 * has the value it has alone, in every state. On :focus, wp-admin's focus shadow is cleared,
 	 * and its border color with the rest (issue 4, "Settled before building": wp-admin's focus
-	 * styles).
+	 * styles). The words keep the color they inherit alone, and no text shadow is drawn under them,
+	 * which a property list taken from Mood Ring alone would not read: wp-admin 6.6 makes a
+	 * focused select's words transparent in Firefox and draws them with a blue shadow (the review
+	 * of #26, finding 2).
 	 */
 	public function test_wp_admins_rules_change_nothing_mood_ring_sets_on_a_control(): void {
 		$contexts = self::contexts();
@@ -1514,6 +1592,18 @@ final class ComponentsTest extends TestCase {
 							if ( in_array( 'focus', $states, true ) && '0' !== $css->value( $path, 'opacity' ) && ! in_array( $shadow, array( null, 'none' ), true ) ) {
 								$changed[] = "$what: wp-admin's focus shadow, $shadow, is not cleared.";
 							}
+							// A ::before with no content is never drawn, so it has no words to change.
+							$drawn = 1 !== $index || ! in_array( $css->value( $path, 'content' ), array( null, 'none', 'normal' ), true );
+							if ( $drawn && ( 2 !== $index || '0' !== ( $own['opacity'] ?? null ) ) ) {
+								$words = $css->inherited_value( $path, 'color' );
+								if ( self::dist()->inherited_value( $path, 'color' ) !== $words ) {
+									$changed[] = "$what: its words are " . ( $words ?? 'unset' ) . ', not ' . ( self::dist()->inherited_value( $path, 'color' ) ?? 'unset' ) . '.';
+								}
+								$text_shadow = $css->inherited_value( $path, 'text-shadow' );
+								if ( ! in_array( $text_shadow, array( null, 'none' ), true ) ) {
+									$changed[] = "$what: a text shadow, $text_shadow, is drawn under its words.";
+								}
+							}
 						}
 					}
 				}
@@ -1528,7 +1618,8 @@ final class ComponentsTest extends TestCase {
 	 * Each copy of wp-admin's rules holds what the tests above read it for, so that an emptied or
 	 * shortened copy cannot pass them: alone, it gives a focused text field and select its focus
 	 * shadow and a transparent outline, a disabled radio 0.7 opacity, and in 7.2.0 a checked box a
-	 * border of its own.
+	 * border of its own. In 6.6, a select focused in Firefox has transparent words drawn by a blue
+	 * text shadow (the review of #26, finding 2).
 	 */
 	public function test_the_copies_of_wp_admins_rules_hold_its_focus_and_state_rules(): void {
 		$scope = self::scope( null, null );
@@ -1546,6 +1637,12 @@ final class ComponentsTest extends TestCase {
 		}
 		$checked = self::path_to( self::controls_of( 'checkbox' )[0]['control'], $scope, self::controls_of( 'checkbox' )[0]['control'], array( 'checked' ) );
 		$this->assertSame( 'var(--wp-admin-theme-color)', self::declared_in( Stylesheet::from_file( __DIR__ . '/Css/wp-admin/7.2.0.css' ), $checked, 'border-color' ) );
+		$old = Stylesheet::from_file( __DIR__ . '/Css/wp-admin/6.6.css' );
+		foreach ( self::controls_of( 'select' ) as $control ) {
+			$path = self::path_to( $control['control'], $scope, $control['control'], array( 'focus', 'focus-visible', '-moz-focusring' ) );
+			$this->assertSame( 'transparent', $old->value( $path, 'color' ), "wp-admin 6.6: {$control['name']}, focused in Firefox, has transparent words." );
+			$this->assertSame( '0 0 0 #0a4b78', $old->value( $path, 'text-shadow' ), "wp-admin 6.6: {$control['name']}, focused in Firefox, has its words drawn by a shadow." );
+		}
 	}
 
 	/**
@@ -1636,9 +1733,10 @@ final class ComponentsTest extends TestCase {
 					}
 					$text = self::text_color( self::dist(), $path );
 					$this->assertNotNull( $text, "$what: its text has a color." );
+					$alpha = self::opacity_on( self::dist(), $path, $what ) * self::alpha_of( (string) self::dist()->inherited_value( $path, 'color' ) );
 					foreach ( self::backgrounds( self::dist(), $path ) as $back ) {
-						$ratio = self::contrast( (string) $text, $back );
-						$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s on %s is %.2f:1.', $what, $text, $back, $ratio ) );
+						$ratio = self::contrast( self::over( (string) $text, $back, $alpha ), $back );
+						$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s at %.2f on %s is %.2f:1.', $what, $text, $alpha, $back, $ratio ) );
 						++$checked;
 					}
 				}
@@ -1685,23 +1783,85 @@ final class ComponentsTest extends TestCase {
 	private static function assert_words( array $path, string $what ): void {
 		$text = self::text_color( self::dist(), $path );
 		self::assertNotNull( $text, "$what: its words have a color from Mood Ring." );
+		$alpha = self::opacity_on( self::dist(), $path, $what ) * self::alpha_of( (string) self::dist()->inherited_value( $path, 'color' ) );
 		foreach ( self::backgrounds( self::dist(), $path ) as $back ) {
-			$ratio = self::contrast( (string) $text, $back );
-			self::assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s on %s is %.2f:1.', $what, $text, $back, $ratio ) );
+			$seen  = self::over( (string) $text, $back, $alpha );
+			$ratio = self::contrast( $seen, $back );
+			self::assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s at %.2f, so %s, on %s is %.2f:1.', $what, $text, $alpha, $seen, $back, $ratio ) );
 		}
+	}
+
+	/**
+	 * How opaque the last node of a path is: the product of the opacity of it and of everything
+	 * around it, since a parent's opacity fades all it holds. A filter on any of them is refused,
+	 * since the test cannot weigh one, and a word must not need one. Read where contrast is read
+	 * (the review of #26, follow-up 3). The background a word sits on is taken as opaque.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @param string     $what What it is, for the message.
+	 */
+	private static function opacity_on( Stylesheet $css, array $path, string $what ): float {
+		$alpha = 1.0;
+		for ( $depth = count( $path ); $depth > 0; $depth-- ) {
+			$at = array_slice( $path, 0, $depth );
+			self::assertContains( $css->value( $at, 'filter' ), array( null, 'none' ), "$what: no filter on it or around it." );
+			$opacity = $css->value( $at, 'opacity' );
+			if ( null === $opacity ) {
+				continue;
+			}
+			self::assertMatchesRegularExpression( '/^\d*\.?\d+%?$/', trim( $opacity ), "$what: an opacity the test can read, $opacity." );
+			$alpha *= str_ends_with( trim( $opacity ), '%' ) ? (float) $opacity / 100 : (float) $opacity;
+		}
+		return max( 0.0, min( 1.0, $alpha ) );
+	}
+
+	/**
+	 * The alpha a color carries in its own value: that of an eight- or four-digit hex, 0 for
+	 * transparent, and 1 otherwise. hexes() keeps only the color.
+	 *
+	 * @param string $value A value, with var() resolved.
+	 */
+	private static function alpha_of( string $value ): float {
+		if ( 'transparent' === strtolower( trim( $value ) ) ) {
+			return 0.0;
+		}
+		if ( preg_match( '/#([0-9a-f]{8}|[0-9a-f]{4})\b/i', $value, $m ) ) {
+			$hex = 8 === strlen( $m[1] ) ? substr( $m[1], 6, 2 ) : str_repeat( substr( $m[1], 3, 1 ), 2 );
+			return hexdec( $hex ) / 255;
+		}
+		return 1.0;
+	}
+
+	/**
+	 * A color laid over another at an alpha, as it is seen.
+	 *
+	 * @param string $top    The color on top.
+	 * @param string $bottom The color under it.
+	 * @param float  $alpha  How opaque the top one is.
+	 */
+	private static function over( string $top, string $bottom, float $alpha ): string {
+		$out = '#';
+		foreach ( array( 1, 3, 5 ) as $at ) {
+			$channel = $alpha * hexdec( substr( $top, $at, 2 ) ) + ( 1 - $alpha ) * hexdec( substr( $bottom, $at, 2 ) );
+			$out    .= str_pad( dechex( (int) round( $channel ) ), 2, '0', STR_PAD_LEFT );
+		}
+		return $out;
 	}
 
 	/**
 	 * A control's border is a gray at rest, and in every state it can be used in its border passes
 	 * 3:1 on what the control sits on, in every scheme: the background around it, or where Mood
-	 * Ring sets none, the surface, which is white (decision 23). A disabled control is left out, as
-	 * WCAG leaves it out, and so is a button, whose border is its fill's (issue 4, "Settled before
-	 * building": borders are 1px, and a control's border is at least 3:1 on its surface).
+	 * Ring sets none, both a white box and wp-admin's page gray, since a helper cannot know which
+	 * a product puts a field on. Its opacity is read. A disabled control is left out, as WCAG
+	 * leaves it out, and so is a button, whose border is its fill's (issue 4, "Settled before
+	 * building": borders are 1px and at least 3:1. "Settled after the first review": the border is
+	 * gray-40, because gray-30 is 2.85:1 on the page gray).
 	 */
-	public function test_a_controls_border_is_at_least_3_to_1_on_its_surface(): void {
+	public function test_a_controls_border_is_at_least_3_to_1_on_white_and_on_the_page(): void {
 		$grays = array_values( self::grays() );
 		foreach ( self::contexts() as $where => [ $scope ] ) {
-			$surface = array( strtolower( (string) self::dist()->custom_properties( $scope )['--moodring-surface'] ) );
 			foreach ( self::controls_of( 'text', 'textarea', 'select', 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
 					if ( in_array( 'disabled', $states, true ) ) {
@@ -1714,9 +1874,10 @@ final class ComponentsTest extends TestCase {
 					if ( array() === $states && ! $control['control']->hasAttribute( 'aria-invalid' ) && ! $control['control']->hasAttribute( 'checked' ) ) {
 						$this->assertContains( $border[0], $grays, "$what: the border at rest is a gray." );
 					}
-					foreach ( self::backgrounds( self::dist(), array_slice( $path, 0, -1 ), $surface ) as $back ) {
-						$ratio = self::contrast( $border[0], $back );
-						$this->assertGreaterThanOrEqual( 3.0, $ratio, sprintf( '%s: the border, %s, on %s is %.2f:1.', $what, $border[0], $back, $ratio ) );
+					$alpha = self::opacity_on( self::dist(), $path, $what ) * self::alpha_of( (string) self::dist()->value( $path, 'border-color' ) );
+					foreach ( self::backgrounds( self::dist(), array_slice( $path, 0, -1 ) ) as $back ) {
+						$ratio = self::contrast( self::over( $border[0], $back, $alpha ), $back );
+						$this->assertGreaterThanOrEqual( 3.0, $ratio, sprintf( '%s: the border, %s at %.2f, on %s is %.2f:1.', $what, $border[0], $alpha, $back, $ratio ) );
 					}
 				}
 			}
@@ -1960,5 +2121,384 @@ final class ComponentsTest extends TestCase {
 		};
 		$result = $expr();
 		return null !== $result && $result[1] && count( $tokens ) === $at ? $result[0] : null;
+	}
+
+	/**
+	 * Every control can take focus in every state but disabled, so a person on the keyboard can
+	 * reach and choose it: neither it nor anything around it is taken out of the page. Read as what
+	 * is allowed, alone and beside wp-admin: a display from the list below, visibility visible,
+	 * content-visibility visible or auto, and interactivity auto. A pill's radio is unseen and
+	 * lies over its label, and is held to this as every other control is (brief MR-04. Spec,
+	 * Accessibility. The review of #26, finding 4).
+	 */
+	public function test_every_control_can_take_focus_in_every_state_but_disabled(): void {
+		$scope    = self::contexts()['no scheme'][0];
+		$displays = array( null, 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'list-item' );
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::controls() as $control ) {
+				foreach ( self::scenarios( $control ) as $state => $states ) {
+					if ( in_array( 'disabled', $states, true ) ) {
+						continue;
+					}
+					$path = self::path_to( $control['control'], $scope, $control['control'], $states );
+					$what = "{$control['name']}, $state, $sheet";
+					$deep = count( $path );
+					for ( $depth = count( $scope ); $depth <= $deep; $depth++ ) {
+						$at    = array_slice( $path, 0, $depth );
+						$where = $deep === $depth ? 'itself' : 'around it, ' . $at[ $depth - 1 ]['tag'] . '.' . implode( '.', $at[ $depth - 1 ]['classes'] );
+						// An element around a control may give up its own box and keep what it holds.
+						$this->assertContains( $css->value( $at, 'display' ), $deep === $depth ? $displays : array_merge( $displays, array( 'contents' ) ), "$what: display, $where." );
+						$this->assertContains( $css->value( $at, 'content-visibility' ), array( null, 'visible', 'auto' ), "$what: content-visibility, $where." );
+						$this->assertContains( $css->value( $at, 'interactivity' ), array( null, 'auto' ), "$what: interactivity, $where." );
+					}
+					$this->assertContains( $css->inherited_value( $path, 'visibility' ), array( null, 'visible' ), "$what: visibility." );
+				}
+			}
+		}
+	}
+
+	/**
+	 * What a field row holds stacks or wraps at 320 pixels wide. Read over every element in every
+	 * row the helpers draw, as what is allowed: a display from the list below, and a flex row that
+	 * does not wrap, or a grid that flows by column, holds at most one item with words in it, such
+	 * as a box beside its label. So the pills wrap, and a multiselect's choices stack or wrap
+	 * (brief MR-04. Spec, Accessibility. The review of #26, finding 4).
+	 */
+	public function test_what_a_field_row_holds_stacks_or_wraps_at_320_pixels(): void {
+		$scope    = self::contexts()['no scheme'][0];
+		$displays = array( null, 'none', 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'contents', 'list-item' );
+		$checked  = 0;
+		foreach ( self::markups() as $markup => $form ) {
+			foreach ( $form->all( '//*[contains(concat(" ", normalize-space(@class), " "), " moodring-field ")]' ) as $row ) {
+				foreach ( self::and_inside( $row ) as $element ) {
+					$path    = self::path_to( $element, $scope );
+					$what    = "$markup: {$element->tagName}." . str_replace( ' ', '.', $element->getAttribute( 'class' ) );
+					$display = self::dist()->value( $path, 'display' );
+					$this->assertContains( $display, $displays, "$what: display $display." );
+					$items = 0;
+					foreach ( $element->childNodes as $child ) {
+						if ( $child instanceof DOMElement && '' !== trim( (string) $child->textContent ) ) {
+							++$items;
+						}
+					}
+					$in_a_line = false;
+					if ( in_array( $display, array( 'flex', 'inline-flex' ), true ) ) {
+						$direction = self::winning( self::dist(), $path, array( 'flex-flow', 'flex-direction' ) );
+						$wrap      = self::winning( self::dist(), $path, array( 'flex-flow', 'flex-wrap' ) );
+						$in_a_line = ! preg_match( '/\bcolumn/', $direction ?? '' ) && ! preg_match( '/\bwrap(?:-reverse)?\b/', str_replace( 'nowrap', '', $wrap ?? '' ) );
+					}
+					if ( in_array( $display, array( 'grid', 'inline-grid' ), true ) ) {
+						$in_a_line = 1 === preg_match( '/\bcolumn\b/', (string) self::winning( self::dist(), $path, array( 'grid', 'grid-auto-flow' ) ) );
+					}
+					if ( $in_a_line ) {
+						$this->assertLessThanOrEqual( 1, $items, "$what lays out $items items with words in one line that does not wrap." );
+					}
+					++$checked;
+				}
+			}
+		}
+		$this->assertGreaterThan( 50, $checked );
+	}
+
+	/**
+	 * The value of whichever of some properties is declared last in the cascade on the last node
+	 * of a path, var() resolved: a shorthand and its longhands, or two names a browser reads as
+	 * one, such as appearance and -webkit-appearance. The stand-in keeps each name apart.
+	 *
+	 * @param Stylesheet $css   The stylesheet.
+	 * @param array      $path  The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @param array      $names The properties.
+	 * @phpstan-param list<string> $names
+	 */
+	private static function winning( Stylesheet $css, array $path, array $names ): ?string {
+		$found = null;
+		foreach ( $css->matching_rules( $path ) as $rule ) {
+			foreach ( $rule['declarations'] as [ $name ] ) {
+				if ( in_array( $name, $names, true ) ) {
+					$found = $name;
+				}
+			}
+		}
+		return null === $found ? null : $css->value( $path, $found );
+	}
+
+	/**
+	 * Nothing a person can press is made smaller than its size: no scale, shrinking transform or
+	 * zoom on a control, the element that shows it, or anything around them, in any state, alone
+	 * and beside wp-admin. Read as what is allowed: scale none or 1, zoom normal or 1, and a
+	 * transform of translations and rotations alone (brief MR-04. Spec, Accessibility. The review
+	 * of #26, finding 4).
+	 */
+	public function test_nothing_a_person_presses_is_scaled_below_its_size(): void {
+		$scope = self::contexts()['no scheme'][0];
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::controls() as $control ) {
+				foreach ( self::scenarios( $control ) as $state => $states ) {
+					foreach ( array_unique( array( $control['control'], $control['shown'] ), SORT_REGULAR ) as $element ) {
+						$path = self::path_to( $element, $scope, $control['control'], $states );
+						$deep = count( $path );
+						for ( $depth = count( $scope ); $depth <= $deep; $depth++ ) {
+							$at   = array_slice( $path, 0, $depth );
+							$what = "{$control['name']}, $state, $sheet: " . $at[ $depth - 1 ]['tag'] . '.' . implode( '.', $at[ $depth - 1 ]['classes'] );
+							$this->assertContains( $css->value( $at, 'scale' ), array( null, 'none', '1', '1 1', '100%' ), "$what: scale." );
+							$this->assertContains( $css->value( $at, 'zoom' ), array( null, 'normal', 'reset', '1', '100%' ), "$what: zoom." );
+							$transform = (string) ( $css->value( $at, 'transform' ) ?? 'none' );
+							$this->assertMatchesRegularExpression( '/^(?:none|(?:\s*(?:translate|translateX|translateY|rotate)\([^()]*\))+)$/', trim( $transform ), "$what: transform $transform." );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * A toggle that is on is told from one that is off by more than color: its knob moves from
+	 * the start to the end, at least its own width, in every state and scheme. In forced colors,
+	 * where colors are the system's, that is all that tells them apart (spec, Accessibility:
+	 * meaning never by color alone. The review of #26, follow-up 2).
+	 */
+	public function test_a_toggles_knob_moves_to_the_end_when_it_is_on(): void {
+		$checked = 0;
+		foreach ( self::contexts() as $where => [ $scope ] ) {
+			foreach ( self::controls_of( 'toggle' ) as $control ) {
+				foreach ( self::scenarios( $control ) as $state => $states ) {
+					if ( in_array( 'checked', $states, true ) ) {
+						continue;
+					}
+					$what = "{$control['name']}, $state, in $where";
+					$off  = self::path_to( $control['shown'], $scope, $control['control'], $states );
+					$on   = self::path_to( $control['shown'], $scope, $control['control'], array_merge( $states, array( 'checked' ) ) );
+					if ( $control['control']->hasAttribute( 'checked' ) ) {
+						continue;
+					}
+					[ $from, $size ] = self::knob( $off, "$what, off" );
+					[ $to ]          = self::knob( $on, "$what, on" );
+					$this->assertGreaterThanOrEqual( $from + $size, $to, "$what: the knob is at {$from}px off and {$to}px on, and moves at least its width, {$size}px, toward the end." );
+					++$checked;
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $checked );
+	}
+
+	/**
+	 * Where a toggle's knob, its ::before, starts along the line, from the start of the track's
+	 * padding box, and its width. Read from the inset, inset-inline and their longhands, left and
+	 * right, the knob's width, the track's, and a translation. Fails where it cannot be read.
+	 *
+	 * @param array  $toggle The path to the toggle.
+	 * @phpstan-param list<Node> $toggle
+	 * @param string $what   What it is, for the message.
+	 * @return array{0: float, 1: float}
+	 */
+	private static function knob( array $toggle, string $what ): array {
+		$css   = self::dist();
+		$knob  = self::before( $toggle );
+		$track = self::px( $css->value( $toggle, 'inline-size' ) ) ?? self::px( $css->value( $toggle, 'width' ) ) ?? self::px( $css->value( $toggle, 'min-inline-size' ) );
+		$frame = self::px( $css->value( $toggle, 'border-width' ) ) ?? 0.0;
+		$size  = self::px( $css->value( $knob, 'inline-size' ) ) ?? self::px( $css->value( $knob, 'width' ) ) ?? self::px( $css->value( $knob, 'min-inline-size' ) );
+		self::assertNotNull( $track, "$what: the track has a width in pixels." );
+		self::assertNotNull( $size, "$what: the knob has a width in pixels." );
+		$side  = static function ( bool $start ) use ( $css, $knob ): ?float {
+			$names = $start ? array( 'inset', 'inset-inline', 'inset-inline-start', 'left' ) : array( 'inset', 'inset-inline', 'inset-inline-end', 'right' );
+			$found = null;
+			foreach ( $css->matching_rules( $knob ) as $rule ) {
+				foreach ( $rule['declarations'] as [ $name ] ) {
+					if ( in_array( $name, $names, true ) ) {
+						$found = $name;
+					}
+				}
+			}
+			if ( null === $found ) {
+				return null;
+			}
+			$parts = preg_split( '/\s+/', trim( (string) $css->value( $knob, $found ) ) );
+			$parts = false === $parts ? array() : $parts;
+			if ( 'inset' === $found ) {
+				$parts = array( $parts[3] ?? $parts[1] ?? $parts[0], $parts[1] ?? $parts[0] );
+				$parts = $start ? array( $parts[0] ) : array( $parts[1] );
+			} elseif ( 'inset-inline' === $found ) {
+				$parts = $start ? array( $parts[0] ) : array( $parts[1] ?? $parts[0] );
+			}
+			return self::px( $parts[0] ?? null );
+		};
+		$start = $side( true );
+		$end   = $side( false );
+		self::assertTrue( null !== $start || null !== $end, "$what: the knob's place along the line can be read." );
+		$at        = $start ?? ( (float) $track - 2 * $frame - (float) $size - (float) $end );
+		$translate = (string) ( $css->value( $knob, 'translate' ) ?? '' );
+		$transform = (string) ( $css->value( $knob, 'transform' ) ?? '' );
+		if ( preg_match( '/^(-?\d+(?:\.\d+)?)px/', trim( $translate ), $m ) ) {
+			$at += (float) $m[1];
+		}
+		if ( preg_match( '/translate(?:X)?\(\s*(-?\d+(?:\.\d+)?)px/', $transform, $m ) ) {
+			$at += (float) $m[1];
+		}
+		return array( $at, (float) $size );
+	}
+
+	/**
+	 * A control whose field has an error keeps the error red on its border in every state but
+	 * disabled: hovered, pressed, focused and checked, alone and beside wp-admin. A pill shows it
+	 * on its label (issue 4, "Settled after the first review").
+	 */
+	public function test_an_invalid_control_keeps_its_red_border_in_every_state_but_disabled(): void {
+		$red     = self::statuses()['error'];
+		$checked = 0;
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::contexts() as $where => [ $scope ] ) {
+				foreach ( self::controls_of( 'text', 'textarea', 'select', 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
+					if ( 'true' !== $control['control']->getAttribute( 'aria-invalid' ) ) {
+						continue;
+					}
+					foreach ( self::scenarios( $control ) as $state => $states ) {
+						if ( in_array( 'disabled', $states, true ) ) {
+							continue;
+						}
+						$path = self::path_to( $control['shown'], $scope, $control['control'], $states );
+						$this->assertSame( array( $red ), self::hexes( (string) $css->value( $path, 'border-color' ) ), "{$control['name']}, $state, in $where, $sheet: the border is the error red." );
+						++$checked;
+					}
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $checked );
+	}
+
+	/**
+	 * A control's border at rest is gray-40, #787c82, in every scheme, alone and beside wp-admin:
+	 * every text field, select, checkbox, radio, toggle and pill whose field has no error and
+	 * that is not ticked (issue 4, "Settled after the first review", which replaces gray-30).
+	 */
+	public function test_a_controls_border_at_rest_is_gray_40(): void {
+		$gray    = self::grays()['40'] ?? '';
+		$checked = 0;
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::contexts() as $where => [ $scope ] ) {
+				foreach ( self::controls_of( 'text', 'textarea', 'select', 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
+					if ( $control['control']->hasAttribute( 'aria-invalid' ) || $control['control']->hasAttribute( 'checked' ) ) {
+						continue;
+					}
+					$path = self::path_to( $control['shown'], $scope, $control['control'] );
+					$this->assertSame( array( $gray ), self::hexes( (string) $css->value( $path, 'border-color' ) ), "{$control['name']}, at rest, in $where, $sheet: the border is gray-40." );
+					++$checked;
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $checked );
+	}
+
+	/**
+	 * A select shows the browser's own arrow, the same on every WordPress version: no background
+	 * image, which is how wp-admin draws its arrow, and an appearance that is not none. A browser
+	 * reads appearance, -webkit-appearance and -moz-appearance as one property, so whichever wins
+	 * is read. In every state, alone and beside wp-admin (issue 4, "Settled after the first
+	 * review" and "Settled after round two").
+	 */
+	public function test_a_select_shows_the_browsers_own_arrow(): void {
+		$scope = self::contexts()['no scheme'][0];
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::controls_of( 'select' ) as $control ) {
+				foreach ( self::scenarios( $control ) as $state => $states ) {
+					$path = self::path_to( $control['control'], $scope, $control['control'], $states );
+					$what = "{$control['name']}, $state, $sheet";
+					$this->assertContains( $css->value( $path, 'background-image' ), array( null, 'none' ), "$what: no arrow drawn as a background image." );
+					$this->assertContains( self::winning( $css, $path, array( 'appearance', '-webkit-appearance', '-moz-appearance' ) ), array( null, 'auto', 'menulist', 'menulist-button' ), "$what: the browser draws its arrow." );
+				}
+			}
+		}
+	}
+
+	/**
+	 * An error's words are dark and bold, and the red is on the border: the error line's words are
+	 * a gray or the dark text, never a status color, and their weight is 600 or more, in every
+	 * scheme (issue 4, "Settled after the first review").
+	 */
+	public function test_an_errors_words_are_dark_and_bold(): void {
+		$dark    = array_merge( array_values( self::grays() ), array( strtolower( (string) self::tokens( 'palette' )['text']['dark'] ) ) );
+		$checked = 0;
+		foreach ( self::contexts() as $where => [ $scope ] ) {
+			foreach ( self::markups()['every field with an error']->all( '//*[contains(concat(" ", normalize-space(@class), " "), " moodring-field__error ")]' ) as $error ) {
+				$path = self::path_to( $error, $scope );
+				$text = (string) self::text_color( self::dist(), $path );
+				$this->assertContains( $text, $dark, "An error's words in $where are dark, not $text." );
+				$weight = (string) self::dist()->inherited_value( $path, 'font-weight' );
+				$this->assertTrue( in_array( $weight, array( 'bold', 'bolder' ), true ) || ( is_numeric( $weight ) && (int) $weight >= 600 ), "An error's words in $where are bold, not $weight." );
+				++$checked;
+			}
+		}
+		$this->assertGreaterThan( 0, $checked );
+	}
+
+	/**
+	 * A disabled choice's label is gray, with no pointer: the label of a disabled checkbox or
+	 * radio, a multiselect's and a radio field's choices, a single checkbox's row and the box to
+	 * inherit, takes the same words' color as a disabled text field, in every element of it with
+	 * words, and a cursor that is not a pointer. Hovering it changes nothing. Checked or not, in
+	 * every scheme (issue 4, "Settled after the first review": "a disabled control's words are
+	 * grays covers the label beside a checkbox or a radio").
+	 */
+	public function test_a_disabled_choices_label_is_gray_with_no_pointer(): void {
+		$checked = 0;
+		foreach ( self::contexts() as $where => [ $scope ] ) {
+			$field    = self::controls_of( 'text' )[0]['control'];
+			$disabled = self::text_color( self::dist(), self::path_to( $field, $scope, $field, array( 'disabled' ) ) );
+			$this->assertContains( $disabled, array_values( self::grays() ), "A disabled text field's words in $where are a gray." );
+			foreach ( self::markups() as $markup => $form ) {
+				foreach ( $form->all( '//input[@type="checkbox" or @type="radio"]' ) as $input ) {
+					if ( ! in_array( self::kind( $input ), array( 'checkbox', 'radio' ), true ) ) {
+						continue;
+					}
+					foreach ( $form->labels_of( $input ) as $label ) {
+						foreach ( array( array( 'disabled' ), array( 'disabled', 'checked' ) ) as $states ) {
+							$state = implode( ' and ', $states );
+							foreach ( self::and_inside( $label ) as $element ) {
+								$path = self::path_to( $element, $scope, $input, $states );
+								// The hover is on the label, where a pointer would be.
+								$hovered = self::hovered_at( $path, count( $scope ) + self::depth_of( $label ) );
+								$what    = "$markup: the label of " . $input->getAttribute( 'id' ) . ", $state, in $where: {$element->tagName}." . str_replace( ' ', '.', $element->getAttribute( 'class' ) );
+								$this->assertSame( self::computed( self::dist(), $path ), self::computed( self::dist(), $hovered ), "$what: hovering changes nothing." );
+								$this->assertSame( self::dist()->inherited_value( $path, 'color' ), self::dist()->inherited_value( $hovered, 'color' ), "$what: hovering leaves its words' color." );
+								if ( $element->isSameNode( $label ) ) {
+									$this->assertContains( self::dist()->inherited_value( $path, 'cursor' ), array( null, 'auto', 'default', 'not-allowed' ), "$what: no pointer." );
+								}
+								if ( ! self::has_words( $element ) ) {
+									continue;
+								}
+								$this->assertSame( $disabled, self::text_color( self::dist(), $path ), "$what: its words are the disabled gray." );
+								++$checked;
+							}
+						}
+					}
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $checked );
+	}
+
+	/**
+	 * A path with one of its nodes hovered as well, and everything around it, as in a browser.
+	 *
+	 * @param array $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @param int   $at   The node to hover.
+	 * @return list<Node>
+	 */
+	private static function hovered_at( array $path, int $at ): array {
+		return array_merge( self::with_states( array_slice( $path, 0, $at + 1 ), array( 'hover' ) ), array_slice( $path, $at + 1 ) );
+	}
+
+	/**
+	 * How deep an element sits below the body, the body's children at 0.
+	 *
+	 * @param DOMElement $element The element.
+	 */
+	private static function depth_of( DOMElement $element ): int {
+		$depth = -1;
+		for ( $node = $element; $node instanceof DOMElement && 'body' !== $node->tagName; $node = $node->parentNode ) {
+			++$depth;
+		}
+		return $depth;
 	}
 }

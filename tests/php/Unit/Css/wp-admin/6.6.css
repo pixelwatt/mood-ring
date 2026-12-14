@@ -2,7 +2,8 @@
  * wp-admin's own rules that reach the markup Mood Ring's helpers draw: src/wp-admin/css/forms.css
  * and src/wp-admin/css/common.css in wordpress-develop, at the 6.6 tag, read on 14 December 2026.
  * Written by a script, not by hand: each rule kept has a selector the CSS stand-in can read that
- * matches an element the native renderer draws, or a button, in some state. Left out, because the
+ * matches an element the native renderer draws, or a button, in some state. One rule was added by
+ * hand afterwards, marked where it stands: Firefox's select:-moz-focusring. Left out, because the
  * stand-in cannot weigh them: every rule inside an at-rule, such as wp-admin's small screens at
  * 782px, every !important declaration, every font shorthand, and every selector the stand-in
  * cannot read. GPL-2.0-or-later, as WordPress is.
@@ -195,6 +196,12 @@ input[type="radio"]:disabled {
 	text-shadow: 0 1px 0 #fff;
 	cursor: default;
 	transform: none;
+}
+
+/* forms.css, line 366. Added by hand after the script, once the stand-in could read it (the review of #26, finding 2) */
+.wp-core-ui select:-moz-focusring {
+	color: transparent;
+	text-shadow: 0 0 0 #0a4b78;
 }
 
 /* forms.css */

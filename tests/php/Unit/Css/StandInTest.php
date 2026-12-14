@@ -128,6 +128,23 @@ final class StandInTest extends TestCase {
 	}
 
 	/**
+	 * Firefox's :-moz-focusring is read as a state of its own, as wp-admin 6.6 writes it on a
+	 * select, so that a rule of wp-admin's that only Firefox applies is weighed and not dropped
+	 * (the review of #26, finding 2).
+	 */
+	public function test_moz_focusring_is_a_state_of_its_own(): void {
+		$select = static fn ( array $states ): array => array_merge( self::scoped( 'x' ), array( Stylesheet::node( 'select', array(), array(), array_values( array_map( 'strval', $states ) ) ) ) );
+		$this->assertTrue( Stylesheet::matches( '.s select:-moz-focusring', $select( array( 'focus', 'focus-visible', '-moz-focusring' ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s select:-moz-focusring', $select( array( 'focus', 'focus-visible' ) ) ) );
+		$this->assertFalse( Stylesheet::matches( '.s select:-moz-focusring', $select( array( 'focus' ) ) ) );
+		$this->assertSame( array( 0, 2, 1 ), Stylesheet::specificity( '.s select:-moz-focusring' ) );
+		$css = new Stylesheet( '.s select { color: red; } .s select:-moz-focusring { color: transparent; text-shadow: 0 0 0 blue; }' );
+		$this->assertSame( 'transparent', $css->value( $select( array( 'focus', '-moz-focusring' ) ), 'color' ) );
+		$this->assertSame( '0 0 0 blue', $css->value( $select( array( 'focus', '-moz-focusring' ) ), 'text-shadow' ) );
+		$this->assertSame( 'red', $css->value( $select( array( 'focus' ) ), 'color' ) );
+	}
+
+	/**
 	 * A label inside the scope, with the siblings given before it.
 	 *
 	 * @param array $before The siblings before it, the nearest last.
