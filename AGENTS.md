@@ -58,11 +58,12 @@ Each of these comes from `docs/spec.md`.
 5. **Schemes.** The lead family is the only one on buttons, links, selected controls and focus rings. Support families never mark a state. Fills are step 600 with white text.
 6. **Status.** A state uses a status color with an icon or words as well. Destructive actions use the error red.
 7. **One mixin per component.** It is output under Mood Ring's class and again under CMB2's selector, so the two cannot drift.
-8. **Class names** are block, element and modifier with the `moodring-` prefix. One class per selector, no IDs, no `!important`, and logical properties. The CMB2 adapter is the one place that may match longer selectors.
+8. **Class names** are block, element and modifier with the `moodring-` prefix. A selector is the scope class, then one or two of Mood Ring's classes with at most one state among them, and a pseudo-element where one is needed: 0,4,1 at most. No element names, no IDs, no `!important`, and logical properties. The CMB2 adapter is the one place that may match longer selectors.
 9. **No JavaScript** in version 1.
 10. **Accessibility is built into the helpers.** A label is tied to its control, a description and an error are tied to it, a required field says so in words, and every control is at least 24 by 24 pixels with a visible focus ring. The target is WCAG 2.2 AA.
 11. **PHP 8.1 and WordPress 6.6** are the floors. The entry file that every copy carries is the one exception: PHP 7.4 must be able to read it, and it does nothing below 8.1. Escape everything a helper prints.
 12. **Nothing names a product** outside `tokens/schemes.json`.
+13. **Beside wp-admin.** Wherever wp-admin styles a state of a control, Mood Ring's rule for that state sets the property itself, not only a token. A control carries Mood Ring's own classes and none of wp-admin's styling classes.
 
 ## How work is done
 

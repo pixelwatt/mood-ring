@@ -18,5 +18,6 @@ While you build:
 - Work on the branch `brief/<issue number>-<short-name>`. Keep to the brief.
 - Think about the failure first: two copies of different versions on one site, a copy in the theme and a copy in a plugin, a site on a PHP version that is too old, a product that loads late. Write the code so that the unsafe path does not exist, not so that it is checked for.
 - Do not write the tests for your own code, beyond what you need to see it run. The `test-writer` agent writes them from the brief and the spec.
+- Before you push, read your own list of choices again. Most are yours: a name inside the code, which gray a border takes, how a mixin is split. A choice is not yours when it decides a case that no rule in the brief, the spec or Rob's answers covers, and a product or a person at the screen would get a different result depending on it: what a helper accepts or refuses, what it returns, or what is drawn for a state nobody settled. Post each of those on the issue as a question, with your recommendation, and stop until it is answered. Listing it as a choice is not asking.
 
 When you finish, run `composer check` and `npm run check`, and say in the pull request which checks ran, which could not run in this session, and every choice you made that the spec did not make.
