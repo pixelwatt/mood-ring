@@ -32,10 +32,16 @@
  *   sandbox  a value to define WP_SANDBOX_SCRAPING as at the start of the request, before any plugin
  *            is included, as core's wp_start_scraping_edited_file_errors() does on the file editors'
  *            loopback request
+ *   fire     a list of hooks fired at the start of the request, before any plugin is included. Core
+ *            never fires pre_uninstall_plugin there: this shows what the hook does where it is not
+ *            expected
  *
  * A copy may also carry sandbox: a value to define WP_SANDBOX_SCRAPING as just before its entry file
  * is included, unless it is defined already, as core's plugin_sandbox_scrape() does before it includes
  * a plugin in order to activate it.
+ * A copy may also carry fire: a list of hooks fired, in order, just before its entry file is included.
+ * pre_uninstall_plugin is fired with the arguments core's uninstall_plugin() gives it, before it
+ * includes the main file of a plugin that registered an uninstall hook and has no uninstall.php.
  *
  * @package MoodRing
  */
@@ -378,6 +384,19 @@ register_shutdown_function(
 );
 
 /**
+ * Fires a hook from outside Mood Ring, with the arguments core gives it.
+ *
+ * @param string $hook The hook.
+ */
+function moodring_site_fire( string $hook ): void {
+	if ( 'pre_uninstall_plugin' === $hook ) {
+		do_action( $hook, 'product/product.php', array( 'product/product.php' => array( 'Product', 'uninstall' ) ) );
+		return;
+	}
+	do_action( $hook, 'product/product.php' );
+}
+
+/**
  * Includes one copy's entry file and announces the copy, as a product does.
  *
  * @param array<string, mixed> $copy The copy.
@@ -387,6 +406,9 @@ register_shutdown_function(
 function moodring_site_announce( array $copy ): void {
 	$major = (int) ( $copy['major'] ?? 1 );
 	$entry = ( $copy['entry'] ?? $copy['folder'] ) . '/mood-ring.php';
+	foreach ( $copy['fire'] ?? array() as $hook ) {
+		moodring_site_fire( (string) $hook );
+	}
 	if ( array_key_exists( 'sandbox', $copy ) && ! defined( 'WP_SANDBOX_SCRAPING' ) ) {
 		define( 'WP_SANDBOX_SCRAPING', $copy['sandbox'] );
 	}
@@ -459,6 +481,10 @@ if ( isset( $moodring_scenario['autoload'] ) ) {
 // The file editors' loopback request defines the constant before any plugin is included.
 if ( array_key_exists( 'sandbox', $moodring_scenario ) ) {
 	define( 'WP_SANDBOX_SCRAPING', $moodring_scenario['sandbox'] );
+}
+
+foreach ( $moodring_scenario['fire'] ?? array() as $moodring_hook ) {
+	moodring_site_fire( (string) $moodring_hook );
 }
 
 // WordPress includes the plugins, then fires plugins_loaded, then includes the theme's

@@ -2491,4 +2491,845 @@ final class LoaderTest extends TestCase {
 		$this->assertReports( $result, array() );
 		$this->assertSame( array( array( 'mood-ring-1', $copy['address'] . '/dist/mood-ring.css', $stated[1] ) ), $result['registered'] );
 	}
+
+	/*
+	 * Issue #19: the request that uninstalls a plugin, the folder in every report, arguments that
+	 * are nothing but slashes, what src/boot.php may return, and the labels a version may carry.
+	 */
+
+	/**
+	 * The hook core's uninstall_plugin() fires before it includes the main file of a plugin that
+	 * registered an uninstall hook and has no uninstall.php.
+	 */
+	private const UNINSTALL = 'pre_uninstall_plugin';
+
+	/**
+	 * A copy announced late, after the given hooks have fired.
+	 *
+	 * @param array{folder: string, address: string} $copy  The copy.
+	 * @param array<int, string>                     $fire  The hooks fired just before its entry file is included.
+	 * @param array<string, mixed>                   $extra Anything else the copy carries, such as sandbox.
+	 * @return array<string, mixed>
+	 */
+	private static function late( array $copy, array $fire = array(), array $extra = array() ): array {
+		return $extra + array( 'fire' => $fire ) + self::placed( $copy, 'late' );
+	}
+
+	/**
+	 * How WP_SANDBOX_SCRAPING stands on the uninstall request: not defined, defined false or 0, or
+	 * defined true.
+	 *
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function sandbox_states(): array {
+		return array(
+			'the constant not defined' => array( array() ),
+			'the constant false'       => array( array( 'sandbox' => false ) ),
+			'the constant 0'           => array( array( 'sandbox' => 0 ) ),
+			'the constant true'        => array( array( 'sandbox' => true ) ),
+		);
+	}
+
+	/**
+	 * Once pre_uninstall_plugin has fired, a late copy is ignored and not reported: alone, nothing
+	 * loads, and beside an older copy announced on time, the older one runs though the late one is
+	 * newer. Nothing is passed to esc_html(). This holds whatever WP_SANDBOX_SCRAPING says (#19,
+	 * "Settled", Uninstall (1). Decision 19).
+	 *
+	 * @dataProvider sandbox_states
+	 *
+	 * @param array<string, mixed> $sandbox How the constant stands.
+	 */
+	public function test_once_wordpress_begins_to_uninstall_a_plugin_a_late_copy_is_ignored_and_not_reported( array $sandbox ): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$late  = $this->copy( 'late', '1.9.0' );
+
+		$beside = $this->request(
+			array(
+				'copies'   => array( self::placed( $older, 'plugin' ), self::late( $late, array( self::UNINSTALL ), $sandbox ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertSame( 1, $beside['did'][ self::UNINSTALL ] ?? 0, 'The stand-in fired the hook.' );
+		$this->assertNewerRan( $beside, $older, $late );
+		$this->assertReports( $beside, array() );
+		$this->assertSame( array(), $beside['escaped'], 'Nothing is escaped for a copy that is not reported.' );
+
+		$alone = $this->request(
+			array(
+				'copies'   => array( self::late( $late, array( self::UNINSTALL ), $sandbox ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertNothingLoaded( $alone );
+		$this->assertSame( array(), $alone['registered'] );
+		$this->assertSame( array( $late['folder'] . '/mood-ring.php' ), array_map( 'realpath', self::included_from( $alone, $late['folder'] ) ), 'Of the late copy, only its entry file is read.' );
+		$this->assertReports( $alone, array() );
+		$this->assertSame( array(), $alone['escaped'] );
+	}
+
+	/**
+	 * Hooks that are not the one core fires before it uninstalls: the ones it fires next to it, the
+	 * one fired for the plugin's own uninstall hook, and names that differ by a letter.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function other_hooks(): array {
+		$named = array();
+		foreach ( array( 'delete_plugin', 'deleted_plugin', 'uninstall_product/product.php', 'activate_plugin', 'activated_plugin', 'deactivate_plugin', 'pre_uninstall_plugins', 'uninstall_plugin', 'pre_install_plugin' ) as $hook ) {
+			$named[ $hook ] = array( $hook );
+		}
+		return $named;
+	}
+
+	/**
+	 * Without pre_uninstall_plugin, a late copy is reported as before, whatever else has fired: only
+	 * that hook says the request uninstalls a plugin (#19, Uninstall (1). Decision 19: "Any other
+	 * late copy is reported").
+	 *
+	 * @dataProvider other_hooks
+	 *
+	 * @param string $hook A hook that is not pre_uninstall_plugin.
+	 */
+	public function test_without_pre_uninstall_plugin_a_late_copy_is_reported_whatever_else_has_fired( string $hook ): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$late  = $this->copy( 'late', '1.9.0' );
+
+		$result = $this->request(
+			array(
+				'copies'   => array( self::placed( $older, 'plugin' ), self::late( $late, array( $hook ) ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertSame( 1, $result['did'][ $hook ] ?? 0, 'The stand-in fired ' . $hook );
+		$this->assertNewerRan( $result, $older, $late );
+		$this->assertReports( $result, array( array( self::esc( $late['folder'] ), 'after_setup_theme' ) ) );
+	}
+
+	/**
+	 * On one request, a late copy announced before pre_uninstall_plugin fires is reported, and every
+	 * late copy announced after it is not, the first and the ones after: the hook is read as each
+	 * late copy is announced, and stays fired to the end of the request (#29, consequences 1 and 2).
+	 */
+	public function test_a_late_copy_is_reported_only_if_announced_before_the_uninstall_hook_fires(): void {
+		$older  = $this->copy( 'older', '1.1.0' );
+		$before = $this->copy( 'before', '1.8.0' );
+		$during = $this->copy( 'during', '1.9.0' );
+		$after  = $this->copy( 'after', '1.7.0' );
+
+		$result = $this->request(
+			array(
+				'copies'   => array(
+					self::placed( $older, 'plugin' ),
+					self::late( $before ),
+					self::late( $during, array( self::UNINSTALL ) ),
+					self::late( $after ),
+				),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertRan( $result, $older );
+		$this->assertReports( $result, array( array( self::esc( $before['folder'] ), 'after_setup_theme' ) ) );
+	}
+
+	/**
+	 * A bad argument is reported once pre_uninstall_plugin has fired, on time or late, with
+	 * WP_SANDBOX_SCRAPING true as well: only a late copy goes unreported (#29, "For the test-writer",
+	 * change 1. Decision 19).
+	 */
+	public function test_once_wordpress_begins_to_uninstall_a_plugin_a_bad_argument_is_still_reported(): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$bad   = $this->copy( 'bad', '1.9.0' );
+
+		foreach ( array( array(), array( 'sandbox' => true ) ) as $sandbox ) {
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						self::placed( $older, 'plugin' ),
+						array(
+							'folder'  => $bad['folder'] . '/',
+							'address' => '',
+							'entry'   => $bad['folder'],
+						) + self::late( $bad, array( self::UNINSTALL ), $sandbox ),
+						array(
+							'folder'  => 7,
+							'address' => $bad['address'],
+							'entry'   => $bad['folder'],
+						) + self::late( $bad ),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertNewerRan( $result, $older, $bad );
+			$this->assertReports(
+				$result,
+				array(
+					array( self::quoted( $bad['folder'] . '/' ), '""' ),
+					array( 'integer', self::quoted( $bad['address'] ) ),
+				)
+			);
+		}
+	}
+
+	/**
+	 * Where pre_uninstall_plugin has fired before any plugin is included, which core never does, the
+	 * newest copy announced on time is still chosen, and a bad argument, a folder that lacks a file
+	 * and a refused version are reported as before. Only the late copy is not (#29, change 1:
+	 * "Elsewhere the hook changes nothing").
+	 */
+	public function test_the_uninstall_hook_changes_nothing_but_the_report_for_a_late_copy(): void {
+		$older   = $this->copy( 'older', '1.1.0' );
+		$newer   = $this->copy( 'newer', '1.2.0' );
+		$refused = $this->copy( 'refused', '2.0.0' );
+		$broken  = $this->copy( 'broken', '1.8.0' );
+		$late    = $this->copy( 'late', '1.9.0' );
+		unlink( $broken['folder'] . '/src/boot.php' );
+
+		$result = $this->request(
+			array(
+				'copies'   => array(
+					self::placed( $older, 'plugin' ),
+					self::placed( $refused, 'plugin' ),
+					self::placed( $broken, 'plugin' ),
+					array(
+						'folder'   => 'a-folder-for-a-bad-address',
+						'address'  => null,
+						'entry'    => $older['folder'],
+						'position' => 'plugin',
+						'major'    => 1,
+					),
+					self::placed( $newer, 'theme' ),
+					self::placed( $late, 'late' ),
+				),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+				'fire'     => array( self::UNINSTALL ),
+			)
+		);
+
+		$this->assertNewerRan( $result, $newer, $older );
+		$this->assertCount( 3, $result['reports'], var_export( $result['reports'], true ) );
+		$this->reportFor( $result, $refused['folder'] );
+		$this->reportFor( $result, $broken['folder'] );
+		$this->reportFor( $result, 'a-folder-for-a-bad-address' );
+		foreach ( $result['reports'] as $report ) {
+			$this->assertStringNotContainsString( self::esc( $late['folder'] ), (string) $report['message'] );
+		}
+
+		// A chosen copy whose src/boot.php returns no function is reported there too.
+		$chosen = $this->copy( 'chosen', '1.9.0' );
+		self::boot( $chosen, 'return null;' );
+		$boot = $this->request(
+			array(
+				'copies'   => array( self::placed( $chosen, 'plugin' ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+				'fire'     => array( self::UNINSTALL ),
+			)
+		);
+		$this->assertNothingLoaded( $boot );
+		$this->assertReports( $boot, array( array( self::esc( $chosen['folder'] ), self::quoted( '1.9.0' ) ) ) );
+	}
+
+	/**
+	 * What a folder may end in: one or more slashes and backslashes, in any mix.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function folder_endings(): array {
+		return array(
+			'a slash'                  => array( '/' ),
+			'a backslash'              => array( '\\' ),
+			'two slashes'              => array( '//' ),
+			'two backslashes'          => array( '\\\\' ),
+			'slashes and backslashes'  => array( '/\\/' ),
+			'backslashes then slashes' => array( '\\\\//' ),
+		);
+	}
+
+	/**
+	 * A late copy is reported with its folder trimmed of every slash and backslash at its end: the
+	 * message is the one made for the same folder given without them, and the trimmed folder is
+	 * what esc_html() was given (#19, "Settled", The folder in a report (2) and A trailing backslash
+	 * (6). Decision 19).
+	 *
+	 * @dataProvider folder_endings
+	 *
+	 * @param string $ending What the folder ends in.
+	 */
+	public function test_the_late_report_names_the_folder_without_what_it_ends_in( string $ending ): void {
+		$older    = $this->copy( 'older', '1.1.0' );
+		$late     = $this->copy( 'late', '1.9.0' );
+		$messages = array();
+		foreach ( array( '', $ending ) as $given ) {
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						self::placed( $older, 'plugin' ),
+						array(
+							'folder' => $late['folder'] . $given,
+							'entry'  => $late['folder'],
+						) + self::late( $late ),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertNewerRan( $result, $older, $late );
+			$this->assertReports( $result, array( array( self::esc( $late['folder'] ), 'after_setup_theme' ) ) );
+			$this->assertContains( $late['folder'], $result['escaped'], 'esc_html() was given the trimmed folder.' );
+			$this->assertNotContains( $late['folder'] . $given, '' === $given ? array() : $result['escaped'], 'esc_html() was not given the folder as it was given.' );
+			$messages[] = $result['reports'][0]['message'];
+		}
+		$this->assertSame( $messages[0], $messages[1], 'The late report is the same with ' . $ending . ' at the folder\'s end as without.' );
+	}
+
+	/**
+	 * Every report that names a copy's folder, of each kind, is the same whatever slashes and
+	 * backslashes the folder ends in: a refused version, a folder that lacks src/boot.php, a folder
+	 * that lacks mood-ring.php, a chosen copy whose src/boot.php returns no function, and a late copy
+	 * (#19, (2) and (6). Decision 19: "a report names the copy's folder without a trailing slash").
+	 */
+	public function test_every_report_that_names_a_folder_names_it_without_what_it_ends_in(): void {
+		$refused = $this->copy( 'refused', '2.0.0' );
+		$broken  = $this->copy( 'broken', '1.8.0' );
+		$chosen  = $this->copy( 'chosen', '1.9.0' );
+		$late    = $this->copy( 'late', '1.9.0' );
+		$older   = $this->copy( 'older', '1.1.0' );
+		$empty   = self::$sandbox . '/empty/mood-ring';
+		mkdir( $empty . '/src', 0777, true );
+		$empty = (string) realpath( $empty );
+		unlink( $broken['folder'] . '/src/boot.php' );
+		self::boot( $chosen, 'return null;' );
+
+		$kinds = array(
+			'refused' => array( $refused['folder'], $refused['folder'], 'plugin', array() ),
+			'broken'  => array( $broken['folder'], $broken['folder'], 'plugin', array() ),
+			'empty'   => array( $empty, $older['folder'], 'plugin', array() ),
+			'chosen'  => array( $chosen['folder'], $chosen['folder'], 'plugin', array() ),
+			'late'    => array( $late['folder'], $late['folder'], 'late', array( self::placed( $older, 'plugin' ) ) ),
+		);
+		foreach ( $kinds as $kind => [ $folder, $entry, $position, $others ] ) {
+			$messages = array();
+			foreach ( array( '', '/', '\\', '//\\', '\\/' ) as $ending ) {
+				$result = $this->request(
+					array(
+						'copies'   => array_merge(
+							$others,
+							array(
+								array(
+									'folder'   => $folder . $ending,
+									'address'  => 'https://example.test/' . $kind . '/mood-ring/',
+									'entry'    => $entry,
+									'position' => $position,
+									'major'    => 1,
+								),
+							)
+						),
+						'products' => array( self::product() ),
+						'screen'   => self::MARKED,
+					)
+				);
+				$this->assertCount( 1, $result['reports'], $kind . ' with ' . $ending . ': ' . var_export( $result['reports'], true ) );
+				$this->assertStringContainsString( 'the copy in ' . self::esc( $folder ) . ',', (string) $result['reports'][0]['message'], $kind . ' with ' . $ending );
+				$messages[ $ending ] = $result['reports'][0]['message'];
+			}
+			$this->assertCount( 1, array_unique( $messages ), 'The ' . $kind . ' report is the same whatever the folder ends in: ' . var_export( $messages, true ) );
+		}
+	}
+
+	/**
+	 * The bad-argument report shows the folder and the address as they were given, slashes and
+	 * backslashes at the end included, and esc_html() is given them as they were given (#19, (2):
+	 * "The bad-argument report still shows the folder and the address as they were given").
+	 */
+	public function test_the_bad_argument_report_shows_the_folder_and_the_address_as_given(): void {
+		$bad   = $this->copy( 'bad', '1.9.0' );
+		$good  = $this->copy( 'good', '1.1.0' );
+		$cases = array(
+			array( $bad['folder'] . '/', '' ),
+			array( $bad['folder'] . '\\', null ),
+			array( $bad['folder'] . '//\\', '/' ),
+			array( '', $bad['address'] . '/' ),
+			array( '\\', $bad['address'] . '//' ),
+			array( 7, $bad['address'] . '/' ),
+		);
+		foreach ( $cases as [ $folder, $address ] ) {
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						self::placed( $good, 'plugin' ),
+						array(
+							'folder'   => $folder,
+							'address'  => $address,
+							'entry'    => $bad['folder'],
+							'position' => 'plugin',
+							'major'    => 1,
+						),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertNewerRan( $result, $good, $bad );
+			$shown = array();
+			foreach ( array( $folder, $address ) as $value ) {
+				if ( is_string( $value ) ) {
+					$shown[] = self::quoted( $value );
+					$this->assertContains( $value, $result['escaped'], 'esc_html() was given ' . $value . ' as it was given.' );
+				}
+			}
+			$this->assertReports( $result, array( $shown ) );
+			if ( is_string( $folder ) && is_string( $address ) ) {
+				$this->assertStringContainsString( self::quoted( $folder ) . ' as the folder and ' . self::quoted( $address ) . ' as the address', (string) $result['reports'][0]['message'] );
+			}
+		}
+	}
+
+	/**
+	 * Folders that are nothing but slashes and backslashes.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function slash_only_folders(): array {
+		$named = array();
+		foreach ( array( '/', '//', '\\', '\\\\', '/\\/', '\\\\//' ) as $folder ) {
+			$named[ 'a folder of ' . $folder ] = array( $folder );
+		}
+		return $named;
+	}
+
+	/**
+	 * A folder that is empty once the slashes and backslashes at its end are trimmed is a bad
+	 * argument: reported once, as the call is made, showing the folder as it was given. Nothing is
+	 * recorded for it, so no file is read from it and there is no report at the choice. Beside a
+	 * sound copy, that copy runs (Rob on #19, "Settled after the build").
+	 *
+	 * @dataProvider slash_only_folders
+	 *
+	 * @param string $folder The folder given.
+	 */
+	public function test_a_folder_that_is_nothing_but_slashes_is_a_bad_argument( string $folder ): void {
+		$bad  = $this->copy( 'bad', '1.9.0' );
+		$good = $this->copy( 'good', '1.1.0' );
+		$says = array( self::quoted( $folder ) . ' as the folder and ' . self::quoted( $bad['address'] ) . ' as the address', 'string', 'empty' );
+		$copy = array(
+			'folder'   => $folder,
+			'address'  => $bad['address'],
+			'entry'    => $bad['folder'],
+			'position' => 'plugin',
+			'major'    => 1,
+		);
+
+		$alone = $this->request(
+			array(
+				'copies'   => array( $copy ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+				'setup'    => 2,
+			)
+		);
+		$this->assertNothingLoaded( $alone );
+		$this->assertReports( $alone, array( $says ) );
+		$this->assertNull( $alone['reports'][0]['during'], 'Reported as the call is made, not at the choice.' );
+		$this->assertContains( $folder, $alone['escaped'], 'esc_html() was given the folder as it was given.' );
+		$read = array_values( array_diff( array_map( 'realpath', $alone['included'] ), array( (string) realpath( dirname( __DIR__ ) . '/Loader/site.php' ), $bad['folder'] . '/mood-ring.php' ) ) );
+		$this->assertSame( array(), $read, 'No file but the entry file was read.' );
+
+		$beside = $this->request(
+			array(
+				'copies'   => array( $copy, self::placed( $good, 'theme' ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertNewerRan( $beside, $good, $bad );
+		$this->assertReports( $beside, array( $says ) );
+	}
+
+	/**
+	 * Addresses that are nothing but slashes.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function slash_only_addresses(): array {
+		return array(
+			'an address of /'   => array( '/' ),
+			'an address of //'  => array( '//' ),
+			'an address of ///' => array( '///' ),
+		);
+	}
+
+	/**
+	 * An address that is empty once the slashes at its end are trimmed is a bad argument: reported
+	 * once, showing the address as it was given, and the copy it was given with does not run, though
+	 * its folder is sound and it is the newest (Rob on #19, "Settled after the build").
+	 *
+	 * @dataProvider slash_only_addresses
+	 *
+	 * @param string $address The address given.
+	 */
+	public function test_an_address_that_is_nothing_but_slashes_is_a_bad_argument( string $address ): void {
+		$bad  = $this->copy( 'bad', '1.9.0' );
+		$good = $this->copy( 'good', '1.1.0' );
+		$copy = array( 'address' => $address ) + self::placed( $bad, 'plugin' );
+		$says = array( self::quoted( $bad['folder'] ) . ' as the folder and ' . self::quoted( $address ) . ' as the address' );
+
+		$alone = $this->request(
+			array(
+				'copies'   => array( $copy ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertNothingLoaded( $alone );
+		$this->assertSame( array(), $alone['registered'] );
+		$this->assertReports( $alone, array( $says ) );
+		$this->assertContains( $address, $alone['escaped'] );
+
+		$beside = $this->request(
+			array(
+				'copies'   => array( $copy, self::placed( $good, 'theme' ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertNewerRan( $beside, $good, $bad );
+		$this->assertReports( $beside, array( $says ) );
+	}
+
+	/**
+	 * A folder or an address that is nothing but slashes, announced late, gets the bad-argument
+	 * report and not the late one or none: on an ordinary request, once pre_uninstall_plugin has
+	 * fired, and with WP_SANDBOX_SCRAPING true (#29, change 3. Rob on #19, "Settled after the build").
+	 *
+	 * @dataProvider sandbox_states
+	 *
+	 * @param array<string, mixed> $sandbox How the constant stands.
+	 */
+	public function test_a_late_argument_that_is_nothing_but_slashes_gets_the_bad_argument_report( array $sandbox ): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$late  = $this->copy( 'late', '1.9.0' );
+		foreach ( array( array(), array( self::UNINSTALL ) ) as $fire ) {
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						self::placed( $older, 'plugin' ),
+						array(
+							'folder' => '/',
+							'entry'  => $late['folder'],
+						) + self::late( $late, $fire, $sandbox ),
+						array( 'address' => '//' ) + self::late( $late ),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertNewerRan( $result, $older, $late );
+			$this->assertReports(
+				$result,
+				array(
+					array( self::quoted( '/' ) . ' as the folder and ' . self::quoted( $late['address'] ) . ' as the address' ),
+					array( self::quoted( $late['folder'] ) . ' as the folder and ' . self::quoted( '//' ) . ' as the address' ),
+				)
+			);
+			foreach ( $result['reports'] as $report ) {
+				$this->assertStringNotContainsString( 'after_setup_theme', (string) $report['message'], 'Not the late report.' );
+			}
+		}
+	}
+
+	/**
+	 * Arguments that are not empty once trimmed are not bad arguments: a folder that ends in slashes
+	 * after something else, an address of a backslash, which is not a slash an address may end in,
+	 * and an address of 0, which PHP's empty() would call empty (#19, (6). Rob on #19, "Settled after
+	 * the build". Decision 19: "not a string or is empty").
+	 */
+	public function test_an_argument_with_something_left_after_the_trim_is_accepted(): void {
+		$copy = $this->copy( 'only', '1.9.0' );
+		foreach ( array( array( $copy['folder'] . '//\\', $copy['address'] ), array( $copy['folder'], '\\' ), array( $copy['folder'], '0' ), array( $copy['folder'], '0/' ) ) as [ $folder, $address ] ) {
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						array(
+							'folder'  => $folder,
+							'address' => $address,
+							'entry'   => $copy['folder'],
+						) + self::placed( $copy, 'plugin' ),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertRan( $result, $copy );
+			$this->assertReports( $result, array() );
+		}
+	}
+
+	/**
+	 * A folder of 0 is not a bad argument: it is recorded, and at the choice it is reported as a
+	 * folder that lacks mood-ring.php, under its own name (decision 19: "not a string or is empty").
+	 */
+	public function test_a_folder_of_0_is_not_a_bad_argument(): void {
+		$good = $this->copy( 'good', '1.1.0' );
+		foreach ( array( '0', '0/', '0\\' ) as $folder ) {
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						self::placed( $good, 'plugin' ),
+						array(
+							'folder'   => $folder,
+							'address'  => 'https://example.test/zero/mood-ring',
+							'entry'    => $good['folder'],
+							'position' => 'plugin',
+							'major'    => 1,
+						),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertRan( $result, $good );
+			$this->assertReports( $result, array( array( 'the copy in 0,', 'mood-ring.php' ) ) );
+			$this->assertSame( 'after_setup_theme', $result['reports'][0]['during'], 'Reported at the choice, as a folder that lacks a file.' );
+		}
+	}
+
+	/**
+	 * Written as what is allowed: on a request with every kind of report and every argument made of
+	 * slashes, each report is either a bad argument, which shows the values as given, or names "the
+	 * copy in" one of the folders that were announced, trimmed, and never an empty one. A report of
+	 * any other shape fails (Rob on #19, "Settled after the build": "no other report can then name
+	 * an empty folder").
+	 */
+	public function test_no_report_names_an_empty_folder(): void {
+		$sound   = $this->copy( 'sound', '1.1.0' );
+		$chosen  = $this->copy( 'chosen', '1.7.0' );
+		$refused = $this->copy( 'refused', '2.0.0' );
+		$broken  = $this->copy( 'broken', '1.8.0' );
+		$late    = $this->copy( 'late', '1.9.0' );
+		unlink( $broken['folder'] . '/src/boot.php' );
+		self::boot( $chosen, 'return null;' );
+		$named = array( $chosen['folder'], $refused['folder'], $broken['folder'], $late['folder'], 'nowhere' );
+
+		$given  = static fn ( $folder, string $address, string $entry, string $position ): array => array(
+			'folder'   => $folder,
+			'address'  => $address,
+			'entry'    => $entry,
+			'position' => $position,
+			'major'    => 1,
+		);
+		$result = $this->request(
+			array(
+				'copies'   => array(
+					$given( '/', 'https://example.test/a', $sound['folder'], 'plugin' ),
+					$given( '\\', 'https://example.test/b', $sound['folder'], 'plugin' ),
+					$given( '//\\', '/', $sound['folder'], 'plugin' ),
+					$given( 'nowhere//', 'https://example.test/c/', $sound['folder'], 'plugin' ),
+					$given( $refused['folder'] . '\\', $refused['address'] . '/', $refused['folder'], 'plugin' ),
+					$given( $broken['folder'] . '/\\', $broken['address'], $broken['folder'], 'plugin' ),
+					$given( $chosen['folder'] . '/', $chosen['address'], $chosen['folder'], 'theme' ),
+					$given( $sound['folder'], '///', $sound['folder'], 'theme' ),
+					$given( '/', '/', $late['folder'], 'late' ),
+					$given( $late['folder'] . '\\/', $late['address'], $late['folder'], 'late' ),
+				),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+
+		$this->assertNothingLoaded( $result );
+		$this->assertCount( 10, $result['reports'], var_export( $result['reports'], true ) );
+		$escaped_names = array_map( array( self::class, 'esc' ), $named );
+		$named_found   = array();
+		foreach ( $result['reports'] as $report ) {
+			$message = (string) $report['message'];
+			if ( 1 === preg_match( '/It was given ("[^"]*"|\S+) as the folder and ("[^"]*"|\S+) as the address\./', $message ) ) {
+				$this->assertStringNotContainsString( 'the copy in', $message );
+				continue;
+			}
+			if ( 1 !== preg_match( '/the copy in (.*?), (?:because|whose) /', $message, $match ) ) {
+				$this->fail( 'A report of no allowed shape: ' . $message );
+			}
+			$this->assertContains( $match[1], $escaped_names, 'A report names a folder that is announced, trimmed and not empty: ' . $message );
+			$named_found[] = $match[1];
+		}
+		sort( $named_found );
+		sort( $escaped_names );
+		$this->assertSame( $escaped_names, $named_found, 'Each folder with a copy to report is named once.' );
+	}
+
+	/**
+	 * What src/boot.php may return: anything PHP can call. Each one stands in front of the real
+	 * boot file, which a copy keeps as real-boot.php, and passes on whatever it is called with.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function boots_that_return_a_function(): array {
+		$real  = "\$GLOBALS['moodring_real_boot'] = require __DIR__ . '/real-boot.php';\n";
+		$class = "final class MoodRingTestBoot {\n"
+			. "\tpublic static function run( ...\$args ) { \$GLOBALS['moodring_site']['saw']['boot'] = 'called'; return ( \$GLOBALS['moodring_real_boot'] )( ...\$args ); }\n"
+			. "\tpublic function go( ...\$args ) { return self::run( ...\$args ); }\n"
+			. "\tpublic function __invoke( ...\$args ) { return self::run( ...\$args ); }\n"
+			. "}\n";
+		return array(
+			'a closure'               => array( $real . $class . 'return static fn ( ...$args ) => MoodRingTestBoot::run( ...$args );' ),
+			'the name of a function'  => array( $real . $class . "function moodring_test_boot( ...\$args ) { return MoodRingTestBoot::run( ...\$args ); }\nreturn 'moodring_test_boot';" ),
+			'a class and method pair' => array( $real . $class . "return array( 'MoodRingTestBoot', 'run' );" ),
+			'a class::method string'  => array( $real . $class . "return 'MoodRingTestBoot::run';" ),
+			'an object and method'    => array( $real . $class . "return array( new MoodRingTestBoot(), 'go' );" ),
+			'an object with __invoke' => array( $real . $class . 'return new MoodRingTestBoot();' ),
+		);
+	}
+
+	/**
+	 * A chosen copy whose src/boot.php returns anything PHP can call runs: the callable is called,
+	 * Mood Ring loads, the product draws, and nothing is reported (#19, "Settled", What src/boot.php
+	 * may return (3). Spec, "Ignored copies are reported": "returns nothing PHP can call").
+	 *
+	 * @dataProvider boots_that_return_a_function
+	 *
+	 * @param string $php What src/boot.php does.
+	 */
+	public function test_a_boot_that_returns_anything_php_can_call_runs( string $php ): void {
+		$copy = $this->copy( 'chosen', '1.9.0' );
+		rename( $copy['folder'] . '/src/boot.php', $copy['folder'] . '/src/real-boot.php' );
+		self::boot( $copy, $php );
+
+		$result = $this->request(
+			array(
+				'copies'   => array( self::placed( $copy, 'plugin' ) ),
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertSame( array( 'boot' => 'called' ), $result['saw'], 'The callable src/boot.php returned was called.' );
+		$this->assertRan( $result, $copy );
+		$this->assertSame( array( 0 ), $result['drew'] );
+		$this->assertSame( array( 'mood-ring-1' ), $result['enqueued'] );
+		$this->assertReports( $result, array() );
+	}
+
+	/**
+	 * A chosen copy whose src/boot.php returns no function is reported whatever WP_SANDBOX_SCRAPING
+	 * says, and whether or not pre_uninstall_plugin has fired: neither constant nor hook silences any
+	 * report but the late one (#19, To test, item 3. Review of #17, (4)).
+	 *
+	 * @dataProvider sandbox_states
+	 *
+	 * @param array<string, mixed> $sandbox How the constant stands, from the start of the request.
+	 */
+	public function test_the_report_for_a_boot_that_returns_no_function_is_made_whatever_the_constant_says( array $sandbox ): void {
+		$copy = $this->copy( 'chosen', '1.9.0' );
+		self::boot( $copy, 'return null;' );
+		foreach ( array( array(), array( self::UNINSTALL ) ) as $fire ) {
+			$result = $this->request(
+				array(
+					'copies'   => array( self::placed( $copy, 'plugin' ) ),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+					'fire'     => $fire,
+				) + $sandbox
+			);
+			$this->assertNothingLoaded( $result );
+			$this->assertReports( $result, array( array( self::esc( $copy['folder'] ), self::quoted( '1.9.0' ) ) ) );
+			$this->assertSame( 'after_setup_theme', $result['reports'][0]['during'] );
+		}
+	}
+
+	/**
+	 * Written as what is allowed: of every label version_compare() gives a meaning to, in each case
+	 * and each form after the hyphen, a version is accepted only when its label is exactly alpha,
+	 * beta or rc and a number follows. Every other one is refused and reported: a, b, dev, pl, p, #,
+	 * RC and the rest (#19, To test, item 4. Decision 17).
+	 */
+	public function test_only_alpha_beta_and_rc_are_labels(): void {
+		$allowed = array( 'alpha', 'beta', 'rc' );
+		$labels  = array( 'alpha', 'beta', 'rc', 'a', 'b', 'dev', 'pl', 'p', '#', 'RC', 'Rc', 'rC', 'Alpha', 'BETA', 'DEV', 'A', 'B', 'PL', 'P', 'patch', 'pre', 'preview', 'snapshot', 'stable', 'final', 'c', 'r', 'alph', 'bet', 'alphaa', 'betab', 'rcc' );
+		$copies  = array();
+		$refused = array();
+		foreach ( $labels as $i => $label ) {
+			foreach ( array( '%s1', '%s.1', '%s', '%s0', '%s12' ) as $j => $form ) {
+				$version = '1.4.0-' . sprintf( $form, $label );
+				$copy    = $this->copy( 'label-' . $i . '-' . $j, $version );
+				$ok      = in_array( $label, $allowed, true ) && '%s' !== $form;
+				if ( ! $ok ) {
+					$refused[] = $copy['folder'];
+				}
+				$copies[] = self::placed( $copy, 'plugin' );
+			}
+		}
+		$this->assertNotSame( array(), $refused );
+
+		$result = $this->request(
+			array(
+				'copies'   => $copies,
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertSame( 1, $result['did']['mood_ring_1_loaded'] ?? 0, 'An accepted copy ran.' );
+		$reported = array();
+		foreach ( $result['reports'] as $report ) {
+			if ( 1 !== preg_match( '/the copy in (.*?), whose version is /', (string) $report['message'], $match ) ) {
+				$this->fail( 'Not a refused version\'s report: ' . $report['message'] );
+			}
+			$reported[] = html_entity_decode( $match[1], ENT_QUOTES, 'UTF-8' );
+		}
+		$expected = $refused;
+		sort( $reported );
+		sort( $expected );
+		$this->assertSame( $expected, $reported, 'Exactly the versions whose label is not alpha, beta or rc with a number are refused.' );
+	}
+
+	/**
+	 * Written as what is allowed: only slashes and backslashes are trimmed from a folder, and only
+	 * slashes from an address. Whatever else a value ends in stays, beneath any slashes after it: the
+	 * late report names the folder so, and the stylesheet is served from the address so (#19, "A
+	 * trailing backslash (6)". Rob on #19, "Settled after the build": "empty once its slashes are
+	 * trimmed").
+	 */
+	public function test_only_slashes_are_trimmed_and_nothing_else_a_value_ends_in(): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$late  = $this->copy( 'late', '1.9.0' );
+		$copy  = $this->copy( 'only', '1.9.0' );
+		foreach ( array( '.', '/.', '..', '-', '_', '~', ':', '|', '0', 'x', '%2F', '#', '?', '\\.', '*' ) as $ending ) {
+			foreach ( array( '', '/', '\\/' ) as $slashes ) {
+				$result = $this->request(
+					array(
+						'copies'   => array(
+							self::placed( $older, 'plugin' ),
+							array(
+								'folder' => $late['folder'] . $ending . $slashes,
+								'entry'  => $late['folder'],
+							) + self::late( $late ),
+						),
+						'products' => array( self::product() ),
+						'screen'   => self::MARKED,
+					)
+				);
+				$this->assertReports( $result, array( array( 'the copy in ' . self::esc( $late['folder'] . $ending ) . ', because' ) ) );
+				$this->assertContains( $late['folder'] . $ending, $result['escaped'], 'esc_html() was given the folder less its slashes: ' . $ending . $slashes );
+			}
+		}
+		foreach ( array( '.', '\\', '\\\\', '#', '?', '..', '%2F', ':' ) as $ending ) {
+			foreach ( array( '', '/', '//' ) as $slashes ) {
+				$result = $this->request(
+					array(
+						'copies'   => array( array( 'address' => $copy['address'] . $ending . $slashes ) + self::placed( $copy, 'plugin' ) ),
+						'products' => array( self::product() ),
+						'screen'   => self::MARKED,
+					)
+				);
+				$this->assertRan( $result, $copy );
+				$this->assertReports( $result, array() );
+				$this->assertSame( array( array( 'mood-ring-1', $copy['address'] . $ending . '/dist/mood-ring.css', '1.9.0' ) ), $result['registered'], 'The address less its slashes: ' . $ending . $slashes );
+			}
+		}
+	}
 }
