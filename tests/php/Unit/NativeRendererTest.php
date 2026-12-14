@@ -428,10 +428,11 @@ final class NativeRendererTest extends TestCase {
 	/**
 	 * Strings a product gives, each in its own place, one per place.
 	 *
-	 * @param string $mark What makes a place's string its own: plain words, or markup.
+	 * @param string $mark     What makes a place's string its own: plain words, or markup.
+	 * @param bool   $required Whether every field is required, so that the word "Required" is drawn.
 	 * @return array{0: Schema, 1: array<string, mixed>, 2: array<string, string>}
 	 */
-	private static function every_string( string $mark ): array {
+	private static function every_string( string $mark, bool $required = false ): array {
 		$s       = static fn( string $where ): string => sprintf( $mark, $where );
 		$options = array(
 			$s( 'key-a' ) => $s( 'option-a' ),
@@ -444,6 +445,7 @@ final class NativeRendererTest extends TestCase {
 				array(
 					'label'       => $s( 'label-' . $name ),
 					'description' => $s( 'description-' . $name ),
+					'required'    => $required,
 				),
 				isset( $args['options'] ) ? array( 'options' => $options ) : array()
 			);
@@ -505,60 +507,92 @@ final class NativeRendererTest extends TestCase {
 	 * product can give. Escaped, the two parse to the same elements with the same attributes, in the
 	 * same order, and every string reads back exactly as given, neither run as markup nor escaped
 	 * twice. This reads over every element printed, so it fails on an unescaped string in a place no
-	 * test names.
+	 * test names. It is drawn with every field required and with none, so that the word "Required"
+	 * is read too (second review of PR 23, follow-up 1).
 	 */
 	public function test_everything_the_renderer_prints_is_escaped(): void {
-		$hostile                       = '%s <b class="x">"quoted"</b> \'single\' & <script>alert(1)</script> " onmouseover="alert(2)';
-		[ $schema, $args, $texts ]     = self::every_string( $hostile );
-		[ $plain_schema, $plain_args ] = self::every_string( '%s plain' );
+		foreach ( array( false, true ) as $required ) {
+			$hostile                       = '%s <b class="x">"quoted"</b> \'single\' & <script>alert(1)</script> " onmouseover="alert(2)';
+			[ $schema, $args, $texts ]     = self::every_string( $hostile, $required );
+			[ $plain_schema, $plain_args ] = self::every_string( '%s plain', $required );
 
-		$form  = Form::draw( $schema, $args );
-		$plain = Form::draw( $plain_schema, $plain_args );
+			$form  = Form::draw( $schema, $args );
+			$plain = Form::draw( $plain_schema, $plain_args );
 
-		$shape = static fn( Form $f ): array => array_map(
-			static function ( DOMElement $e ): string {
-				$names = array();
-				foreach ( $e->attributes ?? array() as $attribute ) {
-					$names[] = $attribute->nodeName;
-				}
-				sort( $names );
-				return $e->tagName . '[' . implode( ' ', $names ) . ']';
-			},
-			$f->elements()
-		);
-		$this->assertSame( $shape( $plain ), $shape( $form ), 'Markup in a string changes no element and no attribute.' );
-		$this->assertStringNotContainsString( '<script>', $form->html );
-		$this->assertStringNotContainsString( '<b class', $form->html );
+			$shape = static fn( Form $f ): array => array_map(
+				static function ( DOMElement $e ): string {
+					$names = array();
+					foreach ( $e->attributes ?? array() as $attribute ) {
+						$names[] = $attribute->nodeName;
+					}
+					sort( $names );
+					return $e->tagName . '[' . implode( ' ', $names ) . ']';
+				},
+				$f->elements()
+			);
+			$this->assertSame( $shape( $plain ), $shape( $form ), 'Markup in a string changes no element and no attribute.' );
+			$this->assertStringNotContainsString( '<script>', $form->html );
+			$this->assertStringNotContainsString( '<b class', $form->html );
 
-		$body = Form::text( $form->document->getElementsByTagName( 'body' )->item( 0 ) ?? $form->document );
-		foreach ( $texts as $where => $text ) {
-			$this->assertStringContainsString( Form::text( new \DOMText( $text ) ), $body, $where . ' reads back as given, escaped once.' );
-		}
-
-		$values = array();
-		foreach ( $form->elements() as $element ) {
-			foreach ( $element->attributes ?? array() as $attribute ) {
-				$values[] = $attribute->nodeValue;
+			$body = Form::text( $form->document->getElementsByTagName( 'body' )->item( 0 ) ?? $form->document );
+			foreach ( $texts as $where => $text ) {
+				$this->assertStringContainsString( Form::text( new \DOMText( $text ) ), $body, $where . ' reads back as given, escaped once.' );
 			}
-		}
-		foreach ( array( 'key-a', 'key-b', 'value-text', 'placeholder' ) as $where ) {
-			$this->assertContains( sprintf( $hostile, $where ), $values, $where . ' is an attribute, escaped once.' );
+
+			$values = array();
+			foreach ( $form->elements() as $element ) {
+				foreach ( $element->attributes ?? array() as $attribute ) {
+					$values[] = $attribute->nodeValue;
+				}
+			}
+			foreach ( array( 'key-a', 'key-b', 'value-text', 'placeholder' ) as $where ) {
+				$this->assertContains( sprintf( $hostile, $where ), $values, $where . ' is an attribute, escaped once.' );
+			}
 		}
 	}
 
 	/**
 	 * Nothing the renderer prints runs script: no script, style or event attribute, whatever it is
-	 * given (AGENTS.md rule 9). Read over every element and attribute printed.
+	 * given (AGENTS.md rule 9). Read over every element and attribute printed, in every state the
+	 * class test draws: "Required" included (second review of PR 23, follow-up 1).
 	 */
 	public function test_nothing_printed_runs_script(): void {
-		[ $schema, $args ] = self::every_string( '%s plain' );
-		$form              = Form::draw( $schema, $args );
-		foreach ( $form->elements() as $element ) {
-			$this->assertNotContains( $element->tagName, array( 'script', 'style', 'iframe', 'object', 'embed', 'link' ), 'No ' . $element->tagName . ' element.' );
-			foreach ( $element->attributes ?? array() as $attribute ) {
-				$this->assertDoesNotMatchRegularExpression( '/^(on|style$|href$|src$|formaction$)/i', $attribute->nodeName, 'No ' . $attribute->nodeName . ' attribute.' );
+		$seen = 0;
+		foreach ( self::every_state() as $case => $form ) {
+			foreach ( $form->elements() as $element ) {
+				++$seen;
+				$this->assertNotContains( $element->tagName, array( 'script', 'style', 'iframe', 'object', 'embed', 'link' ), $case . ': no ' . $element->tagName . ' element.' );
+				foreach ( $element->attributes ?? array() as $attribute ) {
+					$this->assertDoesNotMatchRegularExpression( '/^(on|style$|href$|src$|formaction$)/i', $attribute->nodeName, $case . ': no ' . $attribute->nodeName . ' attribute.' );
+				}
 			}
 		}
+		$this->assertGreaterThan( 0, $seen );
+	}
+
+	/**
+	 * The same screen in every state a row can be in: every string given and every field required,
+	 * every string and none required, no state, required alone, and inherited with its box ticked.
+	 *
+	 * @return array<string, Form>
+	 */
+	private static function every_state(): array {
+		[ $schema, $args ]                   = self::every_string( '%s plain' );
+		[ $required_schema, $required_args ] = self::every_string( '%s plain', true );
+		$required                            = SchemaTest::flat( array_map( static fn( array $f ): array => $f + array( 'required' => true ), SchemaTest::every_type() ) );
+		return array(
+			'every state, required'     => Form::draw( $required_schema, $required_args ),
+			'every state, not required' => Form::draw( $schema, $args ),
+			'no state'                  => Form::draw( self::every_type() ),
+			'required'                  => Form::draw( $required ),
+			'inherited, ticked'         => Form::draw(
+				self::every_type(),
+				array(
+					'inherited'   => array( 'f_text' => 'From the network' ),
+					'inheritable' => array( 'f_text' => 'Use the network default' ),
+				)
+			),
+		);
 	}
 
 	/**
@@ -683,22 +717,9 @@ final class NativeRendererTest extends TestCase {
 	 * building: classes". Spec, Markup and CSS rules).
 	 */
 	public function test_every_element_carries_mood_rings_own_classes_only(): void {
-		$own               = '/^(moodring(-[a-z0-9]+)*(__[a-z0-9]+(-[a-z0-9]+)*)?(--[a-z0-9]+(-[a-z0-9]+)*)?|(is|has)-[a-z0-9]+(-[a-z0-9]+)*)$/D';
-		$seen              = 0;
-		[ $schema, $args ] = self::every_string( '%s plain' );
-		$required          = SchemaTest::flat( array_map( static fn( array $f ): array => $f + array( 'required' => true ), SchemaTest::every_type() ) );
-		foreach ( array(
-			'every state'       => Form::draw( $schema, $args ),
-			'no state'          => Form::draw( self::every_type() ),
-			'required'          => Form::draw( $required ),
-			'inherited, ticked' => Form::draw(
-				self::every_type(),
-				array(
-					'inherited'   => array( 'f_text' => 'From the network' ),
-					'inheritable' => array( 'f_text' => 'Use the network default' ),
-				)
-			),
-		) as $case => $form ) {
+		$own  = '/^(moodring(-[a-z0-9]+)*(__[a-z0-9]+(-[a-z0-9]+)*)?(--[a-z0-9]+(-[a-z0-9]+)*)?|(is|has)-[a-z0-9]+(-[a-z0-9]+)*)$/D';
+		$seen = 0;
+		foreach ( self::every_state() as $case => $form ) {
 			foreach ( $form->elements() as $element ) {
 				if ( ! $element->hasAttribute( 'class' ) ) {
 					continue;
@@ -883,25 +904,242 @@ final class NativeRendererTest extends TestCase {
 				),
 			);
 		}
+		$this->assert_one_screen( $schema, $args, array( $first, $second ) );
+	}
+
+	/**
+	 * Draws each form name with the same schema on one screen, and fails when two elements share an
+	 * id, or when a form's for, aria-describedby or aria-labelledby names an id that is not in that
+	 * form once. Reads every id on the screen, of every element, so it fails on an id no test names.
+	 *
+	 * @param Schema               $schema The schema.
+	 * @param array<string, mixed> $args   The render() arguments, without the name.
+	 * @param array<int, string>   $names  The forms' names.
+	 */
+	private function assert_one_screen( Schema $schema, array $args, array $names ): void {
 		$html = array();
-		foreach ( array( $first, $second ) as $name ) {
+		foreach ( $names as $name ) {
 			$html[] = '<div data-form="' . $name . '">' . Form::draw( $schema, array( 'name' => $name ) + $args )->html . '</div>';
 		}
-		$screen = new Form( implode( '', $html ), $first );
-		$ids    = array_map( static fn( DOMElement $e ): string => $e->getAttribute( 'id' ), $screen->all( '//*[@id]' ) );
-		$this->assertSame( array(), array_keys( array_filter( array_count_values( $ids ), static fn( int $n ): bool => $n > 1 ) ), 'No two elements on the screen share an id.' );
+		$screen   = new Form( implode( '', $html ), $names[0] );
+		$ids      = array_map( static fn( DOMElement $e ): string => $e->getAttribute( 'id' ), $screen->all( '//*[@id]' ) );
+		$repeated = array_keys( array_filter( array_count_values( $ids ), static fn( int $n ): bool => $n > 1 ) );
+		$this->assertSame( array(), $repeated, 'No two elements on the screen share an id.' );
+		$this->assertGreaterThan( count( $names ), count( $ids ), 'The forms print ids, so the test reads some.' );
 
 		$refs = 0;
-		foreach ( array( $first, $second ) as $name ) {
-			$own = $screen->all( '//div[@data-form=' . Form::literal( $name ) . ']' )[0];
+		foreach ( $names as $name ) {
+			$own     = $screen->all( '//div[@data-form=' . Form::literal( $name ) . ']' )[0];
+			$own_ids = array_count_values( array_map( static fn( DOMElement $e ): string => $e->getAttribute( 'id' ), $screen->all( './/*[@id]', $own ) ) );
 			foreach ( $screen->all( './/*[@for or @aria-describedby or @aria-labelledby]', $own ) as $element ) {
-				$named = explode( ' ', $element->getAttribute( 'for' ) . ' ' . $element->getAttribute( 'aria-describedby' ) . ' ' . $element->getAttribute( 'aria-labelledby' ) );
-				foreach ( array_filter( $named, static fn( string $id ): bool => '' !== trim( $id ) ) as $id ) {
+				$named = preg_split( '/[ \t\n\f\r]+/', $element->getAttribute( 'for' ) . ' ' . $element->getAttribute( 'aria-describedby' ) . ' ' . $element->getAttribute( 'aria-labelledby' ) );
+				foreach ( array_filter( false === $named ? array() : $named, static fn( string $id ): bool => '' !== $id ) as $id ) {
 					++$refs;
-					$this->assertCount( 1, $screen->all( './/*[@id=' . Form::literal( $id ) . ']', $own ), 'Form ' . $name . ' refers to ' . $id . ', which is in that form.' );
+					$this->assertSame( 1, $own_ids[ $id ] ?? 0, 'Form ' . $name . ' refers to ' . $id . ', which is in that form once.' );
 				}
 			}
 		}
 		$this->assertGreaterThan( 0, $refs );
+	}
+
+	/**
+	 * What could join a form's name to a field's in an id: nothing, each character a form name and a
+	 * field name can both hold (a letter, a digit, _), the hyphen a form name and a row's suffix
+	 * hold, and two of them, a hyphen after another character included.
+	 *
+	 * @return list<string>
+	 */
+	private static function joins(): array {
+		return array_merge( array( '' ), str_split( 'abcdefghijklmnopqrstuvwxyz0123456789_-' ), array( '__', '--', '_-', '-_', 'x-', '0-', 'x_', '_0' ) );
+	}
+
+	/**
+	 * No form's name and field run together into the id of another form's row, whatever joins
+	 * them: for each join, a form site with a field a{join}b beside a form site{join}a with a field
+	 * b; site with a field a beside site{join}a with fields named after the parts of a row, so a
+	 * row's suffix can meet a field; and, for a join with a hyphen inside it, site with a field a and
+	 * what comes before the hyphen, whose row's suffix brings the hyphen. All of them on one screen, each with every part of a row drawn (issue 3, "Settled after the second
+	 * round of tests": ids. Second review of PR 23, finding 1).
+	 */
+	public function test_no_join_lets_a_form_name_and_a_field_run_into_another_forms_id(): void {
+		$parts  = array( 'label', 'description', 'inherited', 'error', 'inherit', 'inherit_label', 'section' );
+		$fields = array();
+		$names  = array( 'site' );
+		foreach ( array_merge( array( 'a', 'b' ), $parts ) as $field ) {
+			$fields[ $field ] = $field;
+		}
+		foreach ( self::joins() as $join ) {
+			$names[] = 'site' . $join . 'a';
+			if ( 1 === preg_match( '/^[a-z][a-z0-9_]*$/D', 'a' . $join . 'b' ) ) {
+				$fields[ 'a' . $join . 'b' ] = 'a' . $join . 'b';
+			}
+			$before = strstr( $join, '-', true );
+			if ( false !== $before && '' !== $before ) {
+				$fields[ 'a' . $before ] = 'a' . $before;
+			}
+		}
+		$names = array_values( array_unique( $names ) );
+		$this->assertContains( 'a_b', $fields );
+		$this->assertContains( 'ab', $fields );
+		$this->assertContains( 'a_', $fields );
+		$this->assertContains( 'site-a', $names );
+
+		$schema = array();
+		$args   = array(
+			'errors'      => array(),
+			'inherited'   => array(),
+			'inheritable' => array(),
+		);
+		$i      = 0;
+		foreach ( $fields as $field ) {
+			$type = array( 'text', 'radio', 'number', 'checkbox' )[ $i % 4 ];
+			++$i;
+			$schema[ $field ]              = array(
+				'type'        => $type,
+				'label'       => 'Label of ' . $field,
+				'description' => 'Description of ' . $field,
+				'required'    => true,
+			) + ( 'radio' === $type ? array(
+				'options' => array(
+					'x' => 'X',
+					'y' => 'Y',
+				),
+			) : array() );
+			$args['errors'][ $field ]      = 'Error of ' . $field;
+			$args['inherited'][ $field ]   = 'Inherited ' . $field;
+			$args['inheritable'][ $field ] = 'Use the default for ' . $field;
+		}
+		$this->assert_one_screen( SchemaTest::flat( $schema ), $args, $names );
+	}
+
+	/**
+	 * No word a form prints after its own name in an id can be taken by a field: each word that
+	 * starts an id after moodring-{name}., read from the form as drawn, is given to a field of its
+	 * own, and the form drawn again repeats no id. The words are read from what is printed, so a new
+	 * id named by a word, such as one on the hidden tab field, meets a field of its name (issue 3,
+	 * "Settled after the second round of tests": ids).
+	 */
+	public function test_no_word_after_a_forms_name_in_an_id_can_be_taken_by_a_field(): void {
+		$build = static function ( array $words ): array {
+			$fields = array();
+			$args   = array(
+				'errors'      => array(),
+				'inherited'   => array(),
+				'inheritable' => array(),
+			);
+			foreach ( SchemaTest::every_type() + array_fill_keys( $words, array() ) as $name => $field ) {
+				$fields[ $name ]              = array(
+					'label'       => 'Label of ' . $name,
+					'description' => 'Description of ' . $name,
+					'required'    => true,
+				) + $field;
+				$args['errors'][ $name ]      = 'Error of ' . $name;
+				$args['inherited'][ $name ]   = 'Inherited ' . $name;
+				$args['inheritable'][ $name ] = 'Use the default for ' . $name;
+			}
+			$schema = new Schema(
+				array(
+					'tabs' => array(
+						'main' => array(
+							'label'    => 'Main',
+							'sections' => array(
+								'one' => array(
+									'label'       => 'One',
+									'description' => 'About one',
+									'fields'      => $fields,
+								),
+							),
+						),
+					),
+				)
+			);
+			return array( $schema, $args );
+		};
+
+		[ $schema, $args ] = $build( array() );
+		$words             = array();
+		foreach ( Form::draw( $schema, array( 'name' => 'example' ) + $args )->all( '//*[@id]' ) as $element ) {
+			$id = $element->getAttribute( 'id' );
+			if ( str_starts_with( $id, 'moodring-example.' ) && 1 === preg_match( '/^[a-z][a-z0-9_]*/', substr( $id, strlen( 'moodring-example.' ) ), $m ) ) {
+				$words[ $m[0] ] = $m[0];
+			}
+		}
+		$this->assertContains( 'f_text', $words, 'A field starts its ids.' );
+		$this->assertContains( 'section', $words, "A section's heading starts with a word." );
+
+		$taken             = array_values( array_diff( $words, array_keys( SchemaTest::every_type() ) ) );
+		[ $schema, $args ] = $build( $taken );
+		$this->assert_one_screen( $schema, $args, array( 'example' ) );
+	}
+
+	/**
+	 * In one form, no two parts of the form share an id: fields named section, and section with each
+	 * join and a section's id after it, beside sections named after the parts of a row and after
+	 * those fields; fields named as the sections are; and a group a with fields named a, a join and a
+	 * part of its row, a choice's number included (issue 3, "Settled after the second round of tests": ids. Second
+	 * review of PR 23, finding 1).
+	 */
+	public function test_a_sections_id_and_a_fields_share_no_id(): void {
+		$ids    = array( 'label', 'description', 'inherited', 'error', 'inherit', 'inherit-label', 'a', 'section', 'section-label', 'b' );
+		$parts  = array( 'label', 'description', 'inherited', 'error', 'inherit', 'inherit_label', '0', '1' );
+		$fields = array(
+			'section' => 'section',
+			'a'       => 'a',
+		);
+		$valid  = static fn( string $name ): bool => 1 === preg_match( '/^[a-z][a-z0-9_]*$/D', $name );
+		foreach ( $ids as $id ) {
+			if ( $valid( $id ) ) {
+				$fields[ $id ] = $id;
+			}
+		}
+		foreach ( self::joins() as $join ) {
+			foreach ( $ids as $id ) {
+				if ( $valid( 'section' . $join . $id ) ) {
+					$fields[ 'section' . $join . $id ] = 'section' . $join . $id;
+				}
+			}
+			foreach ( $parts as $part ) {
+				if ( $valid( 'a' . $join . $part ) ) {
+					$fields[ 'a' . $join . $part ] = 'a' . $join . $part;
+				}
+			}
+		}
+		$this->assertContains( 'section_label', $fields );
+		$this->assertContains( 'sectionlabel', $fields );
+		$this->assertContains( 'label', $fields );
+		$this->assertContains( 'a_0', $fields );
+
+		$sections = array();
+		$args     = array(
+			'errors'      => array(),
+			'inherited'   => array(),
+			'inheritable' => array(),
+		);
+		$chunks   = array_chunk( array_values( $fields ), max( 1, (int) ceil( count( $fields ) / count( $ids ) ) ) );
+		foreach ( $ids as $n => $id ) {
+			$sections[ $id ] = array(
+				'label'       => 'Section ' . $id,
+				'description' => 'About ' . $id,
+				'fields'      => array(),
+			);
+			foreach ( $chunks[ $n ] ?? array() as $field ) {
+				$sections[ $id ]['fields'][ $field ] = array(
+					'label'       => 'Label of ' . $field,
+					'description' => 'Description of ' . $field,
+					'required'    => true,
+				) + ( 'a' === $field ? array(
+					'type'    => 'radio',
+					'options' => array(
+						'x' => 'X',
+						'y' => 'Y',
+					),
+				) : array() );
+				$args['errors'][ $field ]            = 'Error of ' . $field;
+				$args['inherited'][ $field ]         = 'Inherited ' . $field;
+				$args['inheritable'][ $field ]       = 'Use the default for ' . $field;
+			}
+		}
+		$this->assertArrayHasKey( 'section', $sections['label']['fields'], 'The field named section is in the section named label, as in the review.' );
+		$this->assert_one_screen( new Schema( array( 'sections' => $sections ) ), $args, array( 'example', 'example-section', 'example_section' ) );
 	}
 }

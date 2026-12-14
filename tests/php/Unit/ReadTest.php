@@ -486,13 +486,14 @@ final class ReadTest extends TestCase {
 	}
 
 	/**
-	 * What an inherit box may be sent as. Only 1, the value the renderer prints, is ticked; anything
-	 * else, 0 and an empty value included, is not (issue 3, "Settled after the second round of
-	 * tests").
+	 * What a box may be sent as. Only the string 1, the value the renderer prints, is ticked; anything
+	 * else, 0, an empty value, and the integer 1 or true included, is not (issue 3, "Settled after
+	 * the second round of tests" for the inherit box, and "Settled after the second review" for a
+	 * toggle and a checkbox. Second review of PR 23, follow-up 3, for a value that is not a string).
 	 *
 	 * @return array<string, array{0: mixed, 1: bool}>
 	 */
-	public static function inherit_box_values(): array {
+	public static function box_values(): array {
 		return array(
 			'one'              => array( '1', true ),
 			'zero'             => array( '0', false ),
@@ -507,18 +508,24 @@ final class ReadTest extends TestCase {
 			'a space after 1'  => array( '1 ', false ),
 			'1 and a newline'  => array( "1\n", false ),
 			'on'               => array( 'on', false ),
-			'true'             => array( 'true', false ),
+			'the word true'    => array( 'true', false ),
 			'yes'              => array( 'yes', false ),
 			'a space'          => array( ' ', false ),
 			'an array of 1'    => array( array( '1' ), false ),
 			'an empty array'   => array( array(), false ),
+			'the integer 1'    => array( 1, false ),
+			'the float 1.0'    => array( 1.0, false ),
+			'true'             => array( true, false ),
+			'the integer 0'    => array( 0, false ),
+			'false'            => array( false, false ),
+			'null'             => array( null, false ),
 		);
 	}
 
 	/**
 	 * An inherit box is ticked only when it is sent as 1, and the box the renderer draws sends 1.
 	 *
-	 * @dataProvider inherit_box_values
+	 * @dataProvider box_values
 	 *
 	 * @param mixed $sent   What the box was sent as.
 	 * @param bool  $ticked Whether it reads as ticked.
@@ -565,17 +572,25 @@ final class ReadTest extends TestCase {
 	}
 
 	/**
-	 * A toggle and a checkbox read back as true when sent and false when not (issue 3, answer 4).
+	 * A toggle or a checkbox is on only when it is sent as 1, the value the drawn control sends, and
+	 * off for anything else, and when it is not sent at all (issue 3, answer 4, and "Settled after
+	 * the second review").
+	 *
+	 * @dataProvider box_values
+	 *
+	 * @param mixed $sent What the control was sent as.
+	 * @param bool  $on   Whether it reads as on.
 	 */
-	public function test_a_toggle_or_checkbox_reads_back_as_true_or_false(): void {
+	public function test_a_toggle_or_checkbox_is_on_only_when_sent_as_1( $sent, bool $on ): void {
 		foreach ( array( 'toggle', 'checkbox' ) as $type ) {
-			$field = array(
+			$field   = array(
 				'type'  => $type,
 				'label' => 'B',
 			);
-			$this->assertTrue( self::one( $field, '1' ), $type );
-			$this->assertTrue( self::one( $field, 'on' ), $type );
-			$this->assertFalse( self::one( $field, null, false ), $type );
+			$control = Form::draw( SchemaTest::flat( array( 'f' => $field ) ) )->control( 'f' );
+			$this->assertSame( '1', $control->getAttribute( 'value' ), $type . ': the control drawn sends 1.' );
+			$this->assertSame( $on, self::one( $field, $sent ), $type . ' sent as ' . var_export( $sent, true ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			$this->assertFalse( self::one( $field, null, false ), $type . ' not sent.' );
 		}
 	}
 

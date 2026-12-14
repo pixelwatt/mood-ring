@@ -350,6 +350,129 @@ final class SchemaTest extends TestCase {
 	}
 
 	/**
+	 * Limits a schema may not hold: a step of 0 or below, at the edge and past it, and a min, max or
+	 * step that is not a finite number. On a number field, and on a text field, since the check is
+	 * for every type (issue 3, "Settled after the second review": limits. PR 23, round four).
+	 *
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function limits_refused(): array {
+		$cases = array();
+		foreach ( array( 'number', 'text' ) as $type ) {
+			$on = static fn( string $key, $value ): array => array(
+				array(
+					'type'  => $type,
+					'label' => 'N',
+					$key    => $value,
+				),
+			);
+			foreach ( array(
+				'0'                => 0,
+				'0.0'              => 0.0,
+				'-0.0'             => -0.0,
+				'just below 0'     => -PHP_FLOAT_MIN,
+				'-1'               => -1,
+				'-0.5'             => -0.5,
+				'-INF'             => -INF,
+				'INF'              => INF,
+				'NAN'              => NAN,
+				'the largest -int' => PHP_INT_MIN,
+			) as $what => $value ) {
+				$cases[ $type . ': a step of ' . $what ] = $on( 'step', $value );
+			}
+			foreach ( array( 'min', 'max' ) as $key ) {
+				foreach ( array(
+					'INF'  => INF,
+					'-INF' => -INF,
+					'NAN'  => NAN,
+				) as $what => $value ) {
+					$cases[ $type . ': a ' . $key . ' of ' . $what ] = $on( $key, $value );
+				}
+			}
+		}
+		$cases['number: INF as min below a finite max'] = array(
+			array(
+				'type'  => 'number',
+				'label' => 'N',
+				'min'   => -INF,
+				'max'   => 10,
+			),
+		);
+		$cases['number: NAN as max above a finite min'] = array(
+			array(
+				'type'  => 'number',
+				'label' => 'N',
+				'min'   => 1,
+				'max'   => NAN,
+			),
+		);
+		$cases['number: a good step with a NAN min']    = array(
+			array(
+				'type'  => 'number',
+				'label' => 'N',
+				'min'   => NAN,
+				'step'  => 0.5,
+			),
+		);
+		return $cases;
+	}
+
+	/**
+	 * A step that is not above 0, or a min, max or step that is not a finite number, is refused with
+	 * InvalidArgumentException, from the Schema as from the Field (issue 3, "Settled after the second
+	 * review": limits).
+	 *
+	 * @dataProvider limits_refused
+	 *
+	 * @param array<string, mixed> $field The field.
+	 */
+	public function test_a_step_not_above_0_or_a_limit_not_finite_is_refused( array $field ): void {
+		$this->expectException( InvalidArgumentException::class );
+		self::flat( array( 'n' => $field ) );
+	}
+
+	/**
+	 * A step above 0, however small, is accepted, and so are the largest finite limits: the edge of
+	 * each rule, from the side that holds (issue 3, "Settled after the second review": limits).
+	 */
+	public function test_a_step_just_above_0_and_finite_limits_at_the_edge_are_accepted(): void {
+		$fields = array(
+			'smallest_step'    => array( 'step' => 5e-324 ),
+			'smallest_normal'  => array( 'step' => PHP_FLOAT_MIN ),
+			'one_int'          => array( 'step' => 1 ),
+			'large_step'       => array( 'step' => PHP_FLOAT_MAX ),
+			'widest_limits'    => array(
+				'min' => -PHP_FLOAT_MAX,
+				'max' => PHP_FLOAT_MAX,
+			),
+			'widest_int'       => array(
+				'min' => PHP_INT_MIN,
+				'max' => PHP_INT_MAX,
+			),
+			'all_three'        => array(
+				'min'  => -0.5,
+				'max'  => 0.5,
+				'step' => 0.25,
+			),
+			'text_with_a_step' => array(
+				'type' => 'text',
+				'step' => 0.5,
+			),
+		);
+		$built  = array();
+		foreach ( $fields as $name => $keys ) {
+			$built[ $name ] = $keys + array(
+				'type'  => 'number',
+				'label' => 'N',
+			);
+		}
+		$schema = self::flat( $built );
+		$this->assertSame( array_keys( $fields ), array_keys( $schema->fields() ) );
+		$this->assertSame( 5e-324, $schema->fields()['smallest_step']->step );
+		$this->assertSame( array( -PHP_FLOAT_MAX, PHP_FLOAT_MAX ), array( $schema->fields()['widest_limits']->min, $schema->fields()['widest_limits']->max ) );
+	}
+
+	/**
 	 * A product reads a Field or a Section and does not build one: their constructors are marked
 	 * internal, and Field::CHOICE_TYPES is gone (issue 3, "Settled after the first review": what a
 	 * product may use).
