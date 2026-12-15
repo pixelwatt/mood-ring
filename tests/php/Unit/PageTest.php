@@ -1552,4 +1552,236 @@ final class PageTest extends TestCase {
 		}
 		$this->assertNotSame( array(), $form->all( '//h2' ) );
 	}
+
+	// The second round (issue 5, "Settled after the first review". The review of #30 at 6f29e4d,
+	// findings 5 and 6).
+
+	/**
+	 * Words that are empty once trimmed: spaces, a tab, line ends, and a mix of them.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function blanks(): array {
+		return array(
+			'one space'      => array( ' ' ),
+			'spaces'         => array( '   ' ),
+			'a tab'          => array( "\t" ),
+			'a line end'     => array( "\n" ),
+			'a mix'          => array( " \r\n\t " ),
+			'a vertical tab' => array( "\x0B" ),
+		);
+	}
+
+	/**
+	 * Markup with each section's counted id taken out, so that two drawings that differ only in
+	 * where the counter stood read the same.
+	 *
+	 * @param string $html The markup.
+	 */
+	private static function without_counted_ids( string $html ): string {
+		return (string) preg_replace( '/moodring-section-\d+/', 'moodring-section-N', $html );
+	}
+
+	/**
+	 * Words that are empty once trimmed are no words, in every helper that takes words a product
+	 * may get from data: a notice with such a message prints nothing, dismissible or not; a badge
+	 * prints nothing and get_badge() returns ''; a section with such a title is drawn as one with
+	 * no title, with no band, no heading and no name, and its description starts its body; and a
+	 * header with such a version prints what a header with no version prints (issue 5, "Settled
+	 * after the first review", 4, and "Answers to the questions after building", 4. The review of
+	 * #30 at 6f29e4d, findings 5 and 6).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The words.
+	 */
+	public function test_words_that_are_empty_once_trimmed_draw_what_no_words_draw( string $blank ): void {
+		foreach ( array_keys( self::STATUSES ) as $status ) {
+			foreach ( array( array(), array( 'dismissible' => true ) ) as $args ) {
+				$this->assertSame(
+					'',
+					self::printed(
+						static function () use ( $status, $blank, $args ): void {
+							Page::notice( $status, $blank, $args );
+						}
+					),
+					"$status: a notice whose message is " . (string) json_encode( $blank ) . ' prints nothing.'
+				);
+			}
+			$this->assertSame(
+				'',
+				self::printed(
+					static function () use ( $status, $blank ): void {
+						Page::badge( $status, $blank );
+					}
+				),
+				"$status: badge() prints nothing."
+			);
+			$this->assertSame( '', Page::get_badge( $status, $blank ), "$status: get_badge() returns ''." );
+		}
+
+		$section = static function ( array $args ): string {
+			return self::without_counted_ids(
+				self::printed(
+					static function () use ( $args ): void {
+						Page::section(
+							$args,
+							static function (): void {
+								echo '<p class="probe">Body</p>';
+							}
+						);
+					}
+				)
+			);
+		};
+		foreach ( array(
+			'with a description' => array( 'description' => 'About it' ),
+			'alone'              => array(),
+		) as $case => $rest ) {
+			$blank_title = $section( array_merge( array( 'title' => $blank ), $rest ) );
+			$this->assertSame( $section( $rest ), $blank_title, "A section $case whose title is blank is drawn as one with no title." );
+			$form = new Form( $blank_title, 'moodring' );
+			$this->assertSame( array(), $form->all( '//h1 | //h2 | //h3 | //h4 | //h5 | //h6 | //header | //*[@aria-labelledby] | //*[@aria-label]' ), "A section $case whose title is blank has no band, no heading and no name." );
+		}
+
+		$header = static function ( array $extra ): string {
+			return self::printed(
+				static function () use ( $extra ): void {
+					Page::header( array_merge( array( 'title' => 'Example settings' ), $extra ) );
+				}
+			);
+		};
+		$this->assertSame( $header( array() ), $header( array( 'version' => $blank ) ), 'A blank version draws what no version draws.' );
+		$this->assertStringNotContainsString( 'Version', $header( array( 'version' => $blank ) ) );
+	}
+
+	/**
+	 * Only words that are empty once trimmed are no words: words with spaces around them are
+	 * drawn, in a notice, a badge, get_badge(), a section's title and a header's version, so that
+	 * the test above cannot pass by drawing nothing for everything (issue 5, "Settled after the
+	 * first review", 4).
+	 */
+	public function test_words_with_spaces_around_them_are_still_drawn(): void {
+		$words = " \t1.4.0 ";
+		$this->assertStringContainsString( '1.4.0', self::printed( static fn () => Page::notice( 'info', $words ) ) );
+		$this->assertStringContainsString( '1.4.0', self::printed( static fn () => Page::badge( 'info', $words ) ) );
+		$this->assertStringContainsString( '1.4.0', Page::get_badge( 'info', $words ) );
+		$form = self::drawn(
+			static function () use ( $words ): void {
+				Page::section( array( 'title' => $words ), static function (): void {} );
+			}
+		);
+		$this->assertSame( '1.4.0', trim( Form::text( $this->one( $form, '//h2' ) ) ), 'A title with spaces around it is a title.' );
+		$header = self::drawn(
+			static function () use ( $words ): void {
+				Page::header(
+					array(
+						'title'   => 'Example settings',
+						'version' => $words,
+					)
+				);
+			}
+		);
+		$top    = self::top( $header )[0] ?? null;
+		$this->assertInstanceOf( DOMElement::class, $top );
+		$this->assertSame( array( 'Example settings', 'Version 1.4.0' ), self::words( $top ), 'A version with spaces around it is drawn.' );
+	}
+
+	/**
+	 * The attributes that name other elements by id.
+	 */
+	private const ID_REFERENCES = array( 'aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-details', 'aria-errormessage', 'aria-flowto', 'aria-activedescendant', 'for', 'headers', 'list', 'form' );
+
+	/**
+	 * Every id a page refers to is on the page, and an element that names a part by id names one
+	 * with words. Read over every attribute of every element of a page with a titled section, a
+	 * section with no title, one with a blank title, a header, tabs, notices, badges and a status
+	 * table, so that a reference no test names fails too. A section with no title has no name
+	 * that points at nothing (the review of #30 at 6f29e4d, finding 6. Decision 25).
+	 */
+	public function test_every_id_a_page_refers_to_is_on_it_with_words(): void {
+		$form = self::drawn(
+			static function (): void {
+				Page::draw(
+					array( 'scheme' => 'example' ),
+					static function (): void {
+						Page::header(
+							array(
+								'title'   => 'Example settings',
+								'version' => '1.4.0',
+							)
+						);
+						Page::tabs(
+							array(
+								'a' => 'A',
+								'b' => 'B',
+							),
+							array(
+								'url'   => self::URL,
+								'label' => 'Sections',
+							)
+						);
+						foreach ( array(
+							array(
+								'title'       => 'Titled',
+								'description' => 'About',
+							),
+							array( 'description' => 'Untitled' ),
+							array(
+								'title'       => '  ',
+								'description' => 'Blank',
+							),
+							array(),
+						) as $args ) {
+							Page::section(
+								$args,
+								static function (): void {
+									Page::notice( 'error', 'Failed.' );
+									Page::notice( 'info', 'Saved.', array( 'dismissible' => true ) );
+									Page::badge( 'success', 'Ready' );
+									Page::status_table(
+										array(
+											array(
+												'label'  => 'PHP',
+												'status' => 'success',
+												'value'  => '8.3',
+												'note'   => 'Fine.',
+											),
+										)
+									);
+								}
+							);
+						}
+					}
+				);
+			}
+		);
+		$ids  = array();
+		foreach ( $form->all( '//*[@id]' ) as $element ) {
+			$ids[ $element->getAttribute( 'id' ) ] = $element;
+		}
+		$checked = 0;
+		foreach ( $form->all( '//*' ) as $element ) {
+			foreach ( $element->attributes ?? array() as $attr ) {
+				if ( ! $attr instanceof \DOMAttr || ! in_array( strtolower( $attr->name ), self::ID_REFERENCES, true ) ) {
+					continue;
+				}
+				$refs = preg_split( '/\s+/', trim( $attr->value ) );
+				$this->assertNotSame( array( '' ), $refs, "{$element->tagName} has an empty {$attr->name}." );
+				foreach ( (array) $refs as $ref ) {
+					$this->assertArrayHasKey( (string) $ref, $ids, "{$element->tagName}'s {$attr->name} names $ref, which is not on the page." );
+					if ( str_starts_with( $attr->name, 'aria-label' ) || 'aria-describedby' === $attr->name ) {
+						$this->assertNotSame( '', trim( Form::text( $ids[ (string) $ref ] ) ), "{$element->tagName}'s {$attr->name} names $ref, which has no words." );
+					}
+					++$checked;
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $checked, 'The titled section is named by its heading.' );
+		$sections = $form->all( '//section' );
+		$this->assertCount( 4, $sections );
+		foreach ( array_slice( $sections, 1 ) as $index => $section ) {
+			$this->assertFalse( $section->hasAttribute( 'aria-labelledby' ) || $section->hasAttribute( 'aria-label' ), "Section $index, with no title, has no name." );
+		}
+	}
 }

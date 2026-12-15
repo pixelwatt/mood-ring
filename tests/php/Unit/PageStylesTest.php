@@ -102,6 +102,13 @@ final class PageStylesTest extends TestCase {
 	private static array $pages = array();
 
 	/**
+	 * Each stylesheet read with its conditional rules left out, by the object's id.
+	 *
+	 * @var array<int, Stylesheet>
+	 */
+	private static array $wide = array();
+
+	/**
 	 * Loads the stand-ins.
 	 */
 	public static function setUpBeforeClass(): void {
@@ -146,11 +153,38 @@ final class PageStylesTest extends TestCase {
 	 * @return array<string, Stylesheet>
 	 */
 	private static function sheets(): array {
-		$out = array( 'alone' => self::dist() );
+		$base = array( 'alone' => self::dist() );
 		foreach ( self::WP_ADMIN as $version ) {
-			$out[ "beside wp-admin $version" ] = self::sheet( "wp-admin/$version.css", "wp-admin-notice/$version.css" );
+			$base[ "beside wp-admin $version" ] = self::sheet( "wp-admin/$version.css", "wp-admin-notice/$version.css" );
+		}
+		$out = array();
+		foreach ( $base as $name => $css ) {
+			foreach ( self::sides( $css ) as $side => $read ) {
+				$out[ "$name, $side" ] = $read;
+			}
 		}
 		return $out;
+	}
+
+	/**
+	 * A stylesheet on each side of the one condition it may hold, `@media screen and (max-width:
+	 * 782px)`: with its rules applied, as at 782px and below, and with them left out, as above
+	 * 782px. The stand-in does not evaluate a condition, and StylesheetTest holds that dist/ has
+	 * no other, so these two are the two screens (issue 5, "Settled after the first review", 2.
+	 * Decision 23: a brief's tests read both sides of its condition).
+	 *
+	 * @param Stylesheet $css The stylesheet.
+	 * @return array<string, Stylesheet>
+	 */
+	private static function sides( Stylesheet $css ): array {
+		$key = spl_object_id( $css );
+		if ( ! isset( self::$wide[ $key ] ) ) {
+			self::$wide[ $key ] = $css->without_conditions();
+		}
+		return array(
+			'at 782px and below' => $css,
+			'above 782px'        => self::$wide[ $key ],
+		);
 	}
 
 	/**
@@ -521,7 +555,7 @@ final class PageStylesTest extends TestCase {
 	 *
 	 * A target is one edge of a box, one corner, or a size, named by its physical name on a
 	 * left-to-right page: padding-top, margin-left, border-top-width, border-left-color,
-	 * border-top-left-radius, max-height, height or width.
+	 * border-top-left-radius, max-height, height, width, max-width, min-height or min-width.
 	 *
 	 * @param string $target The target.
 	 * @param string $name   The declaration's property.
@@ -587,6 +621,8 @@ final class PageStylesTest extends TestCase {
 			'height'     => 'block-size',
 			'width'      => 'inline-size',
 			'max-width'  => 'max-inline-size',
+			'min-height' => 'min-block-size',
+			'min-width'  => 'min-inline-size',
 		);
 		if ( isset( $sizes[ $target ] ) ) {
 			return $target === $name || $sizes[ $target ] === $name ? $value : null;
@@ -879,31 +915,33 @@ final class PageStylesTest extends TestCase {
 	 */
 	public function test_every_word_on_a_page_passes_4_5_to_1(): void {
 		$checked = 0;
-		foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
-			foreach ( $form->elements() as $element ) {
-				$own = '';
-				foreach ( $element->childNodes as $child ) {
-					if ( XML_TEXT_NODE === $child->nodeType ) {
-						$own .= (string) $child->textContent;
+		foreach ( self::sides( self::dist() ) as $side => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				foreach ( $form->elements() as $element ) {
+					$own = '';
+					foreach ( $element->childNodes as $child ) {
+						if ( XML_TEXT_NODE === $child->nodeType ) {
+							$own .= (string) $child->textContent;
+						}
 					}
+					if ( '' === trim( $own ) ) {
+						continue;
+					}
+					$path = self::path_to( $element, $wrapper );
+					$text = self::hexes( (string) $css->inherited_value( $path, 'color' ) )[0] ?? null;
+					$what = '"' . trim( $own ) . "\" ({$element->tagName}) in $where, $side";
+					$this->assertNotNull( $text, "$what: its words have a color from Mood Ring." );
+					$opacity = $css->value( $path, 'opacity' );
+					foreach ( self::backgrounds( $css, $path ) as $back ) {
+						$ratio = self::contrast( (string) $text, $back );
+						$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s on %s is %.2f:1.', $what, $text, $back, $ratio ) );
+						++$checked;
+					}
+					unset( $opacity );
 				}
-				if ( '' === trim( $own ) ) {
-					continue;
-				}
-				$path = self::path_to( $element, $wrapper );
-				$text = self::hexes( (string) self::dist()->inherited_value( $path, 'color' ) )[0] ?? null;
-				$what = '"' . trim( $own ) . "\" ({$element->tagName}) in $where";
-				$this->assertNotNull( $text, "$what: its words have a color from Mood Ring." );
-				$opacity = self::dist()->value( $path, 'opacity' );
-				foreach ( self::backgrounds( self::dist(), $path ) as $back ) {
-					$ratio = self::contrast( (string) $text, $back );
-					$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: %s on %s is %.2f:1.', $what, $text, $back, $ratio ) );
-					++$checked;
-				}
-				unset( $opacity );
 			}
 		}
-		$this->assertGreaterThan( 100, $checked );
+		$this->assertGreaterThan( 200, $checked );
 	}
 
 	/**
@@ -915,35 +953,37 @@ final class PageStylesTest extends TestCase {
 	 */
 	public function test_notices_badges_and_rows_use_their_own_status_color_and_no_other(): void {
 		$neutral = array_merge( array_values( self::grays() ), array_values( self::neutrals() ) );
-		foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
-			$parts = array();
-			foreach ( self::STATUSES as $index => $status ) {
-				foreach ( self::with_class( $form, "moodring-notice--$status" ) as $n => $notice ) {
-					$parts[ "notice $n, $status" ] = array( $notice, $status );
-				}
-				foreach ( $form->all( '//body//*[contains(concat(" ", normalize-space(@class), " "), " moodring-badge ")][not(ancestor::table)]' ) as $badge ) {
-					if ( str_contains( Form::text( $badge ), "A $status badge" ) ) {
-						$parts[ "badge, $status" ] = array( $badge, $status );
+		foreach ( self::sides( self::dist() ) as $side => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$parts = array();
+				foreach ( self::STATUSES as $index => $status ) {
+					foreach ( self::with_class( $form, "moodring-notice--$status" ) as $n => $notice ) {
+						$parts[ "notice $n, $status" ] = array( $notice, $status );
 					}
-				}
-				$rows = $form->all( '//table//tr' );
-				$this->assertCount( 4, $rows );
-				$parts[ "row, $status" ] = array( $rows[ $index ], $status );
-			}
-			$this->assertCount( 16, $parts, 'Eight notices, four badges and four rows.' );
-			foreach ( $parts as $what => [ $part, $status ] ) {
-				$allowed = array_merge( $neutral, array( self::statuses()[ $status ] ) );
-				$seen    = array();
-				foreach ( array_merge( array( $part ), iterator_to_array( $part->getElementsByTagName( '*' ) ) ) as $element ) {
-					if ( ! $element instanceof DOMElement ) {
-						continue;
+					foreach ( $form->all( '//body//*[contains(concat(" ", normalize-space(@class), " "), " moodring-badge ")][not(ancestor::table)]' ) as $badge ) {
+						if ( str_contains( Form::text( $badge ), "A $status badge" ) ) {
+							$parts[ "badge, $status" ] = array( $badge, $status );
+						}
 					}
-					foreach ( self::colors( self::dist(), self::path_to( $element, $wrapper ) ) as $color ) {
-						$this->assertContains( $color, $allowed, "$what in $where: {$element->tagName}." . implode( '.', self::classes( $element ) ) . " shows $color." );
-						$seen[] = $color;
-					}
+					$rows = $form->all( '//table//tr' );
+					$this->assertCount( 4, $rows );
+					$parts[ "row, $status" ] = array( $rows[ $index ], $status );
 				}
-				$this->assertContains( self::statuses()[ $status ], $seen, "$what in $where: its status color is shown." );
+				$this->assertCount( 16, $parts, 'Eight notices, four badges and four rows.' );
+				foreach ( $parts as $what => [ $part, $status ] ) {
+					$allowed = array_merge( $neutral, array( self::statuses()[ $status ] ) );
+					$seen    = array();
+					foreach ( array_merge( array( $part ), iterator_to_array( $part->getElementsByTagName( '*' ) ) ) as $element ) {
+						if ( ! $element instanceof DOMElement ) {
+							continue;
+						}
+						foreach ( self::colors( $css, self::path_to( $element, $wrapper ) ) as $color ) {
+							$this->assertContains( $color, $allowed, "$what in $where, $side: {$element->tagName}." . implode( '.', self::classes( $element ) ) . " shows $color." );
+							$seen[] = $color;
+						}
+					}
+					$this->assertContains( self::statuses()[ $status ], $seen, "$what in $where, $side: its status color is shown." );
+				}
 			}
 		}
 	}
@@ -955,33 +995,35 @@ final class PageStylesTest extends TestCase {
 	 * badges are filled).
 	 */
 	public function test_a_badge_is_filled_with_its_status_color_and_a_notices_icon_takes_it(): void {
-		foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
-			foreach ( self::STATUSES as $status ) {
-				$color = self::statuses()[ $status ];
-				foreach ( self::with_class( $form, "moodring-badge--$status" ) as $badge ) {
-					$path = self::path_to( $badge, $wrapper );
-					$this->assertSame( array( $color ), self::hexes( (string) self::dist()->value( $path, 'background-color' ) ), "A $status badge in $where is filled with its status color." );
-					foreach ( iterator_to_array( $badge->getElementsByTagName( '*' ) ) as $inside ) {
-						if ( ! $inside instanceof DOMElement ) {
-							continue;
+		foreach ( self::sides( self::dist() ) as $side => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				foreach ( self::STATUSES as $status ) {
+					$color = self::statuses()[ $status ];
+					foreach ( self::with_class( $form, "moodring-badge--$status" ) as $badge ) {
+						$path = self::path_to( $badge, $wrapper );
+						$this->assertSame( array( $color ), self::hexes( (string) $css->value( $path, 'background-color' ) ), "A $status badge in $where, $side, is filled with its status color." );
+						foreach ( iterator_to_array( $badge->getElementsByTagName( '*' ) ) as $inside ) {
+							if ( ! $inside instanceof DOMElement ) {
+								continue;
+							}
+							$inner = self::path_to( $inside, $wrapper );
+							$text  = self::hexes( (string) $css->inherited_value( $inner, 'color' ) )[0] ?? '';
+							$fill  = $css->value( $inner, 'fill' );
+							$shown = null === $fill || 'currentcolor' === strtolower( $fill ) ? $text : ( self::hexes( $fill )[0] ?? '' );
+							$this->assertNotSame( '', $shown, "A $status badge's {$inside->tagName} in $where, $side, has a color." );
+							$least = 'svg' === $inside->tagName || 'path' === $inside->tagName ? 3.0 : 4.5;
+							$this->assertGreaterThanOrEqual( $least, self::contrast( $shown, $color ), "A $status badge's {$inside->tagName} in $where, $side, passes $least:1 on its fill." );
 						}
-						$inner = self::path_to( $inside, $wrapper );
-						$text  = self::hexes( (string) self::dist()->inherited_value( $inner, 'color' ) )[0] ?? '';
-						$fill  = self::dist()->value( $inner, 'fill' );
-						$shown = null === $fill || 'currentcolor' === strtolower( $fill ) ? $text : ( self::hexes( $fill )[0] ?? '' );
-						$this->assertNotSame( '', $shown, "A $status badge's {$inside->tagName} in $where has a color." );
-						$least = 'svg' === $inside->tagName || 'path' === $inside->tagName ? 3.0 : 4.5;
-						$this->assertGreaterThanOrEqual( $least, self::contrast( $shown, $color ), "A $status badge's {$inside->tagName} in $where passes $least:1 on its fill." );
 					}
-				}
-				foreach ( self::with_class( $form, "moodring-notice--$status" ) as $notice ) {
-					$icons = $form->all( './/*[local-name()="svg"]', $notice );
-					$this->assertCount( 1, $icons );
-					$path  = self::path_to( $icons[0], $wrapper );
-					$fill  = self::dist()->value( $path, 'fill' );
-					$text  = (string) self::dist()->inherited_value( $path, 'color' );
-					$shown = null === $fill || 'currentcolor' === strtolower( $fill ) ? $text : $fill;
-					$this->assertSame( array( $color ), self::hexes( $shown ), "A $status notice's icon in $where is its status color." );
+					foreach ( self::with_class( $form, "moodring-notice--$status" ) as $notice ) {
+						$icons = $form->all( './/*[local-name()="svg"]', $notice );
+						$this->assertCount( 1, $icons );
+						$path  = self::path_to( $icons[0], $wrapper );
+						$fill  = $css->value( $path, 'fill' );
+						$text  = (string) $css->inherited_value( $path, 'color' );
+						$shown = null === $fill || 'currentcolor' === strtolower( $fill ) ? $text : $fill;
+						$this->assertSame( array( $color ), self::hexes( $shown ), "A $status notice's icon in $where, $side, is its status color." );
+					}
 				}
 			}
 		}
@@ -1159,12 +1201,14 @@ final class PageStylesTest extends TestCase {
 	 * 1: Page::draw(). Decisions 4 and 21).
 	 */
 	public function test_a_page_takes_its_scheme(): void {
-		foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
-			$scheme = self::contexts()[ $where ][2];
-			$fill   = null === $scheme ? ( self::grays()['70'] ?? '' ) : ( self::steps_of( self::schemes()[ $scheme ]['lead'] )['600'] ?? '' );
-			foreach ( $form->all( '//h1 | //nav//a | //table' ) as $inside ) {
-				$props = self::dist()->custom_properties( self::path_to( $inside, $wrapper ) );
-				$this->assertSame( array( $fill ), self::hexes( (string) ( $props['--moodring-fill'] ?? '' ) ), "{$inside->tagName} in $where takes the scheme's fill." );
+		foreach ( self::sides( self::dist() ) as $side => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$scheme = self::contexts()[ $where ][2];
+				$fill   = null === $scheme ? ( self::grays()['70'] ?? '' ) : ( self::steps_of( self::schemes()[ $scheme ]['lead'] )['600'] ?? '' );
+				foreach ( $form->all( '//h1 | //nav//a | //table' ) as $inside ) {
+					$props = $css->custom_properties( self::path_to( $inside, $wrapper ) );
+					$this->assertSame( array( $fill ), self::hexes( (string) ( $props['--moodring-fill'] ?? '' ) ), "{$inside->tagName} in $where, $side, takes the scheme's fill." );
+				}
 			}
 		}
 	}
@@ -1296,5 +1340,577 @@ final class PageStylesTest extends TestCase {
 		$this->assertSame( '48px', $read( '.a { max-block-size: 48px; }', 'max-height' ) );
 		$this->assertNull( $read( '.a { max-block-size: 48px; }', 'height' ) );
 		$this->assertNull( $read( '.c { padding: 9px; }', 'padding-top' ) );
+	}
+
+	// The second round: small screens, long words and the tabs (issue 5, "Settled after the first
+	// review". The review of #30 at 6f29e4d, findings 1, 2, 3 and 6).
+
+	/**
+	 * The status words a row's badge says, and nothing else, so that a cell can be told by what
+	 * it shows and not by a class.
+	 */
+	private const LEVEL_WORDS = array( 'Good', 'Information', 'Warning', 'Error' );
+
+	/**
+	 * The parts of the page's status table, found by their elements and their words, not their
+	 * classes: the table, its row groups, its rows, each row's cells, and in each row the label's
+	 * cell, the status cell with its word, and the cell with the value and the note.
+	 *
+	 * @param Form $form The page.
+	 * @return array{table: DOMElement, groups: list<DOMElement>, rows: list<DOMElement>, cells: list<list<DOMElement>>, labels: list<DOMElement>, words: list<DOMElement>, details: list<DOMElement>}
+	 */
+	private function table_of( Form $form ): array {
+		$tables = $form->all( '//table' );
+		$this->assertCount( 1, $tables, 'The page has one status table.' );
+		$rows = $form->all( '//table//tr' );
+		$this->assertCount( 4, $rows, 'One row at each level.' );
+		$out = array(
+			'table'   => $tables[0],
+			'groups'  => $form->all( '//table/thead | //table/tbody | //table/tfoot' ),
+			'rows'    => $rows,
+			'cells'   => array(),
+			'labels'  => array(),
+			'words'   => array(),
+			'details' => array(),
+		);
+		foreach ( $rows as $index => $row ) {
+			$cells = $form->all( './th | ./td', $row );
+			$this->assertCount( 3, $cells, "Row $index: the label, the status, and the value with its note." );
+			$out['cells'][] = $cells;
+			$this->assertSame( 'th', $cells[0]->tagName, "Row $index: the label is its header." );
+			$out['labels'][] = $cells[0];
+			$found           = array_values( array_filter( $form->all( './/*', $cells[1] ), static fn ( DOMElement $e ): bool => in_array( trim( Form::text( $e ) ), self::LEVEL_WORDS, true ) && array() === array_filter( iterator_to_array( $e->childNodes ), static fn ( $c ): bool => $c instanceof DOMElement && '' !== trim( (string) $c->textContent ) ) ) );
+			$this->assertCount( 1, $found, "Row $index: the status cell says its level in one element." );
+			$out['words'][]   = $found[0];
+			$out['details'][] = $cells[2];
+		}
+		return $out;
+	}
+
+	/**
+	 * At 782px and below, the cells of a status table stack in the order they are written: the
+	 * label, the status, then the value and its note. The table, its row group, its rows and its
+	 * cells are blocks, as wide as what holds them, and nothing in the table is floated, taken out
+	 * of the flow, given an order or a direction of its own, so the cells read down in the order
+	 * of the markup. Above 782px the table keeps its columns: each is the table part it is, and
+	 * nothing in it is a block. Read for every element of the table and all it holds, in every
+	 * scheme and with none, alone and beside wp-admin's rules (issue 5, "Settled after the first
+	 * review", 2. The review of #30 at 6f29e4d, finding 1. Decision 23).
+	 */
+	public function test_a_status_tables_cells_stack_at_782px_and_below_and_keep_their_columns_above(): void {
+		$parts = array(
+			'table' => array( 'table', array( null, 'table' ) ),
+			'thead' => array( 'its row group', array( null, 'table-header-group' ) ),
+			'tbody' => array( 'its row group', array( null, 'table-row-group' ) ),
+			'tfoot' => array( 'its row group', array( null, 'table-footer-group' ) ),
+			'tr'    => array( 'a row', array( null, 'table-row' ) ),
+			'th'    => array( 'a cell', array( null, 'table-cell' ) ),
+			'td'    => array( 'a cell', array( null, 'table-cell' ) ),
+		);
+		foreach ( self::sheets() as $sheet => $css ) {
+			$small = str_contains( $sheet, 'at 782px and below' );
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$table = $this->table_of( $form );
+				$this->assertCount( 1, $table['groups'], 'The rows sit in one row group.' );
+				$structure = array_merge( array( $table['table'] ), $table['groups'], $table['rows'], array_merge( ...$table['cells'] ) );
+				foreach ( $structure as $element ) {
+					$path    = self::path_to( $element, $wrapper );
+					$what    = "{$element->tagName} \"" . substr( Form::text( $element ), 0, 30 ) . "\" in $where, $sheet";
+					$display = $css->value( $path, 'display' );
+					if ( $small ) {
+						$this->assertContains( $display, array( 'block', 'flow-root' ), "$what: a block, so the cells stack." );
+						$this->assertContains( self::edge( $css, $path, 'width' ), array( null, 'auto', '100%' ), "$what: as wide as what holds it." );
+						$this->assertContains( self::edge( $css, $path, 'min-width' ), array( null, 'auto', '0', '0px' ), "$what: no wider than what holds it." );
+					} else {
+						$this->assertContains( $display, $parts[ $element->tagName ][1], "$what: the table part it is, so the table keeps its columns." );
+					}
+				}
+				foreach ( array_merge( array( $table['table'] ), $form->all( './/*', $table['table'] ) ) as $element ) {
+					$path = self::path_to( $element, $wrapper );
+					$what = "{$element->tagName}." . implode( '.', self::classes( $element ) ) . " in $where, $sheet";
+					$this->assertContains( $css->value( $path, 'float' ), array( null, 'none' ), "$what: not floated." );
+					$this->assertContains( $css->value( $path, 'position' ), array( null, 'static', 'relative' ), "$what: in the flow." );
+					$this->assertContains( $css->value( $path, 'order' ), array( null, '0' ), "$what: in the order it is written." );
+					$this->assertContains( $css->value( $path, 'direction' ), array( null, 'ltr', 'inherit' ), "$what: no direction of its own." );
+					$this->assertContains( $css->value( $path, 'writing-mode' ), array( null, 'horizontal-tb', 'inherit' ), "$what: no writing mode of its own." );
+					foreach ( array( 'flex-direction', 'flex-flow', 'flex-wrap', 'grid-auto-flow' ) as $property ) {
+						$this->assertDoesNotMatchRegularExpression( '/reverse|dense/', (string) $css->value( $path, $property ), "$what: $property keeps the order." );
+					}
+					if ( $small && ! in_array( $element->tagName, array( 'svg', 'path' ), true ) ) {
+						$this->assertNotContains( $css->value( $path, 'display' ), array( 'table', 'table-row-group', 'table-row', 'table-cell', 'inline-table', 'table-header-group', 'table-footer-group', 'table-column', 'table-column-group', 'table-caption' ), "$what: no table layout at 782px and below." );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * A stylesheet with a product's rule before dist/: an element of the product's own around the
+	 * page breaks every word anywhere. A label and a status word stay whole inside it too (issue
+	 * 5, "Settled after the first review", 3: they keep their words whole).
+	 *
+	 * @return array<string, Stylesheet>
+	 */
+	private static function inside_a_breaking_product(): array {
+		static $css = null;
+		$css      ??= new Stylesheet( ".example-product { overflow-wrap: anywhere; word-break: normal; hyphens: manual; }\n" . (string) file_get_contents( self::root() . '/dist/mood-ring.css' ) );
+		$out        = array();
+		foreach ( self::sides( $css ) as $side => $read ) {
+			$out[ "inside a product that breaks words, $side" ] = $read;
+		}
+		return $out;
+	}
+
+	/**
+	 * A path with an element of the product's own around the page, just inside wp-admin's body.
+	 *
+	 * @param array $path A path from path_to().
+	 * @phpstan-param list<Node> $path
+	 * @return list<Node>
+	 */
+	private static function in_product( array $path ): array {
+		array_splice( $path, 2, 0, array( Stylesheet::node( 'div', array( 'example-product' ) ) ) );
+		return $path;
+	}
+
+	/**
+	 * The elements in a part that hold words of their own, leaving out a notice's status word,
+	 * which is hidden from sight.
+	 *
+	 * @param Form       $form The page.
+	 * @param DOMElement $part The part.
+	 * @return list<DOMElement>
+	 */
+	private static function holding_words( Form $form, DOMElement $part ): array {
+		$out = array();
+		foreach ( array_merge( array( $part ), $form->all( './/*', $part ) ) as $element ) {
+			$own = '';
+			foreach ( $element->childNodes as $child ) {
+				if ( XML_TEXT_NODE === $child->nodeType ) {
+					$own .= (string) $child->textContent;
+				}
+			}
+			if ( '' !== trim( $own ) && ! preg_match( '/^(?:Success|Information|Warning|Error):$/', trim( $own ) ) ) {
+				$out[] = $element;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Why the words on the last node of a path do not wrap and break a word longer than its line
+	 * without breaking a shorter one, or null when they do. They wrap at spaces, break a long word
+	 * with overflow-wrap (anywhere or break-word), and break no other word: word-break is normal
+	 * and hyphens are not automatic.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function why_long_words_do_not_break( Stylesheet $css, array $path ): ?string {
+		$wrap = $css->inherited_value( $path, 'overflow-wrap' ) ?? $css->inherited_value( $path, 'word-wrap' );
+		if ( ! in_array( $wrap, array( 'anywhere', 'break-word' ), true ) ) {
+			return 'overflow-wrap is ' . (string) json_encode( $wrap );
+		}
+		$break = $css->inherited_value( $path, 'word-break' );
+		if ( ! in_array( $break, array( null, 'normal' ), true ) ) {
+			return "word-break is $break, which breaks shorter words too";
+		}
+		$hyphens = $css->inherited_value( $path, 'hyphens' );
+		if ( ! in_array( $hyphens, array( null, 'manual', 'none' ), true ) ) {
+			return "hyphens is $hyphens, which breaks shorter words too";
+		}
+		$space = $css->inherited_value( $path, 'white-space' );
+		if ( ! in_array( $space, array( null, 'normal', 'pre-wrap', 'pre-line', 'break-spaces' ), true ) ) {
+			return "white-space is $space, so the words do not wrap";
+		}
+		$mode = $css->inherited_value( $path, 'text-wrap-mode' ) ?? $css->inherited_value( $path, 'text-wrap' );
+		if ( null !== $mode && str_contains( $mode, 'nowrap' ) ) {
+			return "text-wrap is $mode, so the words do not wrap";
+		}
+		return null;
+	}
+
+	/**
+	 * Why the words on the last node of a path are not kept whole, or null when they are: no
+	 * overflow-wrap that breaks a word, word-break normal or keep-all, and no automatic hyphens.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function why_words_are_not_whole( Stylesheet $css, array $path ): ?string {
+		$wrap = $css->inherited_value( $path, 'overflow-wrap' ) ?? $css->inherited_value( $path, 'word-wrap' );
+		if ( ! in_array( $wrap, array( null, 'normal' ), true ) ) {
+			return "overflow-wrap is $wrap";
+		}
+		$break = $css->inherited_value( $path, 'word-break' );
+		if ( ! in_array( $break, array( null, 'normal', 'keep-all' ), true ) ) {
+			return "word-break is $break";
+		}
+		$hyphens = $css->inherited_value( $path, 'hyphens' );
+		if ( ! in_array( $hyphens, array( null, 'manual', 'none' ), true ) ) {
+			return "hyphens is $hyphens";
+		}
+		return null;
+	}
+
+	/**
+	 * A notice's message, and a status table's value and note, break a word longer than their
+	 * line, such as a web address or a file path, and break no shorter word. A flex or grid item
+	 * that holds them may be narrower than its longest word, since such an item is otherwise no
+	 * narrower than it. Above 782px, where the table is a table, a cell that holds them gives up
+	 * its longest word's width too (overflow-wrap: anywhere), or the table's layout is fixed, so a
+	 * long path does not push the table wider. A row's label and its status word keep their words
+	 * whole, on the page and inside a product that breaks words. Each notice, dismissible and not,
+	 * and each row, on both sides of 782px, in every scheme and with none, alone and beside
+	 * wp-admin's rules (issue 5, "Settled after the first review", 3. The review of #30 at
+	 * 6f29e4d, finding 1).
+	 */
+	public function test_a_notices_message_and_a_rows_value_and_note_break_long_words_and_a_label_and_a_status_word_stay_whole(): void {
+		$checked = 0;
+		foreach ( self::sheets() as $sheet => $css ) {
+			$small = str_contains( $sheet, 'at 782px and below' );
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$table   = $this->table_of( $form );
+				$notices = self::with_class( $form, 'moodring-notice' );
+				$this->assertCount( 8, $notices );
+				$breaking = array();
+				foreach ( $notices as $notice ) {
+					$message = self::holding_words( $form, $notice );
+					$this->assertNotSame( array(), $message, 'The notice "' . Form::text( $notice ) . '" shows its message.' );
+					foreach ( $message as $element ) {
+						$breaking[] = array( $element, $notice, 'the notice "' . Form::text( $notice ) . '"' );
+					}
+				}
+				foreach ( $table['details'] as $index => $detail ) {
+					$held = self::holding_words( $form, $detail );
+					$this->assertCount( 2, $held, "Row $index: its value and its note." );
+					foreach ( $held as $element ) {
+						$breaking[] = array( $element, $detail, "row $index, \"" . Form::text( $element ) . '"' );
+					}
+				}
+				foreach ( $breaking as [ $element, $part, $name ] ) {
+					$path = self::path_to( $element, $wrapper );
+					$what = "$name in $where, $sheet";
+					$this->assertNull( self::why_long_words_do_not_break( $css, $path ), "$what: a word longer than its line breaks, and no shorter one." );
+					for ( $at = $element; $at instanceof DOMElement; $at = $at->parentNode ) {
+						$parent = $at->parentNode;
+						if ( $at->isSameNode( $part ) || ! $parent instanceof DOMElement ) {
+							break;
+						}
+						$layout = (string) $css->value( self::path_to( $parent, $wrapper ), 'display' );
+						if ( ! preg_match( '/flex|grid/', $layout ) ) {
+							continue;
+						}
+						$at_path = self::path_to( $at, $wrapper );
+						$least   = self::edge( $css, $at_path, 'min-width' );
+						$shrinks = in_array( $least, array( '0', '0px' ), true ) || 'anywhere' === $css->inherited_value( $at_path, 'overflow-wrap' );
+						$this->assertTrue( $shrinks, "$what: {$at->tagName}." . implode( '.', self::classes( $at ) ) . " is an item of a $layout and may be narrower than its longest word." );
+					}
+					if ( ! $small && 'td' === $part->tagName ) {
+						$fixed = 'fixed' === $css->value( self::path_to( $table['table'], $wrapper ), 'table-layout' );
+						$this->assertTrue( $fixed || 'anywhere' === $css->inherited_value( $path, 'overflow-wrap' ), "$what: in a table cell above 782px, a long word does not widen the table." );
+					}
+					++$checked;
+				}
+				foreach ( array_merge( $table['labels'], $table['words'] ) as $element ) {
+					$this->assertNull( self::why_words_are_not_whole( $css, self::path_to( $element, $wrapper ) ), '"' . Form::text( $element ) . "\" in $where, $sheet: its words stay whole." );
+				}
+			}
+		}
+		foreach ( self::inside_a_breaking_product() as $sheet => $css ) {
+			$table = $this->table_of( self::page( null ) );
+			foreach ( array_merge( $table['labels'], $table['words'] ) as $element ) {
+				$this->assertNull( self::why_words_are_not_whole( $css, self::in_product( self::path_to( $element ) ) ), '"' . Form::text( $element ) . "\", $sheet: its words stay whole." );
+			}
+			foreach ( $table['details'] as $detail ) {
+				foreach ( self::holding_words( self::page( null ), $detail ) as $element ) {
+					$this->assertNull( self::why_long_words_do_not_break( $css, self::in_product( self::path_to( $element ) ) ), '"' . Form::text( $element ) . "\", $sheet: a long word still breaks." );
+				}
+			}
+		}
+		$this->assertGreaterThan( 500, $checked );
+	}
+
+	/**
+	 * The width in pixels of one edge of a border as drawn: none when its style is none or
+	 * hidden, and the keyword widths as browsers draw them.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @param string     $side top, right, bottom or left.
+	 */
+	private static function border_px( Stylesheet $css, array $path, string $side ): float {
+		$style = self::edge( $css, $path, "border-$side-style" );
+		if ( in_array( $style, array( null, 'none', 'hidden' ), true ) ) {
+			return 0.0;
+		}
+		$width = (string) ( self::edge( $css, $path, "border-$side-width" ) ?? 'medium' );
+		$named = array(
+			'thin'   => 1.0,
+			'medium' => 3.0,
+			'thick'  => 5.0,
+		);
+		return $named[ $width ] ?? ( self::px( $width ) ?? ( in_array( $width, array( '0', '0px' ), true ) ? 0.0 : -1.0 ) );
+	}
+
+	/**
+	 * A length in pixels where it may be 0 with no unit, or a calc() that adds and subtracts
+	 * lengths in pixels, as the tokens resolve. Null for anything else.
+	 *
+	 * @param string|null $value The value, resolved.
+	 */
+	private static function length( ?string $value ): ?float {
+		if ( null === $value ) {
+			return null;
+		}
+		$value = trim( $value );
+		if ( preg_match( '/^calc\((.*)\)$/s', $value, $m ) ) {
+			$inner = trim( (string) preg_replace( '/[()]/', ' ', $m[1] ) );
+			if ( ! preg_match( '/^[\d.px\s+-]+$/', $inner ) ) {
+				return null;
+			}
+			$sum  = 0.0;
+			$sign = 1.0;
+			foreach ( (array) preg_split( '/\s+/', $inner ) as $word ) {
+				$word = (string) $word;
+				if ( '+' === $word || '-' === $word ) {
+					$sign = '+' === $word ? 1.0 : -1.0;
+					continue;
+				}
+				$part = self::length( $word );
+				if ( null === $part ) {
+					return null;
+				}
+				$sum += $sign * $part;
+			}
+			return $sum;
+		}
+		return '0' === $value ? 0.0 : self::px( $value );
+	}
+
+	/**
+	 * The height a link's line of words takes: its line height in pixels, from a length, a number
+	 * or a percentage of its text size. "normal" counts as one text size, the least a browser
+	 * gives it. With no text size set, wp-admin's 13px.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function line_px( Stylesheet $css, array $path ): float {
+		$size = self::px( $css->inherited_value( $path, 'font-size' ) ) ?? 13.0;
+		$line = trim( (string) ( $css->inherited_value( $path, 'line-height' ) ?? 'normal' ) );
+		if ( null !== self::px( $line ) ) {
+			return (float) self::px( $line );
+		}
+		if ( preg_match( '/^(\d*\.?\d+)%$/', $line, $m ) ) {
+			return (float) $m[1] / 100 * $size;
+		}
+		if ( is_numeric( $line ) ) {
+			return (float) $line * $size;
+		}
+		return $size;
+	}
+
+	/**
+	 * The least height and the least width a tab's link has whatever its words: its padding and
+	 * its border, with its line of words for the height, or its minimum size where that is more.
+	 * A minimum counts only where the link is not inline, and it counts its padding and border
+	 * unless its box-sizing is border-box.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the link.
+	 * @phpstan-param list<Node> $path
+	 * @return array{0: float, 1: float, 2: float} The height, the width, and the padding and border
+	 *         above and below the words.
+	 */
+	private static function tab_box( Stylesheet $css, array $path ): array {
+		$edges = array();
+		foreach ( array_keys( self::SIDES ) as $side ) {
+			$edges[ $side ] = ( self::length( self::edge( $css, $path, "padding-$side" ) ) ?? 0.0 ) + self::border_px( $css, $path, $side );
+		}
+		$block   = $edges['top'] + $edges['bottom'];
+		$inline  = $edges['left'] + $edges['right'];
+		$height  = $block + self::line_px( $css, $path );
+		$width   = $inline;
+		$display = $css->value( $path, 'display' ) ?? 'inline';
+		if ( 'inline' !== $display ) {
+			$border_box = 'border-box' === $css->value( $path, 'box-sizing' );
+			$min_height = self::length( self::edge( $css, $path, 'min-height' ) );
+			$min_width  = self::length( self::edge( $css, $path, 'min-width' ) );
+			if ( null !== $min_height ) {
+				$height = max( $height, $min_height + ( $border_box ? 0.0 : $block ) );
+			}
+			if ( null !== $min_width ) {
+				$width = max( $width, $min_width + ( $border_box ? 0.0 : $inline ) );
+			}
+		}
+		return array( $height, $width, $block );
+	}
+
+	/**
+	 * The states a tab is read in: at rest, hovered, and focused from the keyboard.
+	 *
+	 * @return array<string, list<string>>
+	 */
+	private static function tab_states(): array {
+		return array(
+			'at rest'           => array(),
+			'hovered'           => array( 'hover' ),
+			'from the keyboard' => array( 'focus', 'focus-visible', '-moz-focusring' ),
+		);
+	}
+
+	/**
+	 * Every tab, current or not, is at least 24 by 24 pixels whatever its words: the padding and
+	 * border around its line of words, or its minimum size, give at least 24px each way. Nothing
+	 * caps it below 24px, and nothing scales it down. At rest, hovered and focused, on both sides
+	 * of 782px, alone and beside wp-admin's rules (AGENTS.md rule 10. Spec, Accessibility: targets
+	 * of at least 24 by 24 pixels. The review of #30 at 6f29e4d, finding 2).
+	 */
+	public function test_every_tab_is_at_least_24_by_24_whatever_its_words(): void {
+		foreach ( self::sheets() as $sheet => $css ) {
+			$form  = self::page( null );
+			$links = $form->all( '//nav//a' );
+			$this->assertCount( 3, $links );
+			foreach ( $links as $link ) {
+				foreach ( self::tab_states() as $state => $states ) {
+					$path               = self::path_to( $link, null, $states );
+					$what               = 'The tab "' . Form::text( $link ) . "\", $state, $sheet";
+					[ $height, $width ] = self::tab_box( $css, $path );
+					$this->assertGreaterThanOrEqual( 24.0, $height, "$what: at least 24px tall." );
+					$this->assertGreaterThanOrEqual( 24.0, $width, "$what: at least 24px wide, whatever its words." );
+					foreach ( array( 'height', 'max-height', 'width', 'max-width' ) as $size ) {
+						$value = self::edge( $css, $path, $size );
+						$this->assertTrue( in_array( $value, array( null, 'auto', 'none', '100%', 'fit-content', 'max-content' ), true ) || ( self::px( $value ) ?? 0.0 ) >= 24.0, "$what: its $size, $value, does not hold it under 24px." );
+					}
+					for ( $depth = count( $path ); $depth > 2; $depth-- ) {
+						$around = array_slice( $path, 0, $depth );
+						$this->assertContains( $css->value( $around, 'scale' ), array( null, 'none', '1' ), "$what: nothing scales it." );
+						$this->assertContains( $css->value( $around, 'transform' ), array( null, 'none' ), "$what: nothing transforms it." );
+						$this->assertContains( $css->value( $around, 'zoom' ), array( null, '1', 'normal', '100%' ), "$what: nothing zooms it." );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Only the current tab has a bar. The current tab's link has a solid border along its foot in
+	 * the fill, the lead at step 600 or gray-70 with no scheme. A tab that is not current, and all
+	 * it holds, has no border on any side and no outline but the focus ring, since forced-colors
+	 * mode paints every border and outline, a transparent one too. Every tab is one height: the
+	 * padding and border above and below each link's words add up the same, and each has the same
+	 * least height, so a tab that is not current keeps its height without a border. At rest and
+	 * hovered, in every scheme and with none, on both sides of 782px, alone and beside wp-admin's
+	 * rules (issue 5, "Settled after the first review", 5. The review of #30 at 6f29e4d, findings
+	 * 3 and 6. Spec, Schemes: the lead is the only family on selected controls).
+	 */
+	public function test_only_the_current_tab_has_a_bar_in_the_fill_and_every_tab_is_one_height(): void {
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$scheme  = self::contexts()[ $where ][2];
+				$fill    = null === $scheme ? ( self::grays()['70'] ?? '' ) : ( self::steps_of( self::schemes()[ $scheme ]['lead'] )['600'] ?? '' );
+				$current = $form->all( '//nav//a[@aria-current="page"]' );
+				$this->assertCount( 1, $current );
+				$others = $form->all( '//nav//li[not(.//a[@aria-current])]' );
+				$this->assertCount( 2, $others, 'Two tabs are not current.' );
+				foreach ( array(
+					'at rest' => array(),
+					'hovered' => array( 'hover' ),
+				) as $state => $states ) {
+					$path = self::path_to( $current[0], $wrapper, $states );
+					$what = "The current tab, $state, in $where, $sheet";
+					$this->assertSame( 'solid', self::edge( $css, $path, 'border-bottom-style' ), "$what: a solid bar along its foot." );
+					$this->assertGreaterThan( 0.0, self::border_px( $css, $path, 'bottom' ), "$what: its bar has a width." );
+					$this->assertSame( array( $fill ), self::hexes( (string) self::edge( $css, $path, 'border-bottom-color' ) ), "$what: its bar is the fill." );
+					foreach ( $others as $tab ) {
+						foreach ( array_merge( array( $tab ), $form->all( './/*', $tab ) ) as $element ) {
+							$inner = self::path_to( $element, $wrapper, 'a' === $element->tagName ? $states : array() );
+							$name  = 'The tab "' . Form::text( $tab ) . "\", its {$element->tagName}, $state, in $where, $sheet";
+							foreach ( array_keys( self::SIDES ) as $side ) {
+								$this->assertSame( 0.0, self::border_px( $css, $inner, $side ), "$name: no border at its $side, which forced colors would paint." );
+							}
+							$this->assertContains( $css->value( $inner, 'outline-style' ), array( null, 'none' ), "$name: no outline." );
+						}
+					}
+				}
+				$heights = array();
+				$extents = array();
+				foreach ( $form->all( '//nav//a' ) as $link ) {
+					[ $height, , $block ]           = self::tab_box( $css, self::path_to( $link, $wrapper ) );
+					$heights[ Form::text( $link ) ] = $height;
+					$extents[ Form::text( $link ) ] = $block;
+				}
+				$this->assertCount( 1, array_unique( array_map( 'strval', $heights ) ), "In $where, $sheet, every tab has one least height: " . (string) json_encode( $heights ) );
+				$this->assertCount( 1, array_unique( array_map( 'strval', $extents ) ), "In $where, $sheet, every tab's padding and border above and below its words add up the same: " . (string) json_encode( $extents ) );
+			}
+		}
+	}
+
+	/**
+	 * A notice's start edge is its status color: a solid border with a width, in the status's own
+	 * color. Each notice, dismissible and not, in every scheme and with none, on both sides of
+	 * 782px, alone and beside wp-admin's rules, which give a dismissible notice an edge of their
+	 * own (issue 5, answer 4. Brief MR-05: a notice uses one of the four status colors. The review
+	 * of #30 at 6f29e4d, finding 6).
+	 */
+	public function test_a_notices_start_edge_is_its_status_color(): void {
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$seen = 0;
+				foreach ( self::STATUSES as $status ) {
+					foreach ( self::with_class( $form, "moodring-notice--$status" ) as $notice ) {
+						$path = self::path_to( $notice, $wrapper );
+						$what = 'The notice "' . Form::text( $notice ) . "\" in $where, $sheet";
+						$this->assertSame( 'solid', self::edge( $css, $path, 'border-left-style' ), "$what: a solid start edge." );
+						$this->assertGreaterThan( 0.0, self::border_px( $css, $path, 'left' ), "$what: its start edge has a width." );
+						$this->assertSame( array( self::statuses()[ $status ] ), self::hexes( (string) self::edge( $css, $path, 'border-left-color' ) ), "$what: its start edge is the $status color." );
+						++$seen;
+					}
+				}
+				$this->assertSame( 8, $seen );
+			}
+		}
+	}
+
+	/**
+	 * The readers above can fail: a border of no style is no border, a keyword width is drawn,
+	 * a line height is read from a number, a percentage or a length, a minimum counts only off an
+	 * inline box, and overflow-wrap is read as the words show it.
+	 */
+	public function test_the_readers_of_a_tab_and_of_words_can_fail(): void {
+		$path = array( Stylesheet::node( 'div', array( 'p' ) ), Stylesheet::node( 'a', array( 'a' ) ) );
+		$css  = static fn ( string $text ): Stylesheet => new Stylesheet( $text );
+		$this->assertSame( 0.0, self::border_px( $css( '.a { border-bottom-width: 4px; }' ), $path, 'bottom' ), 'No style, no border.' );
+		$this->assertSame( 4.0, self::border_px( $css( '.a { border-block-end: 4px solid transparent; }' ), $path, 'bottom' ), 'A transparent border is a border.' );
+		$this->assertSame( 3.0, self::border_px( $css( '.a { border-bottom: solid; }' ), $path, 'bottom' ) );
+		$this->assertSame( 0.0, self::border_px( $css( '.a { border: 0; }' ), $path, 'top' ) );
+		$this->assertSame( 8.0, self::length( 'calc(4px + 4px)' ) );
+		$this->assertSame( 2.0, self::length( 'calc(6px - 4px)' ) );
+		$this->assertNull( self::length( 'calc(4px * 2)' ), 'A product is not read, so it cannot pass for a sum.' );
+		$this->assertNull( self::length( '1em' ) );
+		$this->assertSame( 26.0, self::line_px( $css( '.p { font-size: 13px; } .a { line-height: 2; }' ), $path ) );
+		$this->assertSame( 13.0, self::line_px( $css( '.a { line-height: 1; }' ), $path ) );
+		$this->assertSame( 20.0, self::line_px( $css( '.a { line-height: 20px; font-size: 16px; }' ), $path ) );
+		$this->assertSame( 8.0, self::line_px( $css( '.a { line-height: 50%; font-size: 16px; }' ), $path ) );
+		[ $height, $width, $block ] = self::tab_box( $css( '.a { display: block; min-block-size: 40px; padding: 4px 6px; line-height: 1; }' ), $path );
+		$this->assertSame( array( 48.0, 12.0, 8.0 ), array( $height, $width, $block ), 'A minimum counts its padding unless the box is border-box.' );
+		[ $height ] = self::tab_box( $css( '.a { min-block-size: 40px; padding: 4px 6px; line-height: 1; }' ), $path );
+		$this->assertSame( 21.0, $height, 'An inline link takes no minimum.' );
+		[ $height ] = self::tab_box( $css( '.a { display: block; box-sizing: border-box; min-height: 40px; padding: 4px 6px; line-height: 1; }' ), $path );
+		$this->assertSame( 40.0, $height );
+		$this->assertNull( self::why_long_words_do_not_break( $css( '.p { overflow-wrap: anywhere; }' ), $path ) );
+		$this->assertNotNull( self::why_long_words_do_not_break( $css( '.p { overflow-wrap: normal; }' ), $path ) );
+		$this->assertNotNull( self::why_long_words_do_not_break( $css( '.p { overflow-wrap: anywhere; } .a { word-break: break-all; }' ), $path ) );
+		$this->assertNotNull( self::why_long_words_do_not_break( $css( '.p { overflow-wrap: anywhere; white-space: nowrap; }' ), $path ) );
+		$this->assertNull( self::why_words_are_not_whole( $css( '.p { overflow-wrap: anywhere; } .a { overflow-wrap: normal; }' ), $path ) );
+		$this->assertNotNull( self::why_words_are_not_whole( $css( '.p { overflow-wrap: anywhere; }' ), $path ) );
+		$this->assertNotNull( self::why_words_are_not_whole( $css( '.a { hyphens: auto; }' ), $path ) );
+		$wide = $css( '.a { display: block; } @media screen and (max-width: 782px) { .a { display: flex; } }' );
+		$this->assertSame( array( 'flex', 'block' ), array_map( static fn ( Stylesheet $s ): ?string => $s->value( $path, 'display' ), array_values( self::sides( $wide ) ) ), 'sides() reads the condition holding, then not.' );
 	}
 }

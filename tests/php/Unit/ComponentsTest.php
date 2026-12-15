@@ -149,6 +149,8 @@ final class ComponentsTest extends TestCase {
 		),
 		'status-table' => array(
 			'table'     => 'moodring-status-table',
+			'body'      => 'moodring-status-table__body',
+			'row'       => 'moodring-status-table__row',
 			'first-row' => 'moodring-status-table__row--first',
 			'cell'      => 'moodring-status-table__cell',
 			'label'     => 'moodring-status-table__label',
