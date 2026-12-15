@@ -2,7 +2,9 @@
 // tab is marked by a bar in the lead at the fill's step, the one color a selected control takes,
 // and by bold words, as well as by aria-current for assistive technology. The words stay dark in
 // every state, so they pass 4.5:1 on white and on the page gray alike. Each link is at least 40
-// pixels tall, and the tabs wrap onto a second line where they do not fit.
+// pixels tall, and the tabs wrap onto a second line where they do not fit. Only the current tab
+// has a bar: the others keep its room with padding, not a transparent border, which forced-colors
+// mode would paint (settled on issue 5 of the mood-ring repository).
 
 @use "sass:map";
 @use "../base";
@@ -49,8 +51,9 @@ $-selectors: (
 		min-block-size: var(--moodring-control-height);
 		margin: 0;
 		padding-block: var(--moodring-space-1);
+		padding-block-end: calc(var(--moodring-space-1) + var(--moodring-space-1));
 		padding-inline: var(--moodring-space-4);
-		border-block-end: var(--moodring-space-1) solid transparent;
+		border: 0;
 		box-shadow: none;
 		color: var(--moodring-on-surface);
 		font-size: var(--moodring-font-size-body);
@@ -74,7 +77,8 @@ $-selectors: (
 	}
 
 	#{map.get($s, "link")}#{map.get($s, "current")} {
-		border-block-end-color: var(--moodring-fill);
+		padding-block-end: var(--moodring-space-1);
+		border-block-end: var(--moodring-space-1) solid var(--moodring-fill);
 		font-weight: var(--moodring-font-weight-600);
 	}
 }

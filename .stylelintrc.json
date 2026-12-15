@@ -108,6 +108,7 @@
         "color-hex-length": null,
         "scale-unlimited/declaration-strict-value": null,
         "rule-empty-line-before": null,
+        "at-rule-empty-line-before": null,
         "selector-attribute-quotes": null,
         "value-keyword-case": null
       }

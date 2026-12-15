@@ -844,8 +844,9 @@
   min-block-size: var(--moodring-control-height);
   margin: 0;
   padding-block: var(--moodring-space-1);
+  padding-block-end: calc(var(--moodring-space-1) + var(--moodring-space-1));
   padding-inline: var(--moodring-space-4);
-  border-block-end: var(--moodring-space-1) solid transparent;
+  border: 0;
   box-shadow: none;
   color: var(--moodring-on-surface);
   font-size: var(--moodring-font-size-body);
@@ -866,7 +867,8 @@
   outline-offset: var(--moodring-focus-ring-offset);
 }
 .moodring .moodring-tabs__link.is-current {
-  border-block-end-color: var(--moodring-fill);
+  padding-block-end: var(--moodring-space-1);
+  border-block-end: var(--moodring-space-1) solid var(--moodring-fill);
   font-weight: var(--moodring-font-weight-600);
 }
 .moodring .moodring-section {
@@ -955,11 +957,13 @@
   fill: var(--moodring-notice-accent);
 }
 .moodring .moodring-notice__message {
+  min-inline-size: 0;
   margin: 0;
   padding: 0;
   color: var(--moodring-on-surface);
   font-size: var(--moodring-font-size-body);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .moodring .moodring-notice__status {
   position: absolute;
@@ -1008,6 +1012,7 @@
   fill: currentcolor;
 }
 .moodring .moodring-status-table {
+  box-sizing: border-box;
   inline-size: 100%;
   margin: 0;
   margin-block-end: var(--moodring-space-5);
@@ -1026,6 +1031,7 @@
   color: var(--moodring-on-surface);
   font-size: var(--moodring-font-size-body);
   line-height: 1.5;
+  overflow-wrap: normal;
   text-align: start;
   vertical-align: top;
 }
@@ -1039,9 +1045,29 @@
 .moodring .moodring-status-table__note {
   margin: 0;
   padding: 0;
+  overflow-wrap: anywhere;
 }
 .moodring .moodring-status-table__note {
   margin-block-start: var(--moodring-space-1);
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-status-table,
+  .moodring .moodring-status-table__body,
+  .moodring .moodring-status-table__row,
+  .moodring .moodring-status-table__cell {
+    display: block;
+  }
+  .moodring .moodring-status-table__row {
+    padding-block: var(--moodring-space-2);
+    border-block-start: var(--moodring-border-width) solid var(--moodring-panel-border);
+  }
+  .moodring .moodring-status-table__row--first {
+    border-block-start-width: 0;
+  }
+  .moodring .moodring-status-table__cell {
+    padding-block: var(--moodring-space-1);
+    border-block-start-width: 0;
+  }
 }
 
 [data-moodring=method] .moodring {

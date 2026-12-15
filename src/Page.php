@@ -69,7 +69,8 @@ final class Page {
 	 *   pixels. None when left out.
 	 * - `logo_alt` (string): the logo's alternative text. Empty when left out, so the logo is
 	 *   decorative beside the title. Give it when the logo says something the title does not.
-	 * - `version` (string): the product's version, drawn as "Version 1.4.0". None when left out.
+	 * - `version` (string): the product's version, drawn as "Version 1.4.0". None when left out
+	 *   or empty after trimming.
 	 *
 	 * @param array<string,mixed> $args As above.
 	 * @throws InvalidArgumentException When `title` is missing or empty.
@@ -92,7 +93,7 @@ final class Page {
 
 		$html .= '<h1 class="moodring-header__title">' . esc_html( $title ) . '</h1>';
 
-		if ( '' !== $version ) {
+		if ( '' !== trim( $version ) ) {
 			$html .= '<p class="moodring-header__version">' . esc_html( sprintf( I18n::text( 'Version %s' ), $version ) ) . '</p>';
 		}
 
@@ -171,15 +172,18 @@ final class Page {
 	 *
 	 * Arguments, each optional:
 	 *
-	 * - `title` (string): the section's title, an `h2` that names the section.
+	 * - `title` (string): the section's title, an `h2` that names the section. A title that is
+	 *   empty after trimming is no title.
 	 * - `description` (string): words under the title.
 	 *
 	 * @param array<string,mixed> $args    As above.
 	 * @param callable            $content Prints the section's content.
 	 */
 	public static function section( array $args, callable $content ): void {
+		$title = self::words( $args, 'title' );
+
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup escapes every part as it builds it.
-		echo Markup::section_start( '', self::words( $args, 'title' ), self::words( $args, 'description' ) );
+		echo Markup::section_start( '', '' === trim( $title ) ? '' : $title, self::words( $args, 'description' ) );
 		$content();
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup holds no outside value here.
 		echo Markup::section_end();
@@ -290,7 +294,7 @@ final class Page {
 			'error'   => I18n::text( 'Error' ),
 		);
 
-		$html = '<table class="moodring-status-table"><tbody>';
+		$html = '<table class="moodring-status-table"><tbody class="moodring-status-table__body">';
 
 		$first = true;
 

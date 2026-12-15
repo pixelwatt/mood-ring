@@ -4,7 +4,8 @@
 // wp-admin's notice, is-dismissible and inline classes, so that WordPress adds its own close
 // button. wp-admin styles .notice at 0,1,0, .notice p at 0,1,1, and .notice.is-dismissible at
 // 0,2,0, so each property it sets there is set again here: at 782px and below it also sets the
-// notice's font-size and line-height, and from 7.2.0 the message's color.
+// notice's font-size and line-height, and from 7.2.0 the message's color. The message breaks a
+// word that is longer than its line, such as a web address (settled on issue 5).
 
 @use "sass:map";
 
@@ -74,12 +75,15 @@ $-selectors: (
 		fill: var(--moodring-notice-accent);
 	}
 
+	// A flex item is no narrower than its longest word unless told otherwise.
 	#{map.get($s, "message")} {
+		min-inline-size: 0;
 		margin: 0;
 		padding: 0;
 		color: var(--moodring-on-surface);
 		font-size: var(--moodring-font-size-body);
 		line-height: 1.5;
+		overflow-wrap: anywhere;
 	}
 
 	// Read by assistive technology, and not shown: the icon shows the status.
