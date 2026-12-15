@@ -33,6 +33,10 @@ $neutral: (
 	"950": "100",
 );
 
+// A section's header band is a tint of the first support family, with a rule along its top at
+// the fill's step (settled on issue 5 of the mood-ring repository, after the build).
+$band-step: "100";
+
 // The gray a control's border takes: gray-40, #787c82, at 4.20:1 on white and 3.68:1 on
 // wp-admin's page gray, #f0f0f1. A helper cannot know which of the two a product puts a field on
 // (settled on issue 4 of the mood-ring repository, after the first review).
@@ -87,11 +91,14 @@ $focus-ring-step: primitives.$focus-ring-step;
 	--moodring-on-fill: var(--moodring-text-light);
 	--moodring-focus-ring-color: var(--moodring-lead-#{$focus-ring-step});
 
-	// A section's header band is the first support family at the fill's step, with white words
-	// (spec, Schemes: support families are for header bands. Settled on issue 5 of the mood-ring
-	// repository). With no scheme it is the neutral's gray-70, as the fill is.
-	--moodring-band: var(--moodring-support-1-#{$fill-step});
-	--moodring-on-band: var(--moodring-text-light);
+	// A section's header band is a tint: the first support family at step 100, with the dark
+	// words, and a rule along its top in the same family at the fill's step (spec, Schemes: support
+	// families are for header bands. Settled on issue 5 of the mood-ring repository, after the
+	// build, in place of a step-600 band). With no scheme the same steps come from the neutral's
+	// grays, gray-2 and gray-70.
+	--moodring-band: var(--moodring-support-1-#{$band-step});
+	--moodring-on-band: var(--moodring-text-dark);
+	--moodring-band-rule: var(--moodring-support-1-#{$fill-step});
 
 	// A control's border is the same gray in every scheme, at least 3:1 on the surface.
 	--moodring-control-border: var(--moodring-gray-#{$control-border-gray});

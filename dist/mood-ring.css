@@ -182,8 +182,9 @@
   --moodring-fill: var(--moodring-lead-600);
   --moodring-on-fill: var(--moodring-text-light);
   --moodring-focus-ring-color: var(--moodring-lead-600);
-  --moodring-band: var(--moodring-support-1-600);
-  --moodring-on-band: var(--moodring-text-light);
+  --moodring-band: var(--moodring-support-1-100);
+  --moodring-on-band: var(--moodring-text-dark);
+  --moodring-band-rule: var(--moodring-support-1-600);
   --moodring-control-border: var(--moodring-gray-40);
   --moodring-panel-border: var(--moodring-gray-40);
   --moodring-disabled: var(--moodring-gray-0);
@@ -884,6 +885,7 @@
   margin: 0;
   padding-block: var(--moodring-space-3);
   padding-inline: var(--moodring-space-5);
+  border-block-start: var(--moodring-space-1) solid var(--moodring-band-rule);
   border-start-start-radius: var(--moodring-radius-panel);
   border-start-end-radius: var(--moodring-radius-panel);
   background-color: var(--moodring-band);

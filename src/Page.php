@@ -165,9 +165,9 @@ final class Page {
 	/**
 	 * Draws a section around what `$content` prints, as the native renderer draws a schema's.
 	 *
-	 * A section with a title has a header band, in the scheme's first support family at step 600
-	 * with white words, that holds the title and the description. A section with no title has no
-	 * band.
+	 * A section with a title has a header band that holds the title and the description: a tint
+	 * of the scheme's first support family with dark words, and a rule along its top in the same
+	 * family at step 600. A section with no title has no band.
 	 *
 	 * Arguments, each optional:
 	 *
