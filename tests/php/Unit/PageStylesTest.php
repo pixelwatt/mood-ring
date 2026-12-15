@@ -1910,6 +1910,11 @@ final class PageStylesTest extends TestCase {
 		$this->assertNull( self::why_words_are_not_whole( $css( '.p { overflow-wrap: anywhere; } .a { overflow-wrap: normal; }' ), $path ) );
 		$this->assertNotNull( self::why_words_are_not_whole( $css( '.p { overflow-wrap: anywhere; }' ), $path ) );
 		$this->assertNotNull( self::why_words_are_not_whole( $css( '.a { hyphens: auto; }' ), $path ) );
+		$plain = array( Stylesheet::node( 'html' ), Stylesheet::node( 'body' ), Stylesheet::node( 'span' ) );
+		foreach ( self::inside_a_breaking_product() as $sheet => $product ) {
+			$this->assertNull( self::why_words_are_not_whole( $product, $plain ), "$sheet: on the page alone, a word is whole." );
+			$this->assertNotNull( self::why_words_are_not_whole( $product, self::in_product( $plain ) ), "$sheet: inside the product, a word that sets nothing breaks." );
+		}
 		$wide = $css( '.a { display: block; } @media screen and (max-width: 782px) { .a { display: flex; } }' );
 		$this->assertSame( array( 'flex', 'block' ), array_map( static fn ( Stylesheet $s ): ?string => $s->value( $path, 'display' ), array_values( self::sides( $wide ) ) ), 'sides() reads the condition holding, then not.' );
 	}
