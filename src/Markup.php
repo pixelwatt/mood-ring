@@ -48,11 +48,13 @@ final class Markup {
 	 * start of its body.
 	 *
 	 * A section with a title is named by it, and its title and description sit in the band. A
-	 * section with no title has no band, and its description starts the body.
+	 * section with no title has no band, and its description starts the body. A title or a
+	 * description that is empty after trimming is none (settled on issue 5 of the mood-ring
+	 * repository), so the page helper and the native renderer both leave it out.
 	 *
 	 * @param string $id          The title's id. Empty to make one that no form's id can match.
-	 * @param string $title       The title. Empty for none.
-	 * @param string $description Words under the title. Empty for none.
+	 * @param string $title       The title. Empty, or only spaces, for none.
+	 * @param string $description Words under the title. Empty, or only spaces, for none.
 	 */
 	public static function section_start( string $id, string $title, string $description ): string {
 		if ( '' === $id ) {
@@ -61,9 +63,9 @@ final class Markup {
 			$id = 'moodring-section-' . self::$sections;
 		}
 
-		$description_html = '' !== $description ? '<p class="moodring-section__description">' . esc_html( $description ) . '</p>' : '';
+		$description_html = '' !== trim( $description ) ? '<p class="moodring-section__description">' . esc_html( $description ) . '</p>' : '';
 
-		if ( '' === $title ) {
+		if ( '' === trim( $title ) ) {
 			return '<section class="moodring-section"><div class="moodring-section__body">' . $description_html;
 		}
 
@@ -99,13 +101,18 @@ final class Markup {
 	/**
 	 * Builds a badge: the status's icon and the words.
 	 *
-	 * @param string $status One of `STATUSES`. Checked by the caller.
-	 * @param string $text   The words.
+	 * A badge's words break a word longer than their line. The status table's words are Mood
+	 * Ring's own and stay whole (settled on issue 5 of the mood-ring repository), so the table
+	 * gives its own class, which nothing styles, and the words take the cell's wrapping.
+	 *
+	 * @param string $status     One of `STATUSES`. Checked by the caller.
+	 * @param string $text       The words.
+	 * @param string $text_class The words' class.
 	 */
-	public static function badge( string $status, string $text ): string {
+	public static function badge( string $status, string $text, string $text_class = 'moodring-badge__text' ): string {
 		return '<span class="moodring-badge moodring-badge--' . esc_attr( $status ) . '">'
 			. self::icon( $status, 'moodring-badge__icon', 16 )
-			. '<span class="moodring-badge__text">' . esc_html( $text ) . '</span>'
+			. '<span class="' . esc_attr( $text_class ) . '">' . esc_html( $text ) . '</span>'
 			. '</span>';
 	}
 }

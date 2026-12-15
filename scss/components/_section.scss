@@ -3,7 +3,9 @@
 // and a rule 4px tall along its top in the same family at step 600 (spec, Schemes. Settled on
 // issue 5 of the mood-ring repository, after the build). A section with no
 // title has no band, and its description starts the body. The native renderer and the page
-// helper draw the same markup.
+// helper draw the same markup. A word in the title or the description that is longer than its whole
+// line breaks, so that a section never makes a 320px screen scroll sideways. A word that fits on a
+// line of its own is never broken (settled on issue 5, after the second review).
 
 @use "sass:map";
 
@@ -53,6 +55,7 @@ $-selectors: (
 		font-size: var(--moodring-font-size-4);
 		font-weight: var(--moodring-font-weight-600);
 		line-height: 1.4;
+		overflow-wrap: anywhere;
 	}
 
 	// Its words take the color of what holds it: the band's or the body's.
@@ -62,6 +65,7 @@ $-selectors: (
 		padding: 0;
 		font-size: var(--moodring-font-size-body);
 		line-height: 1.5;
+		overflow-wrap: anywhere;
 	}
 
 	#{map.get($s, "header")} #{map.get($s, "description")} {

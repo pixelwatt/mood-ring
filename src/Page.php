@@ -119,7 +119,7 @@ final class Page {
 	 * - `key` (string): the query argument that names the tab. `tab` when left out. Letters,
 	 *   digits, hyphens and underscores.
 	 * - `label` (string): the accessible name of the tabs' navigation, such as "Settings
-	 *   sections". None when left out.
+	 *   sections". None when left out or empty after trimming.
 	 *
 	 * @param Schema|array<array-key,mixed> $tabs The tabs.
 	 * @param array<string,mixed>           $args As above.
@@ -149,7 +149,7 @@ final class Page {
 		$current = isset( $tabs[ $current ] ) ? $current : (string) array_key_first( $tabs );
 		$label   = self::words( $args, 'label' );
 
-		$html = '<nav class="moodring-tabs"' . ( '' !== $label ? ' aria-label="' . esc_attr( $label ) . '"' : '' ) . '><ul class="moodring-tabs__list">';
+		$html = '<nav class="moodring-tabs"' . ( '' !== trim( $label ) ? ' aria-label="' . esc_attr( $label ) . '"' : '' ) . '><ul class="moodring-tabs__list">';
 
 		foreach ( $tabs as $id => $tab_label ) {
 			$is_current = $id === $current;
@@ -174,16 +174,14 @@ final class Page {
 	 *
 	 * - `title` (string): the section's title, an `h2` that names the section. A title that is
 	 *   empty after trimming is no title.
-	 * - `description` (string): words under the title.
+	 * - `description` (string): words under the title. None when empty after trimming.
 	 *
 	 * @param array<string,mixed> $args    As above.
 	 * @param callable            $content Prints the section's content.
 	 */
 	public static function section( array $args, callable $content ): void {
-		$title = self::words( $args, 'title' );
-
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup escapes every part as it builds it.
-		echo Markup::section_start( '', '' === trim( $title ) ? '' : $title, self::words( $args, 'description' ) );
+		echo Markup::section_start( '', self::words( $args, 'title' ), self::words( $args, 'description' ) );
 		$content();
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup holds no outside value here.
 		echo Markup::section_end();
@@ -275,7 +273,7 @@ final class Page {
 	 * - `label` (string): what was checked.
 	 * - `status` (string): the status. The badge says "Good", "Information", "Warning" or "Error".
 	 * - `value` (string): what was found.
-	 * - `note` (string): an explanation or a fix. None when empty or left out.
+	 * - `note` (string): an explanation or a fix. None when left out or empty after trimming.
 	 *
 	 * Words that are not a string are drawn as none. A table with no rows draws nothing.
 	 *
@@ -310,10 +308,10 @@ final class Page {
 
 			$html .= '<tr class="moodring-status-table__row' . ( $first ? ' moodring-status-table__row--first' : '' ) . '">'
 				. '<th class="moodring-status-table__cell moodring-status-table__label" scope="row">' . esc_html( self::words( $row, 'label' ) ) . '</th>'
-				. '<td class="moodring-status-table__cell moodring-status-table__status">' . Markup::badge( $status, $words[ $status ] ) . '</td>'
+				. '<td class="moodring-status-table__cell moodring-status-table__status">' . Markup::badge( $status, $words[ $status ], 'moodring-status-table__word' ) . '</td>'
 				. '<td class="moodring-status-table__cell moodring-status-table__detail">'
 				. '<p class="moodring-status-table__value">' . esc_html( self::words( $row, 'value' ) ) . '</p>'
-				. ( '' !== $note ? '<p class="moodring-status-table__note">' . esc_html( $note ) . '</p>' : '' )
+				. ( '' !== trim( $note ) ? '<p class="moodring-status-table__note">' . esc_html( $note ) . '</p>' : '' )
 				. '</td></tr>';
 			$first = false;
 		}

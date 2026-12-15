@@ -3,7 +3,9 @@
 // screen, 782px wide and below, each row's cells stack in the order they are written: the label,
 // the status, then the value and its note. The value and the note break a word that is longer
 // than its line, such as a web address or a file path; the label and the status word keep their
-// words whole (settled on issue 5 of the mood-ring repository).
+// words whole (settled on issue 5 of the mood-ring repository). The status word sits in the badge
+// under the table's own class, moodring-status-table__word, which no rule styles, so it takes the
+// cell's wrapping and not the badge's.
 
 @use "sass:map";
 @use "../tokens/primitives";

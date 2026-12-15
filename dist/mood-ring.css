@@ -808,12 +808,14 @@
   max-block-size: var(--moodring-space-7);
 }
 .moodring .moodring-header__title {
+  min-inline-size: 0;
   margin: 0;
   padding: 0;
   color: var(--moodring-on-surface);
   font-size: var(--moodring-font-size-page-title);
   font-weight: var(--moodring-font-weight-400);
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .moodring .moodring-header__version {
   margin: 0;
@@ -901,6 +903,7 @@
   font-size: var(--moodring-font-size-4);
   font-weight: var(--moodring-font-weight-600);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .moodring .moodring-section__description {
   margin: 0;
@@ -908,6 +911,7 @@
   padding: 0;
   font-size: var(--moodring-font-size-body);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .moodring .moodring-section__header .moodring-section__description {
   margin-block-end: 0;
@@ -993,6 +997,7 @@
   font-weight: var(--moodring-font-weight-600);
   line-height: 1.5;
   vertical-align: middle;
+  max-inline-size: 100%;
 }
 .moodring .moodring-badge--success {
   --moodring-badge: var(--moodring-status-success);
@@ -1010,6 +1015,10 @@
   display: block;
   flex: none;
   fill: currentcolor;
+}
+.moodring .moodring-badge__text {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 .moodring .moodring-status-table {
   box-sizing: border-box;
