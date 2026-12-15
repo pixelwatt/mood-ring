@@ -954,7 +954,7 @@ final class PageStylesTest extends TestCase {
 	public function test_notices_badges_and_rows_use_their_own_status_color_and_no_other(): void {
 		$neutral = array_merge( array_values( self::grays() ), array_values( self::neutrals() ) );
 		foreach ( self::sides( self::dist() ) as $side => $css ) {
-			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+			foreach ( array( array( 'a page with no scheme', self::plain_page(), null ) ) as [ $where, $form, $wrapper ] ) {
 				$parts = array();
 				foreach ( self::STATUSES as $index => $status ) {
 					foreach ( self::with_class( $form, "moodring-notice--$status" ) as $n => $notice ) {
@@ -1917,5 +1917,325 @@ final class PageStylesTest extends TestCase {
 		}
 		$wide = $css( '.a { display: block; } @media screen and (max-width: 782px) { .a { display: flex; } }' );
 		$this->assertSame( array( 'flex', 'block' ), array_map( static fn ( Stylesheet $s ): ?string => $s->value( $path, 'display' ), array_values( self::sides( $wide ) ) ), 'sides() reads the condition holding, then not.' );
+	}
+
+	/**
+	 * The same stylesheets as sheets(), on both sides of 782px, made for one test and not kept: the
+	 * stand-in keeps what it has read on each stylesheet, and the suite runs close to PHP's memory
+	 * limit, so the tests of reflow and long words read stylesheets that are freed when they end.
+	 *
+	 * @return array<string, Stylesheet>
+	 */
+	private static function fresh_sheets(): array {
+		$dist = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
+		$base = array( 'alone' => new Stylesheet( $dist ) );
+		foreach ( self::WP_ADMIN as $version ) {
+			$core = '';
+			foreach ( array( "wp-admin/$version.css", "wp-admin-notice/$version.css" ) as $file ) {
+				$core .= (string) file_get_contents( __DIR__ . '/Css/' . $file ) . "\n";
+			}
+			$base[ "beside wp-admin $version" ] = new Stylesheet( $core . $dist );
+		}
+		$out = array();
+		foreach ( $base as $name => $css ) {
+			$out[ "$name, at 782px and below" ] = $css;
+			$out[ "$name, above 782px" ]        = $css->without_conditions();
+		}
+		return $out;
+	}
+
+	/**
+	 * The page drawn for the tests of reflow: the whole page with no scheme. Its layout does not
+	 * change with a scheme, which sets colors alone.
+	 */
+	private static function plain_page(): Form {
+		return self::page( null );
+	}
+
+	/**
+	 * The elements a flex or grid container lays out as its items: its child elements that are
+	 * not taken out of the flow (display none, or position absolute or fixed).
+	 *
+	 * @param Stylesheet $css     The stylesheet.
+	 * @param DOMElement $element The container.
+	 * @return list<DOMElement>
+	 */
+	private static function items_of( Stylesheet $css, DOMElement $element ): array {
+		$out = array();
+		foreach ( $element->childNodes as $child ) {
+			if ( ! $child instanceof DOMElement ) {
+				continue;
+			}
+			$path = self::path_to( $child );
+			if ( 'none' === $css->value( $path, 'display' ) || in_array( $css->value( $path, 'position' ), array( 'absolute', 'fixed' ), true ) ) {
+				continue;
+			}
+			$out[] = $child;
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether an element lays its items out along one line that does not wrap: a flex row that
+	 * does not wrap, or a grid that flows by column or has more than one column.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the element.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function in_one_line( Stylesheet $css, array $path ): bool {
+		$display = (string) $css->value( $path, 'display' );
+		if ( in_array( $display, array( 'flex', 'inline-flex' ), true ) ) {
+			$last   = self::last_of( $css, $path, array( 'flex-flow', 'flex-direction' ) );
+			$wrap   = self::last_of( $css, $path, array( 'flex-flow', 'flex-wrap' ) );
+			$column = 1 === preg_match( '/\bcolumn/', $last ?? '' );
+			$wraps  = 1 === preg_match( '/(?<!no)wrap/', $wrap ?? '' );
+			return ! $column && ! $wraps;
+		}
+		if ( in_array( $display, array( 'grid', 'inline-grid' ), true ) ) {
+			if ( 1 === preg_match( '/\bcolumn\b/', (string) self::last_of( $css, $path, array( 'grid', 'grid-auto-flow' ) ) ) ) {
+				return true;
+			}
+			$columns = trim( (string) self::last_of( $css, $path, array( 'grid', 'grid-template', 'grid-template-columns' ) ) );
+			return '' !== $columns && 'none' !== $columns;
+		}
+		return false;
+	}
+
+	/**
+	 * The value of whichever of some properties is declared last in the cascade on the last node
+	 * of a path: a shorthand and its longhands, which the stand-in keeps apart.
+	 *
+	 * @param Stylesheet $css   The stylesheet.
+	 * @param array      $path  The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @param array      $names The properties.
+	 * @phpstan-param list<string> $names
+	 */
+	private static function last_of( Stylesheet $css, array $path, array $names ): ?string {
+		$found = null;
+		foreach ( $css->matching_rules( $path ) as $rule ) {
+			foreach ( $rule['declarations'] as [ $name ] ) {
+				if ( in_array( strtolower( $name ), $names, true ) ) {
+					$found = strtolower( $name );
+				}
+			}
+		}
+		return null === $found ? null : $css->value( $path, $found );
+	}
+
+	/**
+	 * Whether a size allows a box no wider than 320 pixels, the narrowest screen the spec names:
+	 * none set, auto, none, 0, a percentage of at most 100, or a length of at most 320px.
+	 *
+	 * @param string|null $value The size, resolved.
+	 */
+	private static function fits_320( ?string $value ): bool {
+		if ( in_array( $value, array( null, 'auto', 'none', '0', 'initial', 'unset', 'min-content', 'fit-content' ), true ) ) {
+			return true;
+		}
+		if ( preg_match( '/^(\d*\.?\d+)%$/', trim( (string) $value ), $m ) ) {
+			return (float) $m[1] <= 100.0;
+		}
+		$px = self::length( $value );
+		return null !== $px && $px <= 320.0;
+	}
+
+	/**
+	 * Every part of a page reflows into a 320px screen, on both sides of 782px, alone and beside
+	 * wp-admin's rules. Read over every element of the page as what is allowed, so that a part no
+	 * test names fails too: a flex row that does not wrap, or a grid with columns, holds at most
+	 * one item besides icons hidden from assistive technology, so the tabs, and the header's logo,
+	 * title and version, wrap onto lines of their own; no width or least width asks for more than
+	 * 320px or 100%; and an image, the logo, is no wider than its box (max-width at most 100%)
+	 * and asks for no least width (spec, Accessibility: reflow at 320 pixels. The first review of
+	 * #30, finding 1, and the second review, finding 1).
+	 */
+	public function test_every_page_part_reflows_at_320px_the_tabs_and_header_wrap_and_the_logo_fits_its_box(): void {
+		$form    = self::plain_page();
+		$checked = array();
+		foreach ( self::fresh_sheets() as $sheet => $css ) {
+			$root = self::with_class( $form, 'moodring' );
+			$this->assertCount( 1, $root );
+			foreach ( array_merge( $root, $form->all( './/*', $root[0] ) ) as $element ) {
+				if ( in_array( $element->tagName, array( 'path' ), true ) ) {
+					continue;
+				}
+				$path = self::path_to( $element );
+				$what = "{$element->tagName}." . implode( '.', self::classes( $element ) ) . ", $sheet";
+				foreach ( array( 'width', 'min-width' ) as $size ) {
+					$value = self::edge( $css, $path, $size );
+					if ( 'svg' === $element->tagName && null === $value ) {
+						$value = $element->getAttribute( 'width' ) . 'px';
+					}
+					$this->assertTrue( self::fits_320( $value ), "$what: $size " . (string) json_encode( $value ) . ' fits a 320px screen.' );
+				}
+				if ( self::in_one_line( $css, $path ) ) {
+					$wide = array_filter( self::items_of( $css, $element ), static fn ( DOMElement $item ): bool => ! ( 'svg' === $item->tagName && 'true' === $item->getAttribute( 'aria-hidden' ) ) );
+					$this->assertLessThanOrEqual( 1, count( $wide ), "$what lays out " . count( $wide ) . ' items in one line that does not wrap.' );
+				}
+				if ( 'img' === $element->tagName ) {
+					$most = self::edge( $css, $path, 'max-width' );
+					$this->assertMatchesRegularExpression( '/^(?:100|[1-9]?\d(?:\.\d+)?)%$/', (string) $most, "$what: the logo is no wider than its box." );
+					$this->assertContains( self::edge( $css, $path, 'min-width' ), array( null, 'auto', '0', '0px' ), "$what: the logo asks for no least width." );
+					$checked['img'] = true;
+				}
+				$checked[ $element->tagName ] = true;
+			}
+		}
+		foreach ( array( 'header', 'nav', 'ul', 'li', 'a', 'img', 'h1', 'section', 'table' ) as $tag ) {
+			$this->assertArrayHasKey( $tag, $checked, "The page has a $tag, and it was read." );
+		}
+	}
+
+	/**
+	 * The parts settled after the second review break a word longer than their whole line, and no
+	 * shorter word: a header's title, a section's title and description, and a badge's words. An
+	 * element of a flex or grid row around them, up to the page, may be narrower than its longest
+	 * word; and a badge is no wider than what holds it, or breaks its words anywhere. A tab keeps
+	 * its words whole, on the page and inside a product that breaks words. On both sides of 782px,
+	 * alone and beside wp-admin's rules, on a page with no scheme: a scheme's rule sets only the
+	 * lead and support steps (StylesheetTest), so it cannot change how words wrap (issue 5,
+	 * "Settled after the second review", 1. The second review of #30, finding 3).
+	 */
+	public function test_titles_descriptions_and_badges_break_long_words_and_a_tab_keeps_its_words_whole(): void {
+		$checked = 0;
+		foreach ( self::fresh_sheets() as $sheet => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$parts            = array(
+					'the header title'      => $form->all( '//header//h1' ),
+					'a section title'       => $form->all( '//section//h2' ),
+					'a section description' => $form->all( '//section/*[1]/p[normalize-space(.)="What was found."] | //section//p[normalize-space(.)="A section with no title."]' ),
+				);
+				$parts['a badge'] = array_values( array_filter( self::with_class( $form, 'moodring-badge' ), static fn ( DOMElement $b ): bool => array() === $form->all( 'ancestor::table', $b ) ) );
+				$this->assertCount( 1, $parts['the header title'] );
+				$this->assertCount( 1, $parts['a section title'] );
+				$this->assertCount( 2, $parts['a section description'] );
+				$this->assertCount( 4, $parts['a badge'] );
+				$root = self::with_class( $form, 'moodring-page' )[0] ?? null;
+				$this->assertInstanceOf( DOMElement::class, $root );
+				foreach ( $parts as $name => $elements ) {
+					foreach ( $elements as $part ) {
+						$held = self::holding_words( $form, $part );
+						$this->assertNotSame( array(), $held, "$name has words." );
+						foreach ( $held as $element ) {
+							$path = self::path_to( $element, $wrapper );
+							$what = "$name, \"" . Form::text( $element ) . "\", in $where, $sheet";
+							$this->assertNull( self::why_long_words_do_not_break( $css, $path ), "$what: a word longer than its line breaks, and no shorter one." );
+							for ( $at = $element; $at instanceof DOMElement; $at = $at->parentNode ) {
+								if ( $at->isSameNode( $root ) ) {
+									break;
+								}
+								$parent = $at->parentNode;
+								if ( ! $parent instanceof DOMElement ) {
+									break;
+								}
+								$parent_path = self::path_to( $parent, $wrapper );
+								$layout      = (string) $css->value( $parent_path, 'display' );
+								if ( ! preg_match( '/flex|grid/', $layout ) || 1 === preg_match( '/\bcolumn/', (string) self::last_of( $css, $parent_path, array( 'flex-flow', 'flex-direction' ) ) ) ) {
+									continue;
+								}
+								$at_path = self::path_to( $at, $wrapper );
+								$shrinks = in_array( self::edge( $css, $at_path, 'min-width' ), array( '0', '0px' ), true ) || 'anywhere' === $css->inherited_value( $at_path, 'overflow-wrap' );
+								$this->assertTrue( $shrinks, "$what: {$at->tagName}." . implode( '.', self::classes( $at ) ) . " is an item of a $layout and may be narrower than its longest word." );
+							}
+							++$checked;
+						}
+						if ( 'a badge' === $name ) {
+							$path    = self::path_to( $part, $wrapper );
+							$most    = (string) self::edge( $css, $path, 'max-width' );
+							$bounded = 1 === preg_match( '/^(?:100|[1-9]?\d(?:\.\d+)?)%$/', $most );
+							$any     = array_filter( $held, static fn ( DOMElement $e ): bool => 'anywhere' !== $css->inherited_value( self::path_to( $e, $wrapper ), 'overflow-wrap' ) );
+							$this->assertTrue( $bounded || array() === $any, "A badge in $where, $sheet is no wider than what holds it (max-width " . (string) json_encode( $most ) . '), or breaks its words anywhere.' );
+						}
+					}
+				}
+				foreach ( $form->all( '//nav' ) as $nav ) {
+					foreach ( self::holding_words( $form, $nav ) as $element ) {
+						$this->assertNull( self::why_words_are_not_whole( $css, self::path_to( $element, $wrapper ) ), 'The tab "' . Form::text( $element ) . "\" in $where, $sheet: its words stay whole." );
+						++$checked;
+					}
+				}
+			}
+		}
+		foreach ( self::inside_a_breaking_product() as $sheet => $css ) {
+			$form = self::plain_page();
+			$tabs = self::holding_words( $form, $form->all( '//nav' )[0] );
+			$this->assertCount( 3, $tabs );
+			foreach ( $tabs as $element ) {
+				$this->assertNull( self::why_words_are_not_whole( $css, self::in_product( self::path_to( $element ) ) ), 'The tab "' . Form::text( $element ) . "\", $sheet: its words stay whole." );
+			}
+			foreach ( array_merge( $form->all( '//header//h1' ), $form->all( '//section//h2' ) ) as $part ) {
+				foreach ( self::holding_words( $form, $part ) as $element ) {
+					$this->assertNull( self::why_long_words_do_not_break( $css, self::in_product( self::path_to( $element ) ) ), '"' . Form::text( $element ) . "\", $sheet: a long word breaks, and no shorter one." );
+				}
+			}
+		}
+		$this->assertGreaterThan( 50, $checked );
+	}
+
+	/**
+	 * At 782px and below, each check after the first in a stacked status table has a line above
+	 * it, a border in one of the grays, and the first has none. No other line is drawn inside the
+	 * table: no cell has a line above or below it, and no row a line below it, so the lines fall
+	 * between checks alone. In every scheme and with none, alone and beside wp-admin's rules
+	 * (issue 5, "Settled after the second review", 4. The second review of #30, finding 6).
+	 */
+	public function test_at_782px_and_below_each_check_after_the_first_has_a_line_above_it_and_no_other_line(): void {
+		$grays   = array_values( self::grays() );
+		$checked = 0;
+		foreach ( self::fresh_sheets() as $sheet => $css ) {
+			if ( ! str_contains( $sheet, 'at 782px and below' ) ) {
+				continue;
+			}
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$table = $this->table_of( $form );
+				foreach ( $table['rows'] as $index => $row ) {
+					$path  = self::path_to( $row, $wrapper );
+					$what  = "Row $index in $where, $sheet";
+					$above = self::border_px( $css, $path, 'top' );
+					if ( 0 === $index ) {
+						$this->assertSame( 0.0, $above, "$what: the first check has no line above it." );
+					} else {
+						$this->assertGreaterThan( 0.0, $above, "$what: a line above the check." );
+						$color = (string) self::edge( $css, $path, 'border-top-color' );
+						$this->assertContains( strtolower( $color ), $grays, "$what: the line is one of the grays, not " . (string) json_encode( $color ) . '.' );
+					}
+					$this->assertSame( 0.0, self::border_px( $css, $path, 'bottom' ), "$what: no line below the check." );
+					foreach ( $table['cells'][ $index ] as $cell ) {
+						foreach ( array( 'top', 'bottom' ) as $side ) {
+							$this->assertSame( 0.0, self::border_px( $css, self::path_to( $cell, $wrapper ), $side ), "$what, {$cell->tagName} \"" . Form::text( $cell ) . "\": no line $side within the check." );
+						}
+					}
+					++$checked;
+				}
+			}
+		}
+		$this->assertGreaterThan( 50, $checked );
+	}
+
+	/**
+	 * The readers the tests above add can fail: a flex row that does not wrap is one line, a
+	 * wrapping one is not, a grid with columns is; and a size past 320px or 100% does not fit.
+	 */
+	public function test_the_readers_of_reflow_can_fail(): void {
+		$path = array( Stylesheet::node( 'div', array( 'p' ) ), Stylesheet::node( 'ul', array( 'a' ) ) );
+		$css  = static fn ( string $text ): Stylesheet => new Stylesheet( $text );
+		$this->assertTrue( self::in_one_line( $css( '.a { display: flex; }' ), $path ) );
+		$this->assertTrue( self::in_one_line( $css( '.a { display: flex; flex-wrap: nowrap; }' ), $path ) );
+		$this->assertTrue( self::in_one_line( $css( '.a { display: flex; flex-wrap: wrap; flex-flow: row; }' ), $path ), 'The shorthand, last, sets wrap back to nowrap.' );
+		$this->assertFalse( self::in_one_line( $css( '.a { display: flex; flex-wrap: wrap; }' ), $path ) );
+		$this->assertFalse( self::in_one_line( $css( '.a { display: flex; flex-flow: row wrap; }' ), $path ) );
+		$this->assertFalse( self::in_one_line( $css( '.a { display: flex; flex-direction: column; }' ), $path ) );
+		$this->assertTrue( self::in_one_line( $css( '.a { display: grid; grid-template-columns: 1fr 1fr; }' ), $path ) );
+		$this->assertTrue( self::in_one_line( $css( '.a { display: grid; grid-auto-flow: column; }' ), $path ) );
+		$this->assertFalse( self::in_one_line( $css( '.a { display: grid; }' ), $path ) );
+		$this->assertFalse( self::in_one_line( $css( '.a { display: block; }' ), $path ) );
+		$this->assertTrue( self::fits_320( '320px' ) );
+		$this->assertFalse( self::fits_320( '321px' ) );
+		$this->assertTrue( self::fits_320( '100%' ) );
+		$this->assertFalse( self::fits_320( '101%' ) );
+		$this->assertFalse( self::fits_320( 'max-content' ) );
+		$this->assertFalse( self::fits_320( '30em' ), 'A length not in pixels is not read, so it cannot pass.' );
 	}
 }

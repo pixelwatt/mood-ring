@@ -1688,6 +1688,147 @@ final class PageTest extends TestCase {
 	}
 
 	/**
+	 * A section's description, a status row's note and the tabs' label that are empty once
+	 * trimmed are not drawn: a section prints what it prints with no description, titled and not,
+	 * so it has no empty paragraph; a row prints what it prints with no note; and the tabs print
+	 * what they print with no label, so the navigation has no aria-label at all (issue 5, "Settled
+	 * after the second review", 3. The second review of #30, finding 5).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The words.
+	 */
+	public function test_a_blank_description_note_or_tabs_label_is_not_drawn( string $blank ): void {
+		$section = static function ( array $args ): string {
+			return self::without_counted_ids(
+				self::printed(
+					static function () use ( $args ): void {
+						Page::section(
+							$args,
+							static function (): void {
+								echo '<p class="probe">Body</p>';
+							}
+						);
+					}
+				)
+			);
+		};
+		foreach ( array(
+			'with a title'  => array( 'title' => 'Main' ),
+			'with no title' => array(),
+		) as $case => $rest ) {
+			$drawn = $section( array_merge( $rest, array( 'description' => $blank ) ) );
+			$this->assertSame( $section( $rest ), $drawn, "A section $case whose description is blank is drawn as one with no description." );
+			$form = new Form( $drawn, 'moodring' );
+			$this->assertCount( 1, $form->all( '//p' ), "A section $case whose description is blank has no paragraph but its body's." );
+			$this->assertSame( array(), $form->all( '//*[@aria-describedby]' ), "A section $case whose description is blank is described by nothing." );
+		}
+
+		$row = static function ( array $extra ): string {
+			return self::printed(
+				static function () use ( $extra ): void {
+					Page::status_table(
+						array(
+							array_merge(
+								array(
+									'label'  => 'Cron',
+									'status' => 'warning',
+									'value'  => 'Late',
+								),
+								$extra
+							),
+						)
+					);
+				}
+			);
+		};
+		$this->assertSame( $row( array() ), $row( array( 'note' => $blank ) ), 'A row whose note is blank is drawn as one with no note.' );
+		$this->assertSame( array( 'Cron', 'Warning', 'Late' ), self::words( $this->one( new Form( $row( array( 'note' => $blank ) ), 'moodring' ), '//tr' ) ), 'A row whose note is blank shows its label, its level and its value.' );
+
+		$tabs = static function ( array $extra ): string {
+			return self::printed(
+				static function () use ( $extra ): void {
+					Page::tabs( self::tabbed(), array_merge( array( 'url' => self::URL ), $extra ) );
+				}
+			);
+		};
+		$this->assertSame( $tabs( array() ), $tabs( array( 'label' => $blank ) ), 'Tabs whose label is blank are drawn as tabs with no label.' );
+		$this->assertSame( array(), ( new Form( $tabs( array( 'label' => $blank ) ), 'moodring' ) )->all( '//*[@aria-label] | //*[@aria-labelledby]' ), 'Tabs whose label is blank print no aria-label.' );
+	}
+
+	/**
+	 * The other side of the test above: a description, a note and a tabs' label with spaces
+	 * around words are drawn, so that it cannot pass by drawing none of them (issue 5, "Settled
+	 * after the first review", 4).
+	 */
+	public function test_a_description_note_or_tabs_label_with_spaces_around_it_is_drawn(): void {
+		$words   = " \t1.4.0 ";
+		$section = self::drawn(
+			static function () use ( $words ): void {
+				Page::section( array( 'description' => $words ), static function (): void {} );
+			}
+		);
+		$this->assertSame( array( '1.4.0' ), self::words( $this->one( $section, '//section' ) ), 'A description with spaces around it is drawn.' );
+		$table = self::drawn(
+			static function () use ( $words ): void {
+				Page::status_table(
+					array(
+						array(
+							'label'  => 'Cron',
+							'status' => 'warning',
+							'value'  => 'Late',
+							'note'   => $words,
+						),
+					)
+				);
+			}
+		);
+		$this->assertSame( array( 'Cron', 'Warning', 'Late', '1.4.0' ), self::words( $this->one( $table, '//tr' ) ), 'A note with spaces around it is drawn.' );
+		$tabs = self::drawn(
+			static function () use ( $words ): void {
+				Page::tabs(
+					self::tabbed(),
+					array(
+						'url'   => self::URL,
+						'label' => $words,
+					)
+				);
+			}
+		);
+		$this->assertSame( '1.4.0', trim( $this->one( $tabs, '//nav' )->getAttribute( 'aria-label' ) ), 'A label with spaces around it names the tabs.' );
+	}
+
+	/**
+	 * A status row's label and value that are empty once trimmed stay as settled: each is an empty
+	 * cell, and the row is drawn with its level (issue 5, "Settled after the second review", 3,
+	 * last sentence. "Answers to the questions after building", 3(a)).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The words.
+	 */
+	public function test_a_blank_label_or_value_in_a_status_row_is_an_empty_cell( string $blank ): void {
+		$form = self::drawn(
+			static function () use ( $blank ): void {
+				Page::status_table(
+					array(
+						array(
+							'label'  => $blank,
+							'status' => 'error',
+							'value'  => $blank,
+						),
+					)
+				);
+			}
+		);
+		$tr   = $this->one( $form, '//tr' );
+		$this->assertCount( 1, $form->all( './th[@scope="row"]', $tr ), 'The label is still its cell.' );
+		$this->assertSame( '', trim( Form::text( $form->all( './th', $tr )[0] ) ), 'A blank label is an empty cell.' );
+		$this->assertSame( array( 'Error' ), self::words( $tr ), 'The row says its level, and nothing else.' );
+		$this->assertCount( 3, $form->all( './th | ./td', $tr ), 'The row keeps its three cells.' );
+	}
+
+	/**
 	 * The attributes that name other elements by id.
 	 */
 	private const ID_REFERENCES = array( 'aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-details', 'aria-errormessage', 'aria-flowto', 'aria-activedescendant', 'for', 'headers', 'list', 'form' );
