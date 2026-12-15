@@ -931,6 +931,8 @@
   background-color: var(--moodring-surface);
   box-shadow: none;
   color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-body);
+  line-height: 1.5;
 }
 .moodring .moodring-notice--success {
   --moodring-notice-accent: var(--moodring-status-success);
@@ -955,6 +957,7 @@
 .moodring .moodring-notice__message {
   margin: 0;
   padding: 0;
+  color: var(--moodring-on-surface);
   font-size: var(--moodring-font-size-body);
   line-height: 1.5;
 }
