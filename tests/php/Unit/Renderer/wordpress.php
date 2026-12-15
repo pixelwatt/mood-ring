@@ -13,6 +13,10 @@
  *   depends on that.
  * - Every function that stores something records that it was called, so a test can show that
  *   nothing stores.
+ * - esc_url() removes what an address may not hold and refuses a scheme WordPress does not allow,
+ *   such as javascript:, so a test can tell it from esc_attr(). add_query_arg() builds the address
+ *   from all three of its arguments and records each call, so a key or a tab passed wrongly shows
+ *   in the link (brief MR-05).
  *
  * @package MoodRing
  */
@@ -218,4 +222,67 @@ function set_transient( ...$args ): bool {
  */
 function set_site_transient( ...$args ): bool {
 	return moodring_test_store( __FUNCTION__ );
+}
+
+/**
+ * Stand-in for esc_url(), for display, as WordPress's does it: a space becomes %20, every
+ * character a URL may not hold is removed, an address whose scheme WordPress does not allow
+ * (such as javascript: or data:) becomes '', and & and ' are encoded. So a test can tell it from
+ * esc_attr(), which leaves javascript: alone, and the page helpers' tests can show which one was
+ * used.
+ *
+ * @param mixed $url The address.
+ */
+function esc_url( $url ): string {
+	$url = str_replace( ' ', '%20', ltrim( (string) $url ) );
+	$url = (string) preg_replace( '|[^a-z0-9-~+_.?#=!&;,/:%@$\|*\'()\[\]\x80-\xff]|i', '', $url );
+	if ( '' === $url ) {
+		return '';
+	}
+	$url = str_replace( ';//', '://', $url );
+	if ( 1 === preg_match( '/^([^:\/?#]+):/', $url, $m ) && ! in_array( strtolower( $m[1] ), array( 'http', 'https', 'ftp', 'ftps', 'mailto', 'news', 'irc', 'irc6', 'ircs', 'gopher', 'nntp', 'feed', 'telnet', 'mms', 'rtsp', 'sms', 'svn', 'tel', 'fax', 'xmpp', 'webcal', 'urn' ), true ) ) {
+		return '';
+	}
+	$url = (string) preg_replace( '/&(?!#?\w+;)/', '&#038;', $url );
+	return str_replace( "'", '&#039;', $url );
+}
+
+// What add_query_arg() was asked to do: each call's arguments.
+$GLOBALS['moodring_test_query_args'] = array();
+
+/**
+ * Stand-in for add_query_arg( $key, $value, $url ), the three-argument form, as WordPress's does
+ * it: the key is set to the value in the address's query, replacing it where it is there already,
+ * and the rest of the address, its fragment included, is kept. Like WordPress's, it encodes
+ * nothing. Each call is recorded.
+ *
+ * @param mixed ...$args The key, the value and the address.
+ * @throws \InvalidArgumentException When called in another form, which no stand-in here reads.
+ */
+function add_query_arg( ...$args ): string {
+	$GLOBALS['moodring_test_query_args'][] = $args;
+	if ( 3 !== count( $args ) || ! is_string( $args[0] ) || ! is_string( $args[2] ) ) {
+		throw new \InvalidArgumentException( 'The stand-in reads add_query_arg( $key, $value, $url ) alone.' );
+	}
+	[ $key, $value, $url ] = $args;
+	$fragment              = '';
+	$hash                  = strpos( $url, '#' );
+	if ( false !== $hash ) {
+		$fragment = substr( $url, $hash );
+		$url      = substr( $url, 0, $hash );
+	}
+	$query = '';
+	$mark  = strpos( $url, '?' );
+	if ( false !== $mark ) {
+		$query = substr( $url, $mark + 1 );
+		$url   = substr( $url, 0, $mark );
+	}
+	$pairs   = array_values(
+		array_filter(
+			'' === $query ? array() : explode( '&', $query ),
+			static fn ( string $pair ): bool => explode( '=', $pair, 2 )[0] !== $key
+		)
+	);
+	$pairs[] = $key . '=' . (string) $value;
+	return $url . '?' . implode( '&', $pairs ) . $fragment;
 }
