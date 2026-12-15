@@ -25,16 +25,19 @@
  *   first of them, the major, is 0 or 1. Nothing may follow them but `-alpha`, `-beta` or
  *   `-rc` and a number: `1.4.0`, `1.4.0-beta2` or `1.4.0-beta.2`. No number in it has a
  *   leading zero. Because the code below never changes, this form can never widen.
- * - A copy's `src/boot.php` returns a function that takes the version, the folder and the
- *   address of the chosen copy. When the chosen copy's returns no function, that is reported
- *   and Mood Ring does not load. No other copy is tried, because one copy's boot file has
- *   already run.
+ * - A copy's `src/boot.php` returns anything PHP can call: a closure, the name of a function, a
+ *   class and method pair, or an object with `__invoke`. It is called with the version, the
+ *   folder and the address of the chosen copy. When the chosen copy's returns nothing PHP can
+ *   call, that is reported and Mood Ring does not load. No other copy is tried, because one
+ *   copy's boot file has already run.
  * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
  *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
- *   is not a string or is empty, an announcement that comes too late, a folder that lacks this
- *   file or `src/boot.php`, and a version of any other form. One late copy is ignored without
- *   a report: one announced where WordPress has defined `WP_SANDBOX_SCRAPING`, as it does
- *   before it includes a plugin in order to activate it. That product did nothing wrong.
+ *   is not a string, or is empty once the slashes at its end are trimmed, an announcement that
+ *   comes too late, a folder that lacks this file or `src/boot.php`, and a version of any other
+ *   form. A late copy is ignored without a report on a request where WordPress itself includes
+ *   a plugin late: one where it has defined `WP_SANDBOX_SCRAPING`, as it does before it
+ *   includes a plugin in order to activate it, and one where `pre_uninstall_plugin` has fired,
+ *   as it does before WordPress uninstalls a plugin. That product did nothing wrong.
  *
  * @package MoodRing
  */
@@ -50,12 +53,21 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 *
 	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
 	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
-	 * and a folder or a version when the choice is made. A late copy is not reported where
-	 * WordPress has defined `WP_SANDBOX_SCRAPING`: it includes a plugin late in order to activate
-	 * it, so that copy is late through no fault of its product. It is ignored all the same.
+	 * and a folder or a version when the choice is made.
 	 *
-	 * The chosen copy is reported too when its `src/boot.php` returns no function. Mood Ring
-	 * does not load then, and no other copy is tried.
+	 * A folder may end in a slash or a backslash, and an address in a slash. They are trimmed, and
+	 * a folder or an address that is then empty is a bad argument, as one that was empty or not a
+	 * string to begin with. Only the report of a bad argument shows the folder and the address as
+	 * they were given. Every other report names the folder as trimmed, which is never empty.
+	 *
+	 * A late copy is not reported on a request where WordPress itself includes a plugin late. It
+	 * does so in order to activate a plugin, and defines `WP_SANDBOX_SCRAPING` first. It does so
+	 * again in order to uninstall a plugin that registered an uninstall hook and has no
+	 * `uninstall.php`, and fires `pre_uninstall_plugin` first. That copy is late through no fault
+	 * of its product. It is ignored all the same.
+	 *
+	 * The chosen copy is reported too when its `src/boot.php` returns nothing PHP can call. Mood
+	 * Ring does not load then, and no other copy is tried.
 	 *
 	 * The version is read from the copy, never passed in, so that what a product says and what
 	 * it bundles cannot disagree. Of two copies with the same version, the first announced runs.
@@ -77,11 +89,18 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 			return;
 		}
 
-		if ( ! is_string( $folder ) || ! is_string( $address ) || '' === $folder || '' === $address ) {
+		// A folder may end in a slash or a backslash, and an address in a slash. Each is trimmed
+		// here, once. A value that is not a string leaves nothing, as an empty one does.
+		$trimmed_folder  = is_string( $folder ) ? rtrim( $folder, '/\\' ) : '';
+		$trimmed_address = is_string( $address ) ? rtrim( $address, '/' ) : '';
+
+		// A bad argument: nothing is left of the folder or of the address. It is the one report
+		// that shows the two as they were given.
+		if ( '' === $trimmed_folder || '' === $trimmed_address ) {
 			_doing_it_wrong(
 				'mood_ring_1_announce',
 				sprintf(
-					'Mood Ring 1 ignored a copy, because the folder and the address it is announced with must each be a string that is not empty. It was given %1$s as the folder and %2$s as the address.',
+					'Mood Ring 1 ignored a copy, because the folder and the address it is announced with must each be a string that is not empty once the slashes at its end are removed. It was given %1$s as the folder and %2$s as the address.',
 					is_string( $folder ) ? '"' . esc_html( $folder ) . '"' : 'a value of type ' . esc_html( gettype( $folder ) ),
 					is_string( $address ) ? '"' . esc_html( $address ) . '"' : 'a value of type ' . esc_html( gettype( $address ) )
 				),
@@ -91,12 +110,18 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 			return;
 		}
 
+		// From here on the folder and the address are the trimmed pair, and neither is empty. No
+		// report below has another folder to name, and no copy is recorded with another.
+		$folder  = $trimmed_folder;
+		$address = $trimmed_address;
+
 		// Too late. The choice is made as this hook starts to fire.
 		if ( false === $copies || did_action( 'after_setup_theme' ) ) {
-			// WordPress defines this constant before it includes a plugin in order to activate it,
-			// which it does after the hook. The constant decides only whether the report is made:
-			// the one return below is outside it, so a late copy is ignored either way.
-			if ( ! defined( 'WP_SANDBOX_SCRAPING' ) || ! constant( 'WP_SANDBOX_SCRAPING' ) ) {
+			// WordPress itself includes a plugin after the hook on two kinds of request. Before it
+			// includes one in order to activate it, it defines this constant. Before it uninstalls
+			// one, it fires pre_uninstall_plugin. The two decide only whether the report is made:
+			// the one return below is outside them, so a late copy is ignored either way.
+			if ( ! did_action( 'pre_uninstall_plugin' ) && ( ! defined( 'WP_SANDBOX_SCRAPING' ) || ! constant( 'WP_SANDBOX_SCRAPING' ) ) ) {
 				_doing_it_wrong(
 					'mood_ring_1_announce',
 					sprintf(
@@ -117,8 +142,8 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 		}
 
 		$copies[] = array(
-			'folder'  => rtrim( $folder, '/\\' ),
-			'address' => rtrim( $address, '/' ),
+			'folder'  => $folder,
+			'address' => $address,
 		);
 
 		// The first announcement on a request sets up the choice.
