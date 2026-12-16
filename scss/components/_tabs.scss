@@ -43,7 +43,8 @@ $-selectors: (
 	}
 
 	// The link's bar sits on the list's line. wp-admin colors a link and gives it a shadow on
-	// focus, and colors it on hover, at 0,1,1: each state sets them again here.
+	// focus, and colors it on hover, at 0,1,1: each state sets them again here. A tab keeps its
+	// words whole, also inside a product's element that breaks words.
 	#{map.get($s, "link")} {
 		display: flex;
 		align-items: center;
@@ -59,6 +60,7 @@ $-selectors: (
 		font-size: var(--moodring-font-size-body);
 		font-weight: var(--moodring-font-weight-400);
 		line-height: 1.5;
+		overflow-wrap: normal;
 		text-decoration-line: none;
 
 		&:hover {

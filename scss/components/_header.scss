@@ -49,10 +49,13 @@ $-selectors: (
 		overflow-wrap: anywhere;
 	}
 
+	// A version breaks as the title does: a development version can end in a long commit hash.
 	#{map.get($s, "version")} {
+		min-inline-size: 0;
 		margin: 0;
 		padding: 0;
 		color: var(--moodring-on-surface);
 		font-size: var(--moodring-font-size-body);
+		overflow-wrap: anywhere;
 	}
 }
