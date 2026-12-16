@@ -954,7 +954,7 @@ final class PageStylesTest extends TestCase {
 	public function test_notices_badges_and_rows_use_their_own_status_color_and_no_other(): void {
 		$neutral = array_merge( array_values( self::grays() ), array_values( self::neutrals() ) );
 		foreach ( self::sides( self::dist() ) as $side => $css ) {
-			foreach ( array( array( 'a page with no scheme', self::plain_page(), null ) ) as [ $where, $form, $wrapper ] ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
 				$parts = array();
 				foreach ( self::STATUSES as $index => $status ) {
 					foreach ( self::with_class( $form, "moodring-notice--$status" ) as $n => $notice ) {
@@ -2013,6 +2013,21 @@ final class PageStylesTest extends TestCase {
 	 * @phpstan-param list<string> $names
 	 */
 	private static function last_of( Stylesheet $css, array $path, array $names ): ?string {
+		$found = self::last_name_of( $css, $path, $names );
+		return null === $found ? null : $css->value( $path, $found );
+	}
+
+	/**
+	 * Whichever of some properties is declared last in the cascade on the last node of a path, or
+	 * null when none is.
+	 *
+	 * @param Stylesheet $css   The stylesheet.
+	 * @param array      $path  The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @param array      $names The properties.
+	 * @phpstan-param list<string> $names
+	 */
+	private static function last_name_of( Stylesheet $css, array $path, array $names ): ?string {
 		$found = null;
 		foreach ( $css->matching_rules( $path ) as $rule ) {
 			foreach ( $rule['declarations'] as [ $name ] ) {
@@ -2021,7 +2036,7 @@ final class PageStylesTest extends TestCase {
 				}
 			}
 		}
-		return null === $found ? null : $css->value( $path, $found );
+		return $found;
 	}
 
 	/**
@@ -2093,10 +2108,11 @@ final class PageStylesTest extends TestCase {
 	 * shorter word: a header's title, a section's title and description, and a badge's words. An
 	 * element of a flex or grid row around them, up to the page, may be narrower than its longest
 	 * word; and a badge is no wider than what holds it, or breaks its words anywhere. A tab keeps
-	 * its words whole, on the page and inside a product that breaks words. On both sides of 782px,
-	 * alone and beside wp-admin's rules, on a page with no scheme: a scheme's rule sets only the
-	 * lead and support steps (StylesheetTest), so it cannot change how words wrap (issue 5,
-	 * "Settled after the second review", 1. The second review of #30, finding 3).
+	 * its words whole. On both sides of 782px, alone and beside wp-admin's rules, in every scheme
+	 * and with none. Inside a product that breaks words, a tab keeps its words whole and the titles
+	 * still break, on both sides of 782px, read on a page with no scheme (issue 5, "Settled after
+	 * the second review", 1, and "Settled after the third review", 1. The second review of #30,
+	 * finding 3, and the third, finding 1).
 	 */
 	public function test_titles_descriptions_and_badges_break_long_words_and_a_tab_keeps_its_words_whole(): void {
 		$checked = 0;
@@ -2122,23 +2138,7 @@ final class PageStylesTest extends TestCase {
 							$path = self::path_to( $element, $wrapper );
 							$what = "$name, \"" . Form::text( $element ) . "\", in $where, $sheet";
 							$this->assertNull( self::why_long_words_do_not_break( $css, $path ), "$what: a word longer than its line breaks, and no shorter one." );
-							for ( $at = $element; $at instanceof DOMElement; $at = $at->parentNode ) {
-								if ( $at->isSameNode( $root ) ) {
-									break;
-								}
-								$parent = $at->parentNode;
-								if ( ! $parent instanceof DOMElement ) {
-									break;
-								}
-								$parent_path = self::path_to( $parent, $wrapper );
-								$layout      = (string) $css->value( $parent_path, 'display' );
-								if ( ! preg_match( '/flex|grid/', $layout ) || 1 === preg_match( '/\bcolumn/', (string) self::last_of( $css, $parent_path, array( 'flex-flow', 'flex-direction' ) ) ) ) {
-									continue;
-								}
-								$at_path = self::path_to( $at, $wrapper );
-								$shrinks = in_array( self::edge( $css, $at_path, 'min-width' ), array( '0', '0px' ), true ) || 'anywhere' === $css->inherited_value( $at_path, 'overflow-wrap' );
-								$this->assertTrue( $shrinks, "$what: {$at->tagName}." . implode( '.', self::classes( $at ) ) . " is an item of a $layout and may be narrower than its longest word." );
-							}
+							$this->assertNull( self::why_a_row_keeps_it_wide( $css, $element, $root, $wrapper ), "$what: every row around it lets it be narrower than its longest word." );
 							++$checked;
 						}
 						if ( 'a badge' === $name ) {
@@ -2172,6 +2172,97 @@ final class PageStylesTest extends TestCase {
 			}
 		}
 		$this->assertGreaterThan( 50, $checked );
+	}
+
+	/**
+	 * Why a flex or grid row around an element, up to the page, keeps it as wide as its longest
+	 * word, or null when none does. An item of such a row is no narrower than its longest word
+	 * unless its least width is 0 or its words break anywhere, and an item of a flex row that may
+	 * not shrink keeps the width of all its words.
+	 *
+	 * @param Stylesheet  $css     The stylesheet.
+	 * @param DOMElement  $element The element that holds the words.
+	 * @param DOMElement  $root    The page, where the reading ends.
+	 * @param string|null $wrapper The wrapper's scheme.
+	 */
+	private static function why_a_row_keeps_it_wide( Stylesheet $css, DOMElement $element, DOMElement $root, ?string $wrapper ): ?string {
+		$parent = $element;
+		while ( ! $parent->isSameNode( $root ) ) {
+			$at     = $parent;
+			$parent = $at->parentNode;
+			if ( ! $parent instanceof DOMElement ) {
+				return 'it is not in the page';
+			}
+			$parent_path = self::path_to( $parent, $wrapper );
+			$layout      = (string) $css->value( $parent_path, 'display' );
+			if ( ! preg_match( '/flex|grid/', $layout ) || 1 === preg_match( '/\bcolumn/', (string) self::last_of( $css, $parent_path, array( 'flex-flow', 'flex-direction' ) ) ) ) {
+				continue;
+			}
+			$path = self::path_to( $at, $wrapper );
+			$what = "{$at->tagName}." . implode( '.', self::classes( $at ) ) . " is an item of a $layout";
+			if ( ! in_array( self::edge( $css, $path, 'min-width' ), array( '0', '0px' ), true ) && 'anywhere' !== $css->inherited_value( $path, 'overflow-wrap' ) ) {
+				return "$what and no narrower than its longest word";
+			}
+			if ( str_contains( $layout, 'flex' ) && self::shrink( $css, $path ) <= 0.0 ) {
+				return "$what and may not shrink";
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * How far the last node of a path shrinks in a flex row: 1 when neither flex nor flex-shrink
+	 * is declared. In flex, the second number is the shrink, 1 when it is left out, and none is 0.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the item.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function shrink( Stylesheet $css, array $path ): float {
+		$name = self::last_name_of( $css, $path, array( 'flex', 'flex-shrink' ) );
+		if ( null === $name ) {
+			return 1.0;
+		}
+		$words   = self::split( strtolower( (string) $css->value( $path, $name ) ) );
+		$numbers = array_values( array_filter( $words, 'is_numeric' ) );
+		if ( 'flex-shrink' === $name ) {
+			return (float) ( $numbers[0] ?? 1.0 );
+		}
+		return array( 'none' ) === $words ? 0.0 : (float) ( $numbers[1] ?? 1.0 );
+	}
+
+	/**
+	 * A header's version breaks a word longer than its whole line, as its title does, and no
+	 * shorter word: a version such as 1.4.0-dev+ and a commit's hash is one long word. An item of
+	 * a row around it, up to the page, may be narrower than its longest word. The version is the
+	 * innermost element that holds the number. On both sides of 782px, alone and beside wp-admin's
+	 * rules, in every scheme and with none, and inside a product that breaks words (issue 5,
+	 * "Settled after the third review", 3. The third review of #30, finding 5).
+	 */
+	public function test_a_headers_version_breaks_a_word_longer_than_its_line_and_no_shorter_one(): void {
+		$version = static function ( Form $form ): DOMElement {
+			$found = $form->all( '//header//*[contains(normalize-space(.), "1.4.0")][not(*[contains(normalize-space(.), "1.4.0")])]' );
+			self::assertCount( 1, $found, 'The header says its version once.' );
+			self::assertSame( 'Version 1.4.0', Form::text( $found[0] ) );
+			return $found[0];
+		};
+		$checked = 0;
+		foreach ( self::fresh_sheets() as $sheet => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				$element = $version( $form );
+				$root    = self::with_class( $form, 'moodring-page' )[0] ?? null;
+				$this->assertInstanceOf( DOMElement::class, $root );
+				$what = "The version in $where, $sheet";
+				$this->assertNull( self::why_long_words_do_not_break( $css, self::path_to( $element, $wrapper ) ), "$what: a word longer than its line breaks, and no shorter one." );
+				$this->assertNull( self::why_a_row_keeps_it_wide( $css, $element, $root, $wrapper ), "$what: every row around it lets it be narrower than its longest word." );
+				++$checked;
+			}
+		}
+		$this->assertSame( 6 * count( self::contexts() ), $checked, 'Three stylesheets on both sides of 782px, in every context.' );
+		foreach ( self::inside_a_breaking_product() as $sheet => $css ) {
+			$path = self::in_product( self::path_to( $version( self::plain_page() ) ) );
+			$this->assertNull( self::why_long_words_do_not_break( $css, $path ), "The version $sheet: a long word breaks, and no shorter one." );
+		}
 	}
 
 	/**
@@ -2231,6 +2322,19 @@ final class PageStylesTest extends TestCase {
 		$this->assertTrue( self::in_one_line( $css( '.a { display: grid; grid-auto-flow: column; }' ), $path ) );
 		$this->assertFalse( self::in_one_line( $css( '.a { display: grid; }' ), $path ) );
 		$this->assertFalse( self::in_one_line( $css( '.a { display: block; }' ), $path ) );
+		foreach ( array(
+			'color: red'                  => 1.0,
+			'flex: none'                  => 0.0,
+			'flex: 0 0 auto'              => 0.0,
+			'flex: 0'                     => 1.0,
+			'flex: auto'                  => 1.0,
+			'flex-shrink: 0'              => 0.0,
+			'flex-shrink: 0; flex: 1'     => 1.0,
+			'flex: 0; flex-shrink: 0'     => 0.0,
+			'flex: 1 1 0; flex-shrink: 0' => 0.0,
+		) as $declared => $shrink ) {
+			$this->assertSame( $shrink, self::shrink( $css( ".a { $declared; }" ), $path ), $declared );
+		}
 		$this->assertTrue( self::fits_320( '320px' ) );
 		$this->assertFalse( self::fits_320( '321px' ) );
 		$this->assertTrue( self::fits_320( '100%' ) );
