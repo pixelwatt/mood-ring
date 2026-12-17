@@ -403,6 +403,14 @@ final class StylesheetTest extends TestCase {
 	private static bool $conditions_left_out = false;
 
 	/**
+	 * Lets go of the stylesheets, with all the stand-in has kept on them, once the class has run.
+	 */
+	public static function tearDownAfterClass(): void {
+		self::$css           = null;
+		self::$unconditional = null;
+	}
+
+	/**
 	 * The repository's root.
 	 */
 	private static function root(): string {

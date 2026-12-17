@@ -1,6 +1,7 @@
 /vendor/
 node_modules/
 .phpunit.result.cache
+/.phpunit.suite.xml
 .wp-env.override.json
 *.log
 .DS_Store

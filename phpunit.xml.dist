@@ -13,4 +13,12 @@
 			<directory>tests/php/Unit</directory>
 		</testsuite>
 	</testsuites>
+	<php>
+		<!-- Set here, where every run reads it, whatever the machine's own limit. -->
+		<ini name="memory_limit" value="1G"/>
+	</php>
+	<logging>
+		<!-- What ran, for tests/php/suite.php to read: composer suite. -->
+		<junit outputFile=".phpunit.suite.xml"/>
+	</logging>
 </phpunit>

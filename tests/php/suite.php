@@ -1,0 +1,231 @@
+<?php
+/**
+ * Reads the log `composer test` wrote, and fails unless every test in tests/php/Unit ran.
+ *
+ * A test holds a rule only if the command that CI runs runs it. An exclusion in phpunit.xml.dist, a
+ * --filter in composer.json's test script, or a test script that runs nothing leaves rules unheld
+ * while every check stays green, and no test can see the last one, because no test runs. So this is
+ * a step of its own, which runs after `composer test` in `composer check` and in each CI job that
+ * runs the suite (issue 18, "Settled", 1).
+ *
+ * What should have run is read in two ways, and neither asks the configuration or the test script:
+ *
+ * - from the source: each method whose name starts with test, in every PHP file in the folder, so
+ *   that a file PHPUnit would not pick up is missed here and not in silence;
+ * - from PHPUnit, which lists the folder's tests with no configuration: each data set by its name.
+ *
+ * A test that skipped itself has run, since PHPUnit reached it. Whether a test may skip where it
+ * runs is held elsewhere: MOODRING_NODE_TESTS makes the tests that need Node fail in CI's Styles job.
+ * Whether the tests passed is the exit code of `composer test`, and is not read here.
+ *
+ * Run it with: php tests/php/suite.php [<log> [<folder>]]
+ * The log is .phpunit.suite.xml unless one is given, and the folder is tests/php/Unit. It exits 0
+ * when every test ran and 1 when one did not.
+ *
+ * @package MoodRing
+ */
+
+declare( strict_types=1 );
+
+namespace MoodRing\Tests\Suite;
+
+// phpcs:disable WordPress.PHP.DiscouragedPHPFunctions -- PHPUnit lists the tests in a process of its own.
+// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHP's own DOM names.
+
+/**
+ * Every PHP file in a folder and the folders inside it.
+ *
+ * @param string $folder The folder.
+ * @return list<string>
+ */
+function php_files( string $folder ): array {
+	$files = array();
+	foreach ( new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $folder, \FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+		if ( $file instanceof \SplFileInfo && 'php' === $file->getExtension() ) {
+			$files[] = $file->getPathname();
+		}
+	}
+	sort( $files );
+	return $files;
+}
+
+/**
+ * The test methods a file declares: each method of a class or a trait whose name starts with test,
+ * whatever its visibility, because PHPUnit passes over one that is not public and says nothing.
+ *
+ * @param string $file The file.
+ * @return list<array{0: string, 1: string, 2: bool}> The class, the method, and whether the class
+ *         can run by itself, which an abstract class and a trait cannot.
+ */
+function declared_tests( string $file ): array {
+	$tokens    = array_values( array_filter( \PhpToken::tokenize( (string) file_get_contents( $file ) ), static fn ( \PhpToken $token ): bool => ! $token->isIgnorable() ) );
+	$found     = array();
+	$namespace = '';
+	$name      = '';
+	$concrete  = true;
+	$depth     = 0;
+	$inside    = null;
+	foreach ( $tokens as $at => $token ) {
+		$next = $tokens[ $at + 1 ] ?? null;
+		if ( $token->is( array( '{', T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ) ) ) {
+			++$depth;
+		} elseif ( $token->is( '}' ) ) {
+			--$depth;
+			if ( null !== $inside && $depth < $inside ) {
+				$inside = null;
+			}
+		} elseif ( $token->is( T_NAMESPACE ) && null !== $next && $next->is( array( T_STRING, T_NAME_QUALIFIED ) ) ) {
+			$namespace = $next->text . '\\';
+		} elseif ( null === $inside && $token->is( array( T_CLASS, T_TRAIT ) ) && null !== $next && $next->is( T_STRING ) ) {
+			$name     = $namespace . $next->text;
+			$concrete = $token->is( T_CLASS ) && ! ( $at > 0 && $tokens[ $at - 1 ]->is( T_ABSTRACT ) );
+			$inside   = $depth + 1;
+		} elseif ( $inside === $depth && $token->is( T_FUNCTION ) && null !== $next ) {
+			$method = $next->is( '&' ) ? ( $tokens[ $at + 2 ]->text ?? '' ) : $next->text;
+			if ( 1 === preg_match( '/^test(?![a-z])/', $method ) ) {
+				$found[] = array( $name, $method, $concrete );
+			}
+		}
+	}
+	return $found;
+}
+
+/**
+ * The elements of one name in an XML file, or null when the file is not XML.
+ *
+ * @param string $file The file.
+ * @param string $name The elements' name.
+ * @return list<\DOMElement>|null
+ */
+function elements( string $file, string $name ): ?array {
+	$text     = (string) file_get_contents( $file );
+	$document = new \DOMDocument();
+	if ( '' === $text || ! @$document->loadXML( $text, LIBXML_PARSEHUGE ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A file that is not XML is reported by the caller.
+		return null;
+	}
+	return array_values( iterator_to_array( $document->getElementsByTagName( $name ) ) );
+}
+
+/**
+ * Every test PHPUnit finds in a folder with no configuration, each data set on its own.
+ *
+ * @param string $root   The repository's root.
+ * @param string $folder The folder.
+ * @return list<string> Each as class::method, followed by the data set's name where it has one.
+ * @throws \RuntimeException When PHPUnit cannot list them.
+ */
+function listed_tests( string $root, string $folder ): array {
+	$list = (string) tempnam( sys_get_temp_dir(), 'moodring-suite-' );
+	try {
+		// The same limit as phpunit.xml.dist sets, which this run does not read.
+		$command = array( PHP_BINARY, '-d', 'memory_limit=1G', $root . '/vendor/bin/phpunit', '--no-configuration', '--bootstrap', $root . '/tests/php/bootstrap.php', '--list-tests-xml', $list, $folder );
+		exec( implode( ' ', array_map( 'escapeshellarg', $command ) ) . ' 2>&1', $output, $code );
+		$methods = 0 === $code ? elements( $list, 'testCaseMethod' ) : null;
+	} finally {
+		unlink( $list );
+	}
+	if ( null === $methods ) {
+		throw new \RuntimeException( "PHPUnit could not list the tests:\n" . implode( "\n", $output ) );
+	}
+	$tests = array();
+	foreach ( $methods as $method ) {
+		$class   = $method->parentNode instanceof \DOMElement ? $method->parentNode->getAttribute( 'name' ) : '';
+		$tests[] = rtrim( $class . '::' . $method->getAttribute( 'name' ) . ' ' . $method->getAttribute( 'dataSet' ) );
+	}
+	return $tests;
+}
+
+/**
+ * What keeps the log from showing that every test in the folder ran.
+ *
+ * @param string $root   The repository's root.
+ * @param string $log    The log.
+ * @param string $folder The folder.
+ * @return array{0: list<string>, 1: int} Each thing that is wrong, and how many tests the log holds.
+ */
+function problems( string $root, string $log, string $folder ): array {
+	if ( ! is_file( $log ) ) {
+		return array( array( "There is no log at $log, so the test script ran no tests. Run composer test first." ), 0 );
+	}
+	$files = php_files( $folder );
+
+	// A log left by an earlier run says nothing about the test script as it is now.
+	foreach ( array_merge( array( $root . '/composer.json', $root . '/phpunit.xml.dist' ), $files ) as $file ) {
+		if ( filemtime( $log ) < filemtime( $file ) ) {
+			return array( array( "The log is older than $file, so it is from an earlier run. Run composer test first." ), 0 );
+		}
+	}
+
+	$cases = elements( $log, 'testcase' );
+	if ( null === $cases ) {
+		return array( array( "$log is not a log PHPUnit wrote." ), 0 );
+	}
+	if ( array() === $cases ) {
+		return array( array( 'The test script ran no tests.' ), 0 );
+	}
+	$ran     = array();
+	$methods = array();
+	$by_name = array();
+	foreach ( $cases as $case ) {
+		$name   = $case->getAttribute( 'name' );
+		$class  = $case->getAttribute( 'class' );
+		$method = explode( ' with data set ', $name, 2 )[0];
+
+		// PHPUnit's list leaves these words out of a data set's name, wherever they stand in it.
+		$ran[ $class . '::' . str_replace( ' with data set ', ' ', $name ) ] = true;
+		$methods[ $class . '::' . $method ]                                  = true;
+		$by_name[ $method ] = true;
+	}
+
+	$wrong = array();
+	foreach ( $files as $file ) {
+		$declared = declared_tests( $file );
+		if ( array() === $declared && str_ends_with( $file, 'Test.php' ) ) {
+			$wrong[] = "$file has no tests.";
+		}
+		foreach ( $declared as [ $class, $method, $concrete ] ) {
+			if ( $concrete ? ! isset( $methods[ $class . '::' . $method ] ) : ! isset( $by_name[ $method ] ) ) {
+				$wrong[] = "$class::$method did not run.";
+			}
+		}
+	}
+
+	$listed = listed_tests( $root, $folder );
+	if ( array() === $listed ) {
+		$wrong[] = "PHPUnit finds no tests in $folder.";
+	}
+	foreach ( $listed as $test ) {
+		$method = explode( ' ', $test, 2 )[0];
+		if ( ! isset( $ran[ $test ] ) && ! in_array( "$method did not run.", $wrong, true ) ) {
+			$wrong[] = isset( $methods[ $method ] ) ? "$test did not run. Other data sets of the test did." : "$method did not run.";
+		}
+	}
+	return array( $wrong, count( $cases ) );
+}
+
+/**
+ * Runs the check, and says what it found.
+ *
+ * @param array $arguments The script's name, then the log and the folder where they are given.
+ * @phpstan-param array<int, string> $arguments
+ * @return int The exit code.
+ */
+function main( array $arguments ): int {
+	$root   = dirname( __DIR__, 2 );
+	$log    = $arguments[1] ?? $root . '/.phpunit.suite.xml';
+	$folder = $arguments[2] ?? $root . '/tests/php/Unit';
+	try {
+		[ $wrong, $count ] = problems( $root, $log, $folder );
+	} catch ( \RuntimeException $failure ) {
+		$wrong = array( $failure->getMessage() );
+		$count = 0;
+	}
+	if ( array() !== $wrong ) {
+		fwrite( STDERR, "Not every test in $folder is known to have run:\n- " . implode( "\n- ", $wrong ) . "\n" );
+		return 1;
+	}
+	echo "Every test in $folder ran. The log holds $count.\n";
+	return 0;
+}
+
+exit( main( $argv ?? array() ) );
