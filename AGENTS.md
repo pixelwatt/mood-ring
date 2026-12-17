@@ -64,6 +64,8 @@ Each of these comes from `docs/spec.md`.
 11. **PHP 8.1 and WordPress 6.6** are the floors. The entry file that every copy carries is the one exception: PHP 7.4 must be able to read it, and it does nothing below 8.1. Escape everything a helper prints.
 12. **Nothing names a product** outside `tokens/schemes.json`.
 13. **Beside wp-admin.** Wherever wp-admin styles a state of a control, Mood Ring's rule for that state sets the property itself, not only a token. A control carries Mood Ring's own classes and none of wp-admin's styling classes.
+14. **Words.** Words a product hands a helper may be long, blank or wrong. A part that shows them breaks a word that is longer than its whole line, and a status table's label, a status word and a tab keep theirs whole. Words of only spaces count as none, and what is empty is not drawn. What a product writes in its code throws when it is wrong, and words that may come from data never throw.
+15. **Small screens.** Every part reflows at 320 pixels wide. The stylesheet holds one condition, `@media screen and (max-width: 782px)`, and the tests read what must hold on both sides of it. A brief that needs another condition says which.
 
 ## How work is done
 
