@@ -1,7 +1,9 @@
 // A field row: its label, its control, and the description, the inherited value, the error and
 // the box to inherit under it. A row is always stacked, the label above the control, at every
 // width (settled on issue 4 of the mood-ring repository). So it needs no width condition to
-// reflow at 320 pixels, and nothing in it has a fixed height.
+// reflow at 320 pixels, and nothing in it has a fixed height. A word in the label or the
+// description that is longer than its whole line breaks, and a word that fits on a line of its own
+// is never broken (settled on issues 5 and 27).
 
 // A row of a single checkbox puts its label beside the box. A row of choices is a fieldset whose
 // legend is its label.
@@ -39,12 +41,15 @@ $-selectors: (
 		color: var(--moodring-on-surface);
 	}
 
+	// anywhere, not break-word: a legend, and a label beside its box, are no narrower than their
+	// longest word unless the word may break there.
 	#{map.get($s, "label")} {
 		display: block;
 		margin: 0;
 		margin-block-end: var(--moodring-space-2);
 		padding: 0;
 		font-weight: var(--moodring-font-weight-600);
+		overflow-wrap: anywhere;
 	}
 
 	// "Required", in words beside the label.
@@ -72,6 +77,10 @@ $-selectors: (
 	#{map.get($s, "error")} {
 		margin: 0;
 		margin-block-start: var(--moodring-space-2);
+	}
+
+	#{map.get($s, "description")} {
+		overflow-wrap: anywhere;
 	}
 
 	// The error is named in words, under the control the renderer marks in the error red.

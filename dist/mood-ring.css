@@ -208,6 +208,7 @@
   margin-block-end: var(--moodring-space-2);
   padding: 0;
   font-weight: var(--moodring-font-weight-600);
+  overflow-wrap: anywhere;
 }
 .moodring .moodring-field__required {
   font-weight: var(--moodring-font-weight-400);
@@ -229,6 +230,9 @@
 .moodring .moodring-field__error {
   margin: 0;
   margin-block-start: var(--moodring-space-2);
+}
+.moodring .moodring-field__description {
+  overflow-wrap: anywhere;
 }
 .moodring .moodring-field__error {
   font-weight: var(--moodring-font-weight-600);
@@ -274,6 +278,11 @@
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
   outline-offset: var(--moodring-focus-ring-offset);
 }
+@media screen and (max-width: 782px) {
+  .moodring .moodring-input {
+    font-size: var(--moodring-font-size-4);
+  }
+}
 .moodring .moodring-input[aria-invalid=true] {
   --moodring-input-border: var(--moodring-status-error);
   border-color: var(--moodring-input-border);
@@ -317,6 +326,11 @@
 .moodring .moodring-textarea:focus-visible {
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
   outline-offset: var(--moodring-focus-ring-offset);
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-textarea {
+    font-size: var(--moodring-font-size-4);
+  }
 }
 .moodring .moodring-textarea {
   resize: vertical;
@@ -364,6 +378,11 @@
 .moodring .moodring-select:focus-visible {
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
   outline-offset: var(--moodring-focus-ring-offset);
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-select {
+    font-size: var(--moodring-font-size-4);
+  }
 }
 .moodring .moodring-select {
   appearance: auto;
