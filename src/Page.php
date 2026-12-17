@@ -36,6 +36,9 @@ use InvalidArgumentException;
  *     );
  *
  * A status is one of `success`, `info`, `warning` and `error`. Any other is refused.
+ *
+ * Words are blank when they are empty or hold only white space, a no-break space included, and
+ * blank words count as none.
  */
 final class Page {
 
@@ -70,7 +73,7 @@ final class Page {
 	 * - `logo_alt` (string): the logo's alternative text. Empty when left out, so the logo is
 	 *   decorative beside the title. Give it when the logo says something the title does not.
 	 * - `version` (string): the product's version, drawn as "Version 1.4.0". None when left out
-	 *   or empty after trimming.
+	 *   or blank.
 	 *
 	 * @param array<string,mixed> $args As above.
 	 * @throws InvalidArgumentException When `title` is missing or empty.
@@ -78,7 +81,7 @@ final class Page {
 	public static function header( array $args ): void {
 		$title = self::words( $args, 'title' );
 
-		if ( '' === trim( $title ) ) {
+		if ( '' === $title ) {
 			throw new InvalidArgumentException( 'The header needs a "title".' );
 		}
 
@@ -93,7 +96,7 @@ final class Page {
 
 		$html .= '<h1 class="moodring-header__title">' . esc_html( $title ) . '</h1>';
 
-		if ( '' !== trim( $version ) ) {
+		if ( '' !== $version ) {
 			$html .= '<p class="moodring-header__version">' . esc_html( sprintf( I18n::text( 'Version %s' ), $version ) ) . '</p>';
 		}
 
@@ -119,7 +122,7 @@ final class Page {
 	 * - `key` (string): the query argument that names the tab. `tab` when left out. Letters,
 	 *   digits, hyphens and underscores.
 	 * - `label` (string): the accessible name of the tabs' navigation, such as "Settings
-	 *   sections". None when left out or empty after trimming.
+	 *   sections". None when left out or blank.
 	 *
 	 * @param Schema|array<array-key,mixed> $tabs The tabs.
 	 * @param array<string,mixed>           $args As above.
@@ -129,7 +132,7 @@ final class Page {
 	public static function tabs( Schema|array $tabs, array $args ): void {
 		$url = self::words( $args, 'url' );
 
-		if ( '' === trim( $url ) ) {
+		if ( '' === $url ) {
 			throw new InvalidArgumentException( 'The tabs need a "url".' );
 		}
 
@@ -149,7 +152,7 @@ final class Page {
 		$current = isset( $tabs[ $current ] ) ? $current : (string) array_key_first( $tabs );
 		$label   = self::words( $args, 'label' );
 
-		$html = '<nav class="moodring-tabs"' . ( '' !== trim( $label ) ? ' aria-label="' . esc_attr( $label ) . '"' : '' ) . '><ul class="moodring-tabs__list">';
+		$html = '<nav class="moodring-tabs"' . ( '' !== $label ? ' aria-label="' . esc_attr( $label ) . '"' : '' ) . '><ul class="moodring-tabs__list">';
 
 		foreach ( $tabs as $id => $tab_label ) {
 			$is_current = $id === $current;
@@ -172,9 +175,9 @@ final class Page {
 	 *
 	 * Arguments, each optional:
 	 *
-	 * - `title` (string): the section's title, an `h2` that names the section. A title that is
-	 *   empty after trimming is no title.
-	 * - `description` (string): words under the title. None when empty after trimming.
+	 * - `title` (string): the section's title, an `h2` that names the section. A blank title
+	 *   is no title.
+	 * - `description` (string): words under the title. None when blank.
 	 *
 	 * @param array<string,mixed> $args    As above.
 	 * @param callable            $content Prints the section's content.
@@ -197,7 +200,7 @@ final class Page {
 	 *   carries WordPress's `notice`, `is-dismissible` and `inline` classes, which WordPress's
 	 *   script looks for. `inline` keeps the notice where it is drawn.
 	 *
-	 * An empty message draws nothing, since a message may come from data. The status is still
+	 * A blank message draws nothing, since a message may come from data. The status is still
 	 * checked.
 	 *
 	 * @param string              $status  The status.
@@ -208,7 +211,7 @@ final class Page {
 	public static function notice( string $status, string $message, array $args = array() ): void {
 		self::status( $status );
 
-		if ( '' === trim( $message ) ) {
+		if ( Markup::blank( $message ) ) {
 			return;
 		}
 
@@ -235,7 +238,7 @@ final class Page {
 	/**
 	 * Draws a badge: the status's icon and the product's words, on the status color.
 	 *
-	 * Empty words draw nothing, since they may come from data. The status is still checked.
+	 * Blank words draw nothing, since they may come from data. The status is still checked.
 	 *
 	 * @param string $status The status.
 	 * @param string $text   The words, such as "Published".
@@ -248,7 +251,7 @@ final class Page {
 
 	/**
 	 * Returns what `badge()` prints, escaped, for a list table's cell: an empty string when the
-	 * words are empty.
+	 * words are blank.
 	 *
 	 * @param string $status The status.
 	 * @param string $text   The words.
@@ -257,7 +260,7 @@ final class Page {
 	public static function get_badge( string $status, string $text ): string {
 		self::status( $status );
 
-		if ( '' === trim( $text ) ) {
+		if ( Markup::blank( $text ) ) {
 			return '';
 		}
 
@@ -273,9 +276,9 @@ final class Page {
 	 * - `label` (string): what was checked.
 	 * - `status` (string): the status. The badge says "Good", "Information", "Warning" or "Error".
 	 * - `value` (string): what was found.
-	 * - `note` (string): an explanation or a fix. None when left out or empty after trimming.
+	 * - `note` (string): an explanation or a fix. None when left out or blank.
 	 *
-	 * Words that are not a string are drawn as none. A table with no rows draws nothing.
+	 * Words that are blank or not a string are drawn as none. A table with no rows draws nothing.
 	 *
 	 * @param array<array-key,mixed> $rows The rows, in order.
 	 * @throws InvalidArgumentException When a row is not an array, or its status is not one of the four.
@@ -311,7 +314,7 @@ final class Page {
 				. '<td class="moodring-status-table__cell moodring-status-table__status">' . Markup::badge( $status, $words[ $status ], 'moodring-status-table__word' ) . '</td>'
 				. '<td class="moodring-status-table__cell moodring-status-table__detail">'
 				. '<p class="moodring-status-table__value">' . esc_html( self::words( $row, 'value' ) ) . '</p>'
-				. ( '' !== trim( $note ) ? '<p class="moodring-status-table__note">' . esc_html( $note ) . '</p>' : '' )
+				. ( '' !== $note ? '<p class="moodring-status-table__note">' . esc_html( $note ) . '</p>' : '' )
 				. '</td></tr>';
 			$first = false;
 		}
@@ -349,7 +352,7 @@ final class Page {
 				throw new InvalidArgumentException( sprintf( 'Tab id "%s" must start with a lowercase letter and hold only lowercase letters, digits, hyphens and underscores.', esc_html( $id ) ) );
 			}
 
-			if ( ! is_string( $label ) || '' === trim( $label ) ) {
+			if ( ! is_string( $label ) || Markup::blank( $label ) ) {
 				throw new InvalidArgumentException( sprintf( 'Tab "%s" needs a label.', esc_html( $id ) ) );
 			}
 
@@ -360,12 +363,13 @@ final class Page {
 	}
 
 	/**
-	 * Reads an argument that holds words. '' when it is missing or not a string.
+	 * Reads an argument that holds words. '' when it is missing, not a string or blank. Other
+	 * words are kept as they were given.
 	 *
 	 * @param array<array-key,mixed> $args The arguments.
 	 * @param string                 $key  The argument.
 	 */
 	private static function words( array $args, string $key ): string {
-		return isset( $args[ $key ] ) && is_string( $args[ $key ] ) ? $args[ $key ] : '';
+		return isset( $args[ $key ] ) && is_string( $args[ $key ] ) && ! Markup::blank( $args[ $key ] ) ? $args[ $key ] : '';
 	}
 }

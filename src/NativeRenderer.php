@@ -487,7 +487,7 @@ final class NativeRenderer implements Renderer {
 		$index = 0;
 
 		foreach ( $field->options() as $option => $label ) {
-			if ( '' === trim( $label ) ) {
+			if ( Markup::blank( $label ) ) {
 				continue;
 			}
 
@@ -588,15 +588,14 @@ final class NativeRenderer implements Renderer {
 
 	/**
 	 * Reads an argument that maps field names to words, keeping only strings that hold words.
-	 * Words that are empty once trimmed are none (settled on issue 34 of the mood-ring
-	 * repository).
+	 * Blank words are none (settled on issue 34 of the mood-ring repository).
 	 *
 	 * @param array<string,mixed> $args The arguments.
 	 * @param string              $key  The argument.
 	 * @return array<array-key,string>
 	 */
 	private static function strings( array $args, string $key ): array {
-		return array_filter( self::map( $args, $key ), static fn( $value ): bool => is_string( $value ) && '' !== trim( $value ) );
+		return array_filter( self::map( $args, $key ), static fn( $value ): bool => is_string( $value ) && ! Markup::blank( $value ) );
 	}
 
 	/**

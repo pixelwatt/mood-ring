@@ -122,7 +122,7 @@ final class Field {
 		}
 
 		$label = $args['label'] ?? null;
-		if ( ! is_string( $label ) || '' === trim( $label ) ) {
+		if ( ! is_string( $label ) || Markup::blank( $label ) ) {
 			throw new InvalidArgumentException( sprintf( 'Field "%s" needs a "label".', esc_html( $name ) ) );
 		}
 
@@ -188,22 +188,21 @@ final class Field {
 
 		$out = array();
 		foreach ( $options as $value => $label ) {
-			$out[ (string) $value ] = is_scalar( $label ) && '' !== trim( (string) $label ) ? (string) $label : (string) $value;
+			$out[ (string) $value ] = is_scalar( $label ) && ! Markup::blank( (string) $label ) ? (string) $label : (string) $value;
 		}
 
 		return $out;
 	}
 
 	/**
-	 * Reads an argument that holds words. Words that are empty once trimmed are none, so that no
-	 * renderer draws them (settled on issue 27 of the mood-ring repository). Other words are kept
-	 * as they were given.
+	 * Reads an argument that holds words. Blank words are none, so that no renderer draws them
+	 * (settled on issue 27 of the mood-ring repository). Other words are kept as they were given.
 	 *
 	 * @param array<mixed,mixed> $args The arguments.
 	 * @param string             $key  The key to read.
 	 */
 	private static function words( array $args, string $key ): string {
-		return isset( $args[ $key ] ) && is_string( $args[ $key ] ) && '' !== trim( $args[ $key ] ) ? $args[ $key ] : '';
+		return isset( $args[ $key ] ) && is_string( $args[ $key ] ) && ! Markup::blank( $args[ $key ] ) ? $args[ $key ] : '';
 	}
 
 	/**
