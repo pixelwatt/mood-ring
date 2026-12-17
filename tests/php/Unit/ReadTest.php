@@ -1080,4 +1080,92 @@ final class ReadTest extends TestCase {
 		update_option( 'x', 1 );
 		$this->assertSame( array( 'update_option' ), $GLOBALS['moodring_test_stored'] );
 	}
+
+	/**
+	 * Words that are empty once trimmed.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function blanks(): array {
+		return PageTest::blanks();
+	}
+
+	/**
+	 * An inheritable label of only spaces counts as none when reading, as it does when drawing: the
+	 * field has no inherit flag, whatever the request sends, and the fields that have one are the
+	 * fields that have a box. A label of 0 is one (issue 34, "Settled", 2).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The label.
+	 */
+	public function test_a_blank_inheritable_label_has_no_flag( string $blank ): void {
+		$schema = SchemaTest::flat( SchemaTest::every_type() );
+		$fields = array_keys( SchemaTest::every_type() );
+		$sent   = array(
+			'moodring' => array(
+				'_tab'     => '',
+				'_inherit' => array_fill_keys( $fields, '1' ),
+			),
+		);
+		$read   = self::read( $schema, $sent, array( 'inheritable' => array_fill_keys( $fields, $blank ) ) );
+		$this->assertSame( array(), $read['inherit'], 'No field has a flag.' );
+		$this->assertSame( $fields, array_keys( $read['values'] ), 'Every field is still read.' );
+
+		$inheritable = array(
+			'f_text'   => $blank,
+			'f_number' => $blank . 'Use it' . $blank,
+			'f_toggle' => '0',
+			'f_radio'  => '',
+		);
+		$this->assertSame(
+			array(
+				'f_number' => true,
+				'f_toggle' => true,
+			),
+			self::sorted( self::read( $schema, $sent, array( 'inheritable' => $inheritable ) )['inherit'] )
+		);
+		$form  = Form::draw( $schema, array( 'inheritable' => $inheritable ) );
+		$boxes = array_map( static fn ( \DOMElement $box ): string => $box->getAttribute( 'name' ), $form->all( '//input[contains(@name, "[_inherit]")]' ) );
+		sort( $boxes );
+		$this->assertSame( array( 'moodring[_inherit][f_number]', 'moodring[_inherit][f_toggle]' ), $boxes, 'The boxes drawn are the flags read.' );
+	}
+
+	/**
+	 * Reading accepts every choice the schema lists, drawn or not: a choice left out for having no
+	 * words and no value is still read, and one that shows its value for want of a label is read as
+	 * any other. A value the schema does not list is not, though it is blank too (issue 34, "Settled
+	 * after the build", 2. Decision 25).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The label.
+	 */
+	public function test_every_choice_the_schema_lists_is_read_whether_or_not_it_is_drawn( string $blank ): void {
+		$options = array(
+			'a' => $blank,
+			''  => $blank,
+			' ' => $blank,
+			'b' => 'Banana',
+		);
+		foreach ( array( 'select', 'radio', 'pills' ) as $type ) {
+			$field = array(
+				'type'    => $type,
+				'label'   => 'C',
+				'options' => $options,
+			);
+			foreach ( array( 'a', '', ' ', 'b' ) as $value ) {
+				$this->assertSame( $value, self::one( $field, $value ), $type . ' reads ' . (string) json_encode( $value ) );
+			}
+			$this->assertSame( '', self::one( $field, '  ' ), $type . ': two spaces are not a choice.' );
+		}
+		$field = array(
+			'type'    => 'multiselect',
+			'label'   => 'M',
+			'options' => $options,
+		);
+		$this->assertSame( array( 'a', '', ' ', 'b' ), self::one( $field, array( 'b', ' ', '', 'a', '  ' ) ), 'multiselect' );
+		unset( $field['options'][''] );
+		$this->assertSame( array( ' ' ), self::one( $field, array( '', ' ' ) ), 'multiselect: an empty value the schema does not list is not read.' );
+	}
 }

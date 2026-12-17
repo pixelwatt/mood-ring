@@ -1520,6 +1520,10 @@ final class PageStylesTest extends TestCase {
 		if ( ! in_array( $hyphens, array( null, 'manual', 'none' ), true ) ) {
 			return "hyphens is $hyphens, which breaks shorter words too";
 		}
+		$line = $css->inherited_value( $path, 'line-break' );
+		if ( 'anywhere' === $line ) {
+			return 'line-break is anywhere, which breaks shorter words too';
+		}
 		$space = $css->inherited_value( $path, 'white-space' );
 		if ( ! in_array( $space, array( null, 'normal', 'pre-wrap', 'pre-line', 'break-spaces' ), true ) ) {
 			return "white-space is $space, so the words do not wrap";
@@ -1551,6 +1555,9 @@ final class PageStylesTest extends TestCase {
 		$hyphens = $css->inherited_value( $path, 'hyphens' );
 		if ( ! in_array( $hyphens, array( null, 'manual', 'none' ), true ) ) {
 			return "hyphens is $hyphens";
+		}
+		if ( 'anywhere' === $css->inherited_value( $path, 'line-break' ) ) {
+			return 'line-break is anywhere';
 		}
 		return null;
 	}
@@ -1910,6 +1917,8 @@ final class PageStylesTest extends TestCase {
 		$this->assertNull( self::why_words_are_not_whole( $css( '.p { overflow-wrap: anywhere; } .a { overflow-wrap: normal; }' ), $path ) );
 		$this->assertNotNull( self::why_words_are_not_whole( $css( '.p { overflow-wrap: anywhere; }' ), $path ) );
 		$this->assertNotNull( self::why_words_are_not_whole( $css( '.a { hyphens: auto; }' ), $path ) );
+		$this->assertNotNull( self::why_words_are_not_whole( $css( '.p { line-break: anywhere; }' ), $path ) );
+		$this->assertNotNull( self::why_long_words_do_not_break( $css( '.p { overflow-wrap: anywhere; line-break: anywhere; }' ), $path ) );
 		$plain = array( Stylesheet::node( 'html' ), Stylesheet::node( 'body' ), Stylesheet::node( 'span' ) );
 		foreach ( self::inside_a_breaking_product() as $sheet => $product ) {
 			$this->assertNull( self::why_words_are_not_whole( $product, $plain ), "$sheet: on the page alone, a word is whole." );
@@ -2341,5 +2350,42 @@ final class PageStylesTest extends TestCase {
 		$this->assertFalse( self::fits_320( '101%' ) );
 		$this->assertFalse( self::fits_320( 'max-content' ) );
 		$this->assertFalse( self::fits_320( '30em' ), 'A length not in pixels is not read, so it cannot pass.' );
+	}
+
+	/**
+	 * A notice's hidden status word stays on one line: it is one word in a box one pixel wide, so it
+	 * is whole only while it does not take the message's way of breaking long words. Broken, it ran
+	 * one letter to a line and added height to the page. Each notice, dismissible and not, on both
+	 * sides of 782px, in every scheme and with none, alone, beside wp-admin's rules, and inside a
+	 * product that breaks words (issue 27, "To test", 10. The fourth review of #30, finding 1).
+	 */
+	public function test_a_notices_hidden_status_word_stays_on_one_line(): void {
+		$words   = static function ( Form $form ): array {
+			$out = array();
+			foreach ( self::with_class( $form, 'moodring-notice' ) as $notice ) {
+				foreach ( $form->all( './/*', $notice ) as $element ) {
+					if ( 1 === $element->childNodes->length && preg_match( '/^(?:Success|Information|Warning|Error):$/', Form::text( $element ) ) ) {
+						$out[] = $element;
+					}
+				}
+			}
+			self::assertCount( 8, $out, 'Each notice has its status word, one word with no space in it, in an element of its own.' );
+			return $out;
+		};
+		$checked = 0;
+		foreach ( self::fresh_sheets() as $sheet => $css ) {
+			foreach ( self::each_context() as [ $where, $form, $wrapper ] ) {
+				foreach ( $words( $form ) as $word ) {
+					$this->assertNull( self::why_words_are_not_whole( $css, self::path_to( $word, $wrapper ) ), '"' . Form::text( $word ) . "\" in $where, $sheet: one line." );
+					++$checked;
+				}
+			}
+		}
+		$this->assertSame( 8 * 6 * count( self::contexts() ), $checked, 'Eight notices, in three stylesheets on both sides of 782px, in every context.' );
+		foreach ( self::inside_a_breaking_product() as $sheet => $css ) {
+			foreach ( $words( self::plain_page() ) as $word ) {
+				$this->assertNull( self::why_words_are_not_whole( $css, self::in_product( self::path_to( $word ) ) ), '"' . Form::text( $word ) . "\", $sheet: one line." );
+			}
+		}
 	}
 }
