@@ -4,7 +4,8 @@
  *
  * They read dist/mood-ring.css, which is what a product ships, through the CSS stand-in
  * (Css\Stylesheet). Most of them read it over the markup the native renderer draws for every
- * field type, and over the four buttons, in every state a control can be in and in every scheme.
+ * field type, and over the four buttons, in every state a control can be in, in every scheme, and
+ * on both sides of the stylesheet's one condition, 782px (decision 32).
  * Where wp-admin's own rules meet a control, they read those as well, from the copies in
  * tests/php/Unit/Css/wp-admin/. What only a browser can show waits for MR-08, and the pull request
  * names it.
@@ -63,7 +64,8 @@ final class ComponentsTest extends TestCase {
 	 * are the native renderer's, from MR-03, and the buttons' from the spec's examples). The four
 	 * parts for the input beside a label, checkbox and radio on choice and checkbox and
 	 * inherit-label on field, are Rob's on issue 4, "Settled after round two", so that a disabled
-	 * choice's label can be gray.
+	 * choice's label can be gray. The words in a pill are a part since pull request 35, which
+	 * breaks a long one (issue 34).
 	 */
 	private const PARTS = array(
 		'field'        => array(
@@ -95,6 +97,7 @@ final class ComponentsTest extends TestCase {
 			'pill'  => 'moodring-pill',
 			'input' => 'moodring-pill__input',
 			'label' => 'moodring-pill__label',
+			'text'  => 'moodring-pill__text',
 			'check' => 'moodring-pill__check',
 		),
 		'toggle'       => array( 'toggle' => 'moodring-toggle' ),
@@ -160,6 +163,20 @@ final class ComponentsTest extends TestCase {
 	);
 
 	/**
+	 * The classes of the parts of a field row that show a product's words (issue 27, "Carried from
+	 * the reviews of #30", 7. Issue 34, "Settled", 1).
+	 */
+	private const PARTS_WITH_WORDS = array(
+		'moodring-field__label',
+		'moodring-field__description',
+		'moodring-field__error',
+		'moodring-field__inherited',
+		'moodring-field__inherit-label',
+		'moodring-choice__label',
+		'moodring-pill__text',
+	);
+
+	/**
 	 * The four buttons, as a product prints them, since no helper draws one yet. A modifier sits
 	 * beside its block's class, as BEM has it, and a link button may be a link.
 	 */
@@ -181,18 +198,25 @@ final class ComponentsTest extends TestCase {
 	);
 
 	/**
-	 * The compiled stylesheet.
-	 *
-	 * @var Stylesheet|null
+	 * The two sides of the one condition the stylesheet holds (decision 32).
 	 */
-	private static ?Stylesheet $dist = null;
+	private const SMALL = 'at 782px and below';
+	private const WIDE  = 'above 782px';
 
 	/**
-	 * The compiled stylesheet with each copy of wp-admin's rules after it.
+	 * The side of the condition the stylesheets are read on.
 	 *
-	 * @var array<string, Stylesheet>
+	 * @var string
 	 */
-	private static array $beside = array();
+	private static string $side = self::SMALL;
+
+	/**
+	 * The stylesheets read, by side, and then by what stands beside them: 'alone', or a version of
+	 * wp-admin's rules.
+	 *
+	 * @var array<string, array<string, Stylesheet>>
+	 */
+	private static array $sheets = array();
 
 	/**
 	 * The markup the tests read.
@@ -216,32 +240,85 @@ final class ComponentsTest extends TestCase {
 	}
 
 	/**
-	 * The compiled stylesheet, read once.
+	 * Starts each test at 782px and below, where every rule of the stylesheet applies. A test of
+	 * what an element shows reads both sides, through sides().
 	 */
-	private static function dist(): Stylesheet {
-		self::$dist ??= Stylesheet::from_file( self::root() . '/dist/mood-ring.css' );
-		return self::$dist;
+	protected function setUp(): void {
+		self::$side = self::SMALL;
 	}
 
 	/**
-	 * The compiled stylesheet with one copy of wp-admin's rules after it. wp-admin's load first on
-	 * a screen, so after is the harder order: a tie of specificity goes to wp-admin. A state on
-	 * one of Mood Ring's classes is settled to outweigh wp-admin's rules (issue 4, "Settled before
-	 * building"), so it has to hold in this order too.
+	 * Lets go of the stylesheets, each with all it has kept for the test that has ended, so that
+	 * reading both sides does not hold every test's in memory at once. Each test reads the same.
+	 */
+	protected function tearDown(): void {
+		self::$sheets = array();
+	}
+
+	/**
+	 * Lets go of the markup.
+	 */
+	public static function tearDownAfterClass(): void {
+		self::$markups  = null;
+		self::$controls = null;
+	}
+
+	/**
+	 * Both sides of `@media screen and (max-width: 782px)`, the one condition the stylesheet
+	 * holds: with its rules applied, and with them left out. The stand-in does not evaluate a
+	 * condition, and StylesheetTest holds that dist/ has no other, written another way or at
+	 * another width, so these two are the two screens. The copies of wp-admin's rules leave out its
+	 * own small-screen rules (decision 32: the tests read what must hold on both sides. Issue 27,
+	 * "To test", 11).
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function sides(): array {
+		return array(
+			self::SMALL => array( self::SMALL ),
+			self::WIDE  => array( self::WIDE ),
+		);
+	}
+
+	/**
+	 * A stylesheet on the side being read, read once for each side.
+	 *
+	 * @param string $beside 'alone', or one of WP_ADMIN.
+	 */
+	private static function sheet( string $beside ): Stylesheet {
+		if ( ! isset( self::$sheets[ self::SMALL ][ $beside ] ) ) {
+			$css = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
+			if ( 'alone' !== $beside ) {
+				$css .= "\n" . (string) file_get_contents( __DIR__ . "/Css/wp-admin/$beside.css" );
+			}
+			$read                                   = new Stylesheet( $css );
+			self::$sheets[ self::SMALL ][ $beside ] = $read;
+			self::$sheets[ self::WIDE ][ $beside ]  = $read->without_conditions();
+		}
+		return self::$sheets[ self::$side ][ $beside ];
+	}
+
+	/**
+	 * The compiled stylesheet, on the side being read.
+	 */
+	private static function dist(): Stylesheet {
+		return self::sheet( 'alone' );
+	}
+
+	/**
+	 * The compiled stylesheet with one copy of wp-admin's rules after it, on the side being read.
+	 * wp-admin's load first on a screen, so after is the harder order: a tie of specificity goes to
+	 * wp-admin. A state on one of Mood Ring's classes is settled to outweigh wp-admin's rules (issue
+	 * 4, "Settled before building"), so it has to hold in this order too.
 	 *
 	 * @param string $version One of WP_ADMIN.
 	 */
 	private static function beside_wp_admin( string $version ): Stylesheet {
-		if ( ! isset( self::$beside[ $version ] ) ) {
-			$dist                     = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
-			$core                     = (string) file_get_contents( __DIR__ . "/Css/wp-admin/$version.css" );
-			self::$beside[ $version ] = new Stylesheet( $dist . "\n" . $core );
-		}
-		return self::$beside[ $version ];
+		return self::sheet( $version );
 	}
 
 	/**
-	 * The stylesheet alone, and beside each copy of wp-admin's rules.
+	 * The stylesheet alone, and beside each copy of wp-admin's rules, on the side being read.
 	 *
 	 * @return array<string, Stylesheet>
 	 */
@@ -954,7 +1031,8 @@ final class ComponentsTest extends TestCase {
 	}
 
 	/**
-	 * The rules of a stylesheet, each written as one line: its selectors and its declarations.
+	 * The rules of a stylesheet, each written as one line: its selectors, its declarations, and the
+	 * condition it sits in, if any.
 	 *
 	 * @param Stylesheet $css The stylesheet.
 	 * @return list<string>
@@ -963,7 +1041,7 @@ final class ComponentsTest extends TestCase {
 		$out = array();
 		foreach ( $css->rules as $rule ) {
 			$declarations = array_map( static fn ( array $d ): string => "$d[0]: $d[1]", $rule['declarations'] );
-			$out[]        = implode( ', ', $rule['selectors'] ) . ' { ' . implode( '; ', $declarations ) . ' }';
+			$out[]        = implode( ', ', $rule['selectors'] ) . ' { ' . implode( '; ', $declarations ) . ' }' . ( '' === $rule['within'] ? '' : ' within ' . $rule['within'] );
 		}
 		return $out;
 	}
@@ -1202,9 +1280,14 @@ final class ComponentsTest extends TestCase {
 	 * wp-admin's rules, which give fields corners of their own. A radio and its dot are round, and
 	 * a toggle's track and knob keep the 2px corner (brief MR-04. Decision 7. Issue 4, "Settled
 	 * before building").
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_every_control_has_a_2px_corner_and_a_radio_alone_is_round(): void {
-		$scope = self::contexts()['no scheme'][0];
+	public function test_every_control_has_a_2px_corner_and_a_radio_alone_is_round( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::controls() as $control ) {
 				$round = 'radio' === $control['kind'];
@@ -1250,8 +1333,13 @@ final class ComponentsTest extends TestCase {
 	 * destructive button, and on the border of a control whose field has an error. Hovered,
 	 * pressed or focused, no control turns green, amber or blue (brief MR-04. Spec, Schemes.
 	 * AGENTS.md rules 5 and 6. The review of #26, finding 4).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_only_the_lead_family_appears_on_a_control(): void {
+	public function test_only_the_lead_family_appears_on_a_control( string $side ): void {
+		self::$side = $side;
 		foreach ( self::contexts() as $where => [ $scope, $scheme ] ) {
 			$allowed = self::on_a_control( $scheme );
 			foreach ( self::controls() as $control ) {
@@ -1309,9 +1397,14 @@ final class ComponentsTest extends TestCase {
 	 * and a chosen pill show the scheme's fill, the primary button is filled with it and has white
 	 * words, and the secondary and link buttons' words are the lead's. In every scheme, and gray-70
 	 * with none (brief MR-04. Spec, Schemes and Components. Decisions 4 and 21).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_selected_control_and_the_buttons_take_the_lead(): void {
-		$white = strtolower( (string) self::tokens( 'palette' )['neutral']['white'] );
+	public function test_a_selected_control_and_the_buttons_take_the_lead( string $side ): void {
+		self::$side = $side;
+		$white      = strtolower( (string) self::tokens( 'palette' )['neutral']['white'] );
 		foreach ( self::contexts() as $where => [ $scope, $scheme ] ) {
 			$fill = self::fill( $scheme );
 			foreach ( self::controls_of( 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
@@ -1352,10 +1445,15 @@ final class ComponentsTest extends TestCase {
 	 * The destructive button is filled with the error red and bordered with it, in every scheme
 	 * and in every state but disabled, which is gray, and its words pass 4.5:1 on it (brief MR-04.
 	 * Spec, Schemes. AGENTS.md rule 6).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_the_destructive_button_takes_the_error_red(): void {
-		$red     = self::statuses()['error'];
-		$checked = 0;
+	public function test_the_destructive_button_takes_the_error_red( string $side ): void {
+		self::$side = $side;
+		$red        = self::statuses()['error'];
+		$checked    = 0;
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			foreach ( self::controls_of( 'button' ) as $control ) {
 				if ( ! in_array( 'moodring-button--destructive', self::classes( $control['control'] ), true ) ) {
@@ -1387,9 +1485,14 @@ final class ComponentsTest extends TestCase {
 	 * least 24 by 24. Each size is the outer one, border included. Each holds in every state,
 	 * alone and beside wp-admin's rules, whose physical sizes must not outweigh Mood Ring's logical
 	 * ones (brief MR-04. Spec, Accessibility. Decision 14).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_controls_and_buttons_are_at_least_40px_tall_and_nothing_pressed_is_under_24_by_24(): void {
-		$scope = self::contexts()['no scheme'][0];
+	public function test_controls_and_buttons_are_at_least_40px_tall_and_nothing_pressed_is_under_24_by_24( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::controls() as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
@@ -1469,9 +1572,14 @@ final class ComponentsTest extends TestCase {
 	 * out columns, keeps text from wrapping, or sets a width past 320 pixels, and every field row
 	 * other than a single checkbox's puts its label above its control (brief MR-04. Spec,
 	 * Accessibility. Issue 4, "Settled before building" and the build session's first answer).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_field_rows_stack_at_320_pixels(): void {
-		$props = self::dist()->custom_properties( self::contexts()['no scheme'][0] );
+	public function test_field_rows_stack_at_320_pixels( string $side ): void {
+		self::$side = $side;
+		$props      = self::dist()->custom_properties( self::contexts()['no scheme'][0] );
 		foreach ( self::dist()->rules as $rule ) {
 			$where = implode( ', ', $rule['selectors'] );
 			foreach ( $rule['declarations'] as [ $name, $value ] ) {
@@ -1522,9 +1630,14 @@ final class ComponentsTest extends TestCase {
 	 * its own, since forced colors take a background away. No rule opts out of forced colors
 	 * (brief MR-04. Spec, Accessibility. Issue 4, "Settled before building": borders are real
 	 * borders, and borders are 1px).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_borders_and_marks_stay_visible_in_forced_colors(): void {
-		$scope = self::contexts()['no scheme'][0];
+	public function test_borders_and_marks_stay_visible_in_forced_colors( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
 		foreach ( self::controls() as $control ) {
 			foreach ( self::scenarios( $control ) as $state => $states ) {
 				$path = self::path_to( $control['shown'], $scope, $control['control'], $states );
@@ -1576,8 +1689,13 @@ final class ComponentsTest extends TestCase {
 	 * wp-admin's rules, which set a transparent outline on most fields at 0,2,1 (brief MR-04.
 	 * Spec, Accessibility. Decision 22. Issue 4, "Settled before building": wp-admin's focus
 	 * styles).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_every_control_shows_the_focus_ring_from_the_keyboard(): void {
+	public function test_every_control_shows_the_focus_ring_from_the_keyboard( string $side ): void {
+		self::$side = $side;
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::contexts() as $where => [ $scope, $scheme ] ) {
 				$lead = self::fill( $scheme );
@@ -1613,12 +1731,17 @@ final class ComponentsTest extends TestCase {
 	 * which a property list taken from Mood Ring alone would not read: wp-admin 6.6 makes a
 	 * focused select's words transparent in Firefox and draws them with a blue shadow (the review
 	 * of #26, finding 2).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_wp_admins_rules_change_nothing_mood_ring_sets_on_a_control(): void {
-		$contexts = self::contexts();
-		$names    = array_keys( self::schemes() );
-		$changed  = array();
-		$checked  = 0;
+	public function test_wp_admins_rules_change_nothing_mood_ring_sets_on_a_control( string $side ): void {
+		self::$side = $side;
+		$contexts   = self::contexts();
+		$names      = array_keys( self::schemes() );
+		$changed    = array();
+		$checked    = 0;
 		foreach ( self::WP_ADMIN as $version ) {
 			$css = self::beside_wp_admin( $version );
 			foreach ( array( 'no scheme', $names[0] ) as $where ) {
@@ -1757,9 +1880,14 @@ final class ComponentsTest extends TestCase {
 	 * passes 4.5:1 on what it sits on, and each pair of tokens it has, --moodring-on-X on
 	 * --moodring-X, passes 4.5:1. A mark with no character in it holds no text (issue 4, "Carried
 	 * from MR-02's review" and "Carried from MR-02's third review". Decision 23).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_every_text_and_background_pair_passes_4_5_to_1_where_it_is_declared(): void {
-		$checked = 0;
+	public function test_every_text_and_background_pair_passes_4_5_to_1_where_it_is_declared( string $side ): void {
+		self::$side = $side;
+		$checked    = 0;
 		foreach ( self::dist()->rules as $rule ) {
 			if ( self::is_the_scopes( $rule ) ) {
 				continue;
@@ -1807,8 +1935,13 @@ final class ComponentsTest extends TestCase {
 	 * the field row's label, "Required", description, inherited value and error at rest, and the
 	 * words in every control and button in each of its states, disabled included (brief MR-04.
 	 * Spec, Accessibility).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_every_word_the_helpers_draw_passes_4_5_to_1(): void {
+	public function test_every_word_the_helpers_draw_passes_4_5_to_1( string $side ): void {
+		self::$side = $side;
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			foreach ( self::markups() as $markup => $form ) {
 				// A section's title is a page-level component's (MR-05), and not this brief's.
@@ -1915,9 +2048,14 @@ final class ComponentsTest extends TestCase {
 	 * leaves it out, and so is a button, whose border is its fill's (issue 4, "Settled before
 	 * building": borders are 1px and at least 3:1. "Settled after the first review": the border is
 	 * gray-40, because gray-30 is 2.85:1 on the page gray).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_controls_border_is_at_least_3_to_1_on_white_and_on_the_page(): void {
-		$grays = array_values( self::grays() );
+	public function test_a_controls_border_is_at_least_3_to_1_on_white_and_on_the_page( string $side ): void {
+		self::$side = $side;
+		$grays      = array_values( self::grays() );
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			foreach ( self::controls_of( 'text', 'textarea', 'select', 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
@@ -1945,9 +2083,14 @@ final class ComponentsTest extends TestCase {
 	 * A disabled control or button looks off: every color on it, its mark and its words is a gray,
 	 * so no lead or status color shows, and hovering it changes nothing. In every scheme, checked
 	 * or not, and with an error or without (issue 4, "Settled after the build").
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_disabled_control_is_gray_and_hovering_it_changes_nothing(): void {
-		$grays = array_values( self::grays() );
+	public function test_a_disabled_control_is_gray_and_hovering_it_changes_nothing( string $side ): void {
+		self::$side = $side;
+		$grays      = array_values( self::grays() );
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			foreach ( self::controls() as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
@@ -1982,8 +2125,13 @@ final class ComponentsTest extends TestCase {
 	 * every pill, so the styles hide it in the others: display, visibility, opacity, fill-opacity
 	 * and fill are read down from the label to the mark's path, in every state and scheme (issue 4,
 	 * "Carried from MR-03". Spec, Components: a selected pill carries a check mark).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_pills_check_mark_shows_only_when_its_radio_is_checked(): void {
+	public function test_a_pills_check_mark_shows_only_when_its_radio_is_checked( string $side ): void {
+		self::$side = $side;
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			foreach ( self::controls_of( 'pill' ) as $control ) {
 				$marks = $control['shown']->getElementsByTagName( 'path' );
@@ -2022,8 +2170,13 @@ final class ComponentsTest extends TestCase {
 	 * every scheme, and held to the scales: a corner to 2px or 3px, and a margin, padding, gap or
 	 * inset to the spacing scale or its negative. A sum of tokens can leave both (issue 4,
 	 * "Carried from MR-02's third review", from the second review of #24).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_every_sum_of_tokens_lands_on_the_radius_and_spacing_scales(): void {
+	public function test_every_sum_of_tokens_lands_on_the_radius_and_spacing_scales( string $side ): void {
+		self::$side = $side;
 		foreach ( self::dist()->rules as $rule ) {
 			if ( self::is_the_scopes( $rule ) ) {
 				continue;
@@ -2187,10 +2340,15 @@ final class ComponentsTest extends TestCase {
 	 * content-visibility visible or auto, and interactivity auto. A pill's radio is unseen and
 	 * lies over its label, and is held to this as every other control is (brief MR-04. Spec,
 	 * Accessibility. The review of #26, finding 4).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_every_control_can_take_focus_in_every_state_but_disabled(): void {
-		$scope    = self::contexts()['no scheme'][0];
-		$displays = array( null, 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'list-item' );
+	public function test_every_control_can_take_focus_in_every_state_but_disabled( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
+		$displays   = array( null, 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'list-item' );
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::controls() as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
@@ -2220,11 +2378,16 @@ final class ComponentsTest extends TestCase {
 	 * does not wrap, or a grid that flows by column, holds at most one item with words in it, such
 	 * as a box beside its label. So the pills wrap, and a multiselect's choices stack or wrap
 	 * (brief MR-04. Spec, Accessibility. The review of #26, finding 4).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_what_a_field_row_holds_stacks_or_wraps_at_320_pixels(): void {
-		$scope    = self::contexts()['no scheme'][0];
-		$displays = array( null, 'none', 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'contents', 'list-item' );
-		$checked  = 0;
+	public function test_what_a_field_row_holds_stacks_or_wraps_at_320_pixels( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
+		$displays   = array( null, 'none', 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'contents', 'list-item' );
+		$checked    = 0;
 		foreach ( self::markups() as $markup => $form ) {
 			foreach ( $form->all( '//*[contains(concat(" ", normalize-space(@class), " "), " moodring-field ")]' ) as $row ) {
 				foreach ( self::and_inside( $row ) as $element ) {
@@ -2286,9 +2449,14 @@ final class ComponentsTest extends TestCase {
 	 * and beside wp-admin. Read as what is allowed: scale none or 1, zoom normal or 1, and a
 	 * transform of translations and rotations alone (brief MR-04. Spec, Accessibility. The review
 	 * of #26, finding 4).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_nothing_a_person_presses_is_scaled_below_its_size(): void {
-		$scope = self::contexts()['no scheme'][0];
+	public function test_nothing_a_person_presses_is_scaled_below_its_size( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::controls() as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
@@ -2314,9 +2482,14 @@ final class ComponentsTest extends TestCase {
 	 * the start to the end, at least its own width, in every state and scheme. In forced colors,
 	 * where colors are the system's, that is all that tells them apart (spec, Accessibility:
 	 * meaning never by color alone. The review of #26, follow-up 2).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_toggles_knob_moves_to_the_end_when_it_is_on(): void {
-		$checked = 0;
+	public function test_a_toggles_knob_moves_to_the_end_when_it_is_on( string $side ): void {
+		self::$side = $side;
+		$checked    = 0;
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			foreach ( self::controls_of( 'toggle' ) as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
@@ -2399,10 +2572,15 @@ final class ComponentsTest extends TestCase {
 	 * A control whose field has an error keeps the error red on its border in every state but
 	 * disabled: hovered, pressed, focused and checked, alone and beside wp-admin. A pill shows it
 	 * on its label (issue 4, "Settled after the first review").
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_an_invalid_control_keeps_its_red_border_in_every_state_but_disabled(): void {
-		$red     = self::statuses()['error'];
-		$checked = 0;
+	public function test_an_invalid_control_keeps_its_red_border_in_every_state_but_disabled( string $side ): void {
+		self::$side = $side;
+		$red        = self::statuses()['error'];
+		$checked    = 0;
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::contexts() as $where => [ $scope ] ) {
 				foreach ( self::controls_of( 'text', 'textarea', 'select', 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
@@ -2427,10 +2605,15 @@ final class ComponentsTest extends TestCase {
 	 * A control's border at rest is gray-40, #787c82, in every scheme, alone and beside wp-admin:
 	 * every text field, select, checkbox, radio, toggle and pill whose field has no error and
 	 * that is not ticked (issue 4, "Settled after the first review", which replaces gray-30).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_controls_border_at_rest_is_gray_40(): void {
-		$gray    = self::grays()['40'] ?? '';
-		$checked = 0;
+	public function test_a_controls_border_at_rest_is_gray_40( string $side ): void {
+		self::$side = $side;
+		$gray       = self::grays()['40'] ?? '';
+		$checked    = 0;
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::contexts() as $where => [ $scope ] ) {
 				foreach ( self::controls_of( 'text', 'textarea', 'select', 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
@@ -2452,9 +2635,14 @@ final class ComponentsTest extends TestCase {
 	 * reads appearance, -webkit-appearance and -moz-appearance as one property, so whichever wins
 	 * is read. In every state, alone and beside wp-admin (issue 4, "Settled after the first
 	 * review" and "Settled after round two").
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_select_shows_the_browsers_own_arrow(): void {
-		$scope = self::contexts()['no scheme'][0];
+	public function test_a_select_shows_the_browsers_own_arrow( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
 		foreach ( self::sheets() as $sheet => $css ) {
 			foreach ( self::controls_of( 'select' ) as $control ) {
 				foreach ( self::scenarios( $control ) as $state => $states ) {
@@ -2471,10 +2659,15 @@ final class ComponentsTest extends TestCase {
 	 * An error's words are dark and bold, and the red is on the border: the error line's words are
 	 * a gray or the dark text, never a status color, and their weight is 600 or more, in every
 	 * scheme (issue 4, "Settled after the first review").
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_an_errors_words_are_dark_and_bold(): void {
-		$dark    = array_merge( array_values( self::grays() ), array( strtolower( (string) self::tokens( 'palette' )['text']['dark'] ) ) );
-		$checked = 0;
+	public function test_an_errors_words_are_dark_and_bold( string $side ): void {
+		self::$side = $side;
+		$dark       = array_merge( array_values( self::grays() ), array( strtolower( (string) self::tokens( 'palette' )['text']['dark'] ) ) );
+		$checked    = 0;
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			foreach ( self::markups()['every field with an error']->all( '//*[contains(concat(" ", normalize-space(@class), " "), " moodring-field__error ")]' ) as $error ) {
 				$path = self::path_to( $error, $scope );
@@ -2495,9 +2688,14 @@ final class ComponentsTest extends TestCase {
 	 * words, and a cursor that is not a pointer. Hovering it changes nothing. Checked or not, in
 	 * every scheme (issue 4, "Settled after the first review": "a disabled control's words are
 	 * grays covers the label beside a checkbox or a radio").
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
 	 */
-	public function test_a_disabled_choices_label_is_gray_with_no_pointer(): void {
-		$checked = 0;
+	public function test_a_disabled_choices_label_is_gray_with_no_pointer( string $side ): void {
+		self::$side = $side;
+		$checked    = 0;
 		foreach ( self::contexts() as $where => [ $scope ] ) {
 			$field    = self::controls_of( 'text' )[0]['control'];
 			$disabled = self::text_color( self::dist(), self::path_to( $field, $scope, $field, array( 'disabled' ) ) );
@@ -2557,5 +2755,551 @@ final class ComponentsTest extends TestCase {
 			++$depth;
 		}
 		return $depth;
+	}
+
+	// Issues 27 and 34, built in pull request 35.
+
+	/**
+	 * Text controls, textareas and selects take 16px at 782px and below, wp-admin's own size there,
+	 * so that iOS does not zoom the page when one takes focus, and 13px above it. In every state,
+	 * in every scheme and with none, alone and beside wp-admin's rules (issue 27, "Settled": small
+	 * screens, and "To test", 2. Decision 32).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
+	 */
+	public function test_text_controls_take_16px_at_782px_and_below_and_13px_above( string $side ): void {
+		self::$side = $side;
+		$want       = self::SMALL === $side ? '16px' : '13px';
+		$kinds      = array();
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::contexts() as $where => [ $scope ] ) {
+				foreach ( self::controls_of( 'text', 'textarea', 'select' ) as $control ) {
+					foreach ( self::scenarios( $control ) as $state => $states ) {
+						$path = self::path_to( $control['control'], $scope, $control['control'], $states );
+						$this->assertSame( $want, $css->value( $path, 'font-size' ), "{$control['name']}, $state, in $where, $sheet, $side: its words' size." );
+					}
+					$kinds[ $control['kind'] . $control['control']->getAttribute( 'type' ) ] = true;
+				}
+			}
+		}
+		$kinds = array_keys( $kinds );
+		sort( $kinds );
+		$this->assertSame( array( 'select', 'textarea', 'textnumber', 'texttext' ), $kinds, 'A text control, a number, a textarea and a select were read.' );
+	}
+
+	/**
+	 * Nothing else in a field row, and no button, changes its size at 782px: every element that
+	 * holds words, and every other control and its mark, has one size on both sides. And under the
+	 * condition no rule of the stylesheet sets a size on anything but those three controls (issue 27,
+	 * "Settled": text controls, textareas and selects. Decision 32).
+	 */
+	public function test_no_words_but_a_text_controls_change_size_at_782px(): void {
+		$ours  = array( 'moodring-input', 'moodring-select', 'moodring-textarea' );
+		$found = array();
+		foreach ( self::dist()->rules as $rule ) {
+			if ( '' === $rule['within'] ) {
+				continue;
+			}
+			foreach ( $rule['declarations'] as [ $name ] ) {
+				if ( ! preg_match( '/^(?:font(?:-size(?:-adjust)?)?|zoom|-(?:webkit|moz|ms)-text-size-adjust|text-size-adjust)$/', $name ) ) {
+					continue;
+				}
+				foreach ( $rule['selectors'] as $selector ) {
+					$steps = Stylesheet::parse_selector( $selector );
+					$held  = array_values( array_intersect( $steps[ count( $steps ) - 1 ]['compound']['classes'], $ours ) );
+					$this->assertCount( 1, $held, "\"$selector\" sets $name under the condition, and only a text control, a textarea and a select may." );
+					$found[] = $held[0];
+				}
+			}
+		}
+		$found = array_values( array_unique( $found ) );
+		sort( $found );
+		$this->assertSame( $ours, $found, 'All three take a size under the condition.' );
+
+		$sizes = array(
+			self::SMALL => array(),
+			self::WIDE  => array(),
+		);
+		foreach ( array( self::SMALL, self::WIDE ) as $side ) {
+			self::$side = $side;
+			foreach ( self::contexts() as $where => [ $scope ] ) {
+				foreach ( self::markups() as $markup => $form ) {
+					foreach ( $form->elements() as $index => $element ) {
+						if ( in_array( $element->tagName, array( 'textarea', 'select', 'option' ), true ) || ( 'input' === $element->tagName && 'text' === self::kind( $element ) ) ) {
+							continue;
+						}
+						$path = self::path_to( $element, $scope );
+						$what = "$markup, $index: {$element->tagName}." . implode( '.', self::classes( $element ) ) . " in $where";
+						foreach ( array(
+							$what             => $path,
+							"$what, its mark" => self::before( $path ),
+						) as $name => $at ) {
+							$sizes[ $side ][ $name ] = self::dist()->inherited_value( $at, 'font-size' );
+						}
+					}
+				}
+			}
+		}
+		$this->assertGreaterThan( 100, count( $sizes[ self::SMALL ] ) );
+		$this->assertSame( $sizes[ self::WIDE ], $sizes[ self::SMALL ], 'Every other word has one size on both sides of 782px.' );
+	}
+
+	/**
+	 * Why a box is drawn larger along one axis than its least size and what it holds, or null when
+	 * it is not: a size of its own past its least, growing in a flex container, or stretching
+	 * across a flex or a grid one. An item stretches there unless its own alignment, or its
+	 * container's, says otherwise.
+	 *
+	 * Left out: margins set to auto, absolute positions, and a row of several items, which a
+	 * field's controls do not use.
+	 *
+	 * @param Stylesheet $css    The stylesheet.
+	 * @param array      $path   The nodes from the root to the box.
+	 * @phpstan-param list<Node> $path
+	 * @param bool       $inline True along the line, its width, and false across it, its height.
+	 */
+	private static function why_it_stretches( Stylesheet $css, array $path, bool $inline ): ?string {
+		$around = array_slice( $path, 0, -1 );
+		$layout = (string) $css->value( $around, 'display' );
+		$least  = self::px( $css->value( $path, $inline ? 'min-inline-size' : 'min-block-size' ) ) ?? 0.0;
+		$size   = self::winning( $css, $path, $inline ? array( 'inline-size', 'width' ) : array( 'block-size', 'height' ) );
+		if ( ! in_array( $size, array( null, 'auto', 'fit-content', 'min-content', 'max-content' ), true ) ) {
+			$px = self::px( $size );
+			return null !== $px && $px <= $least ? null : "its size is $size";
+		}
+		$align = static function ( string $own, string $theirs ) use ( $css, $path, $around ): ?string {
+			$first = static fn ( ?string $value ): ?string => null === $value ? null : (string) preg_replace( '/^(?:safe |unsafe )/', '', strtolower( trim( $value ) ) );
+			$self  = $first( self::winning( $css, $path, array( $own ) ) );
+			$self  = in_array( $self, array( null, 'auto' ), true ) ? ( $first( self::winning( $css, $around, array( $theirs ) ) ) ?? 'normal' ) : $self;
+			return in_array( $self, array( 'start', 'end', 'self-start', 'self-end', 'flex-start', 'flex-end', 'center', 'baseline', 'first baseline', 'last baseline', 'left', 'right' ), true ) ? null : $self;
+		};
+		foreach ( array(
+			'place-self'  => $path,
+			'place-items' => $around,
+		) as $shorthand => $at ) {
+			if ( null !== $css->value( $at, $shorthand ) ) {
+				return "$shorthand is set, which this reader does not split";
+			}
+		}
+		if ( in_array( $layout, array( 'flex', 'inline-flex' ), true ) ) {
+			$column = 1 === preg_match( '/\bcolumn/', (string) self::winning( $css, $around, array( 'flex-flow', 'flex-direction' ) ) );
+			if ( $column !== $inline ) {
+				$grow = strtolower( trim( (string) self::winning( $css, $path, array( 'flex', 'flex-grow' ) ) ) );
+				return in_array( $grow, array( '', '0', 'none', 'initial' ), true ) || preg_match( '/^0 /', $grow ) ? null : "it grows along the line, $grow";
+			}
+			$how = $align( 'align-self', 'align-items' );
+			return null === $how ? null : "its alignment across a $layout column or row is $how";
+		}
+		if ( in_array( $layout, array( 'grid', 'inline-grid' ), true ) ) {
+			$how = $inline ? $align( 'justify-self', 'justify-items' ) : $align( 'align-self', 'align-items' );
+			return null === $how ? null : "its alignment in a $layout is $how";
+		}
+		return null;
+	}
+
+	/**
+	 * A toggle in a field row is drawn 48 pixels wide and does not stretch across its row, and a
+	 * toggle, a checkbox and a radio are no taller or wider than their least size, which the size
+	 * test above holds. In every state, on both sides of 782px, alone and beside wp-admin's rules
+	 * (issue 27, "To test", 3. Issue 4, "Settled after the build": a toggle is 48 by 24. The second
+	 * review of #26, follow-up 1).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
+	 */
+	public function test_a_toggle_in_a_field_row_does_not_stretch( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
+		$toggles    = 0;
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::controls_of( 'toggle', 'checkbox', 'radio' ) as $control ) {
+				foreach ( self::scenarios( $control ) as $state => $states ) {
+					$path = self::path_to( $control['control'], $scope, $control['control'], $states );
+					$this->assertNull( self::why_it_stretches( $css, $path, true ), "{$control['name']}, $state, $sheet: its width is its least width." );
+					$this->assertNull( self::why_it_stretches( $css, $path, false ), "{$control['name']}, $state, $sheet: its height is its least height." );
+					$toggles += 'toggle' === $control['kind'] ? 1 : 0;
+				}
+			}
+		}
+		$this->assertGreaterThan( 0, $toggles );
+	}
+
+	/**
+	 * The margins on the last node of a path, by side on a left-to-right page, var() resolved: each
+	 * from whichever of margin, its logical and its physical longhands is declared last for it.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @return array{top: string, right: string, bottom: string, left: string}
+	 */
+	private static function margins( Stylesheet $css, array $path ): array {
+		$out   = array(
+			'top'    => '0',
+			'right'  => '0',
+			'bottom' => '0',
+			'left'   => '0',
+		);
+		$props = $css->custom_properties( $path );
+		$sides = array(
+			'margin'              => array( 'top', 'right', 'bottom', 'left' ),
+			'margin-block'        => array( 'top', 'bottom' ),
+			'margin-inline'       => array( 'left', 'right' ),
+			'margin-block-start'  => array( 'top' ),
+			'margin-block-end'    => array( 'bottom' ),
+			'margin-inline-start' => array( 'left' ),
+			'margin-inline-end'   => array( 'right' ),
+			'margin-top'          => array( 'top' ),
+			'margin-right'        => array( 'right' ),
+			'margin-bottom'       => array( 'bottom' ),
+			'margin-left'         => array( 'left' ),
+		);
+		foreach ( $css->matching_rules( $path ) as $rule ) {
+			foreach ( $rule['declarations'] as [ $name, $value ] ) {
+				if ( ! isset( $sides[ $name ] ) ) {
+					continue;
+				}
+				$value = (string) preg_replace_callback( '/var\((--[\w-]+)\)/', static fn ( array $m ): string => $props[ $m[1] ] ?? $m[0], $value );
+				// A sum is kept as one word, so that it never reads as no margin.
+				$parts = str_contains( $value, '(' ) ? array( $value ) : (array) preg_split( '/\s+/', trim( $value ) );
+				$four  = 'margin' === $name ? array( $parts[0], $parts[1] ?? $parts[0], $parts[2] ?? $parts[0], $parts[3] ?? $parts[1] ?? $parts[0] ) : array( $parts[0], $parts[1] ?? $parts[0] );
+				foreach ( $sides[ $name ] as $index => $on ) {
+					$out[ $on ] = (string) ( $four[ $index ] ?? '' );
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * A checkbox's, a radio's and a toggle's mark is not floated and has no margin, in every state
+	 * it is drawn in, beside wp-admin's rules, which float a checked one and push it up and to the
+	 * side. So a toggle's knob fills its track, and a radio's dot keeps its size (issue 27, "To
+	 * test", 4. The second review of #26, follow-up 3: a reset that is deleted was no longer read).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
+	 */
+	public function test_a_mark_clears_wp_admins_margin_and_float( string $side ): void {
+		self::$side = $side;
+		$scope      = self::contexts()['no scheme'][0];
+		$drawn      = array();
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::controls_of( 'checkbox', 'radio', 'toggle' ) as $control ) {
+				foreach ( self::scenarios( $control ) as $state => $states ) {
+					$mark = self::before( self::path_to( $control['control'], $scope, $control['control'], $states ) );
+					if ( in_array( $css->value( $mark, 'content' ), array( null, 'none', 'normal' ), true ) ) {
+						continue;
+					}
+					$what = "{$control['name']}, $state, $sheet";
+					$this->assertContains( $css->value( $mark, 'float' ), array( null, 'none' ), "$what: its mark is not floated." );
+					foreach ( self::margins( $css, $mark ) as $edge => $margin ) {
+						$this->assertContains( $margin, array( '0', '0px' ), "$what: its mark has no margin at its $edge." );
+					}
+					if ( in_array( 'checked', $states, true ) ) {
+						$drawn[ "{$control['kind']}, $sheet" ] = true;
+					}
+				}
+			}
+		}
+		$this->assertCount( 3 * count( self::sheets() ), $drawn, 'Each of the three draws its mark when it is checked, in each stylesheet.' );
+
+		// wp-admin's copies do float a checked mark and give it a margin, so the resets are needed.
+		foreach ( self::WP_ADMIN as $version ) {
+			$core = Stylesheet::from_file( __DIR__ . "/Css/wp-admin/$version.css" );
+			foreach ( self::controls_of( 'checkbox', 'radio', 'toggle' ) as $control ) {
+				$mark = self::before( self::path_to( $control['control'], self::scope( null, null ), $control['control'], array( 'checked' ) ) );
+				$this->assertSame( 'left', $core->value( $mark, 'float' ), "wp-admin $version: {$control['name']}'s mark is floated." );
+				$this->assertNotSame( array( '0' ), array_values( array_unique( self::margins( $core, $mark ) ) ), "wp-admin $version: {$control['name']}'s mark has a margin." );
+			}
+		}
+	}
+
+	/**
+	 * Why the words on the last node of a path do not break as a field row's do, or null when they
+	 * do: a word longer than its whole line breaks, and a word that fits on a line of its own never
+	 * does. Only overflow-wrap: break-word is both. Under anywhere, a table a product draws itself
+	 * squeezes its column and splits words that fit. word-wrap is the same property by its older
+	 * name, so whichever is declared last is read, from the nearest element that sets either.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function why_words_break_wrongly( Stylesheet $css, array $path ): ?string {
+		$wrap = null;
+		for ( $depth = count( $path ); $depth > 0 && null === $wrap; $depth-- ) {
+			$wrap = self::winning( $css, array_slice( $path, 0, $depth ), array( 'overflow-wrap', 'word-wrap' ) );
+			$wrap = 'inherit' === $wrap ? null : $wrap;
+		}
+		if ( 'break-word' !== $wrap ) {
+			return 'overflow-wrap is ' . ( $wrap ?? 'not set' );
+		}
+		foreach ( array(
+			'word-break'     => array( null, 'normal' ),
+			'line-break'     => array( null, 'auto', 'normal', 'loose', 'strict' ),
+			'hyphens'        => array( null, 'manual', 'none' ),
+			'white-space'    => array( null, 'normal', 'pre-wrap', 'pre-line', 'break-spaces' ),
+			'text-wrap'      => array( null, 'wrap', 'balance', 'pretty', 'stable' ),
+			'text-wrap-mode' => array( null, 'wrap' ),
+		) as $property => $allowed ) {
+			$value = $css->inherited_value( $path, $property );
+			if ( ! in_array( $value, $allowed, true ) ) {
+				return "$property is $value";
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Why something from an element up to the page keeps it as wide as its longest word, so that a
+	 * word longer than its line pushes past the line and does not break, or null when nothing does.
+	 * With overflow-wrap: break-word a box's least width is still its longest word, so these have to
+	 * let it be narrower:
+	 *
+	 * - a fieldset, which a browser keeps as wide as its longest word: a least width of 0;
+	 * - an item of a flex row: a least width of 0 and leave to shrink, or, in a row that wraps, a
+	 *   width of at most 100%;
+	 * - an item of a grid: a least width of 0;
+	 * - a box as wide as what it holds, which is a legend, an inline-block, a float, a box out of the
+	 *   flow, and an item of a flex column or a grid that does not stretch: at most 100% wide.
+	 *
+	 * Left out: overflow that hides or scrolls, and a size that is neither 0 nor a percentage.
+	 *
+	 * @param Stylesheet $css     The stylesheet.
+	 * @param DOMElement $element The element that holds the words.
+	 * @param array      $scope   The path to the scope.
+	 * @phpstan-param list<Node> $scope
+	 */
+	private static function why_it_stays_as_wide_as_its_longest_word( Stylesheet $css, DOMElement $element, array $scope ): ?string {
+		$percent = static fn ( ?string $value ): bool => null !== $value && 1 === preg_match( '/^(\d*\.?\d+)%$/', $value, $m ) && (float) $m[1] <= 100.0;
+		for ( $at = $element; $at instanceof DOMElement && 'body' !== $at->tagName; $at = $at->parentNode ) {
+			$path    = self::path_to( $at, $scope );
+			$display = $css->value( $path, 'display' ) ?? ( in_array( $at->tagName, array( 'span', 'label', 'a' ), true ) ? 'inline' : 'block' );
+			if ( 'contents' === $display ) {
+				continue;
+			}
+			$what    = "{$at->tagName}." . implode( '.', self::classes( $at ) );
+			$free    = in_array( self::winning( $css, $path, array( 'min-inline-size', 'min-width' ) ), array( '0', '0px' ), true );
+			$width   = self::winning( $css, $path, array( 'inline-size', 'width' ) );
+			$bounded = $percent( self::winning( $css, $path, array( 'max-inline-size', 'max-width' ) ) ) || $percent( $width );
+			if ( 'fieldset' === $at->tagName && ! $free ) {
+				return "$what is a fieldset with no least width of 0";
+			}
+			if ( null !== $css->value( $path, 'place-self' ) ) {
+				return "$what sets place-self, which this reader does not split";
+			}
+			$layout = null;
+			$around = array();
+			for ( $parent = $at->parentNode; $parent instanceof DOMElement && 'body' !== $parent->tagName; $parent = $parent->parentNode ) {
+				$around = self::path_to( $parent, $scope );
+				$layout = $css->value( $around, 'display' );
+				if ( 'contents' !== $layout ) {
+					break;
+				}
+			}
+			$flex = in_array( $layout, array( 'flex', 'inline-flex' ), true );
+			$grid = in_array( $layout, array( 'grid', 'inline-grid' ), true );
+			if ( $flex && ! preg_match( '/\bcolumn/', (string) self::winning( $css, $around, array( 'flex-flow', 'flex-direction' ) ) ) ) {
+				if ( $bounded && preg_match( '/(?<!no)wrap/', (string) self::winning( $css, $around, array( 'flex-flow', 'flex-wrap' ) ) ) ) {
+					continue;
+				}
+				if ( ! $free ) {
+					return "$what is an item of a flex row with no least width of 0";
+				}
+				$shrink = strtolower( trim( (string) self::winning( $css, $path, array( 'flex', 'flex-shrink' ) ) ) );
+				if ( preg_match( '/^(?:none|0|\d*\.?\d+ 0(?: .*)?)$/', $shrink ) ) {
+					return "$what is an item of a flex row and may not shrink";
+				}
+				continue;
+			}
+			if ( $grid && ! $free ) {
+				return "$what is an item of a grid with no least width of 0";
+			}
+			if ( $flex || $grid ) {
+				$align = self::winning( $css, $path, array( $flex ? 'align-self' : 'justify-self' ) );
+				$align = in_array( $align, array( null, 'auto' ), true ) ? self::winning( $css, $around, array( $flex ? 'align-items' : 'justify-items' ) ) : $align;
+				if ( ! in_array( $align, array( null, 'normal', 'stretch' ), true ) && ! $bounded ) {
+					return "$what does not stretch, $align, and is not held to 100%";
+				}
+			}
+			$fits = 'legend' === $at->tagName
+				|| ( ! $flex && ! $grid && ( 1 === preg_match( '/^inline-(?:block|flex|grid)$|table/', $display ) || ! in_array( $css->value( $path, 'float' ), array( null, 'none' ), true ) ) )
+				|| in_array( $css->value( $path, 'position' ), array( 'absolute', 'fixed' ), true )
+				|| in_array( $width, array( 'fit-content', 'min-content', 'max-content' ), true );
+			if ( $fits && ! $bounded ) {
+				return "$what is as wide as what it holds and is not held to 100%";
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Every word in a field row breaks when it is longer than its whole line, and no other word
+	 * does: the label, the description, the error, the inherited words, the label of the box to
+	 * inherit, and the labels of choices and pills. Read over every element of every row with words
+	 * of its own, so a part nobody listed is held too, in every field type, with an error and
+	 * without, with each control at rest, checked and disabled. Nothing around the words keeps them
+	 * as wide as their longest word. On both sides of 782px, in every scheme and with none, alone,
+	 * beside wp-admin's rules, and inside a product's element that breaks words anywhere (issue 27,
+	 * "To test", 9. Issue 34, "Settled", 1, and "Settled after the build", 1. Decision 33).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
+	 */
+	public function test_every_word_in_a_field_row_breaks_only_when_it_is_longer_than_its_line( string $side ): void {
+		self::$side = $side;
+		$product    = new Stylesheet( ".example-product { overflow-wrap: anywhere; word-break: normal; hyphens: manual; }\n" . (string) file_get_contents( self::root() . '/dist/mood-ring.css' ) );
+		$reads      = self::sheets() + array( 'inside a product that breaks words' => self::SMALL === $side ? $product : $product->without_conditions() );
+		$read       = array();
+		foreach ( $reads as $sheet => $css ) {
+			foreach ( self::contexts() as $where => [ $scope ] ) {
+				array_splice( $scope, 2, 0, array( Stylesheet::node( 'div', array( 'example-product' ) ) ) );
+				foreach ( self::markups() as $markup => $form ) {
+					foreach ( $form->all( '//*[contains(concat(" ", normalize-space(@class), " "), " moodring-field ")]//*[not(self::select or self::option or self::textarea)]' ) as $element ) {
+						if ( ! self::has_words( $element ) ) {
+							continue;
+						}
+						$what = "$markup: {$element->tagName}." . implode( '.', self::classes( $element ) ) . ' "' . Form::text( $element ) . "\" in $where, $sheet, $side";
+						$this->assertNull( self::why_words_break_wrongly( $css, self::path_to( $element, $scope ) ), "$what: a word longer than its line breaks, and no other." );
+						$this->assertNull( self::why_it_stays_as_wide_as_its_longest_word( $css, $element, $scope ), "$what: nothing keeps it as wide as its longest word." );
+						for ( $at = $element; $at instanceof DOMElement; $at = $at->parentNode ) {
+							foreach ( array_intersect( self::classes( $at ), self::PARTS_WITH_WORDS ) as $part ) {
+								$read[ $part ] = true;
+							}
+						}
+					}
+				}
+				foreach ( self::controls_of( 'checkbox', 'radio', 'toggle', 'pill' ) as $control ) {
+					foreach ( self::scenarios( $control ) as $state => $states ) {
+						foreach ( self::labelled( $control ) as $element ) {
+							$this->assertNull( self::why_words_break_wrongly( $css, self::path_to( $element, $scope, $control['control'], $states ) ), "{$control['name']}, $state, in $where, $sheet, $side: its label's words." );
+						}
+					}
+				}
+			}
+		}
+		$read = array_keys( $read );
+		$want = self::PARTS_WITH_WORDS;
+		sort( $read );
+		sort( $want );
+		$this->assertSame( $want, $read, 'Each part that shows words was read.' );
+	}
+
+	/**
+	 * The elements with words of their own in a control's labels.
+	 *
+	 * @param array $control The control.
+	 * @phpstan-param Control $control
+	 * @return list<DOMElement>
+	 */
+	private static function labelled( array $control ): array {
+		$out = array();
+		foreach ( self::markups() as $form ) {
+			if ( $form->document !== $control['control']->ownerDocument ) {
+				continue;
+			}
+			foreach ( $form->labels_of( $control['control'] ) as $label ) {
+				$out = array_merge( $out, array_values( array_filter( self::and_inside( $label ), static fn ( DOMElement $e ): bool => self::has_words( $e ) ) ) );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The readers above can fail: each way a box stretches, a word breaks or a long word is held
+	 * whole is read, at its edge too.
+	 */
+	public function test_the_readers_of_stretching_margins_and_long_words_can_fail(): void {
+		$css  = static fn ( string $text ): Stylesheet => new Stylesheet( $text );
+		$path = array( Stylesheet::node( 'div', array( 'p' ) ), Stylesheet::node( 'input', array( 'a' ) ) );
+		foreach ( array(
+			'.p { display: flex; flex-direction: column; } .a { align-self: flex-start; }' => true,
+			'.p { display: flex; flex-direction: column; align-items: flex-start; }' => true,
+			'.p { display: flex; flex-direction: column; align-items: flex-start; } .a { align-self: stretch; }' => false,
+			'.p { display: flex; flex-direction: column; }' => false,
+			'.p { display: flex; flex-direction: column; } .a { align-self: normal; }' => false,
+			'.p { display: flex; }'                        => true,
+			'.p { display: flex; } .a { flex: 1; }'        => false,
+			'.p { display: flex; } .a { flex-grow: 0.5; }' => false,
+			'.p { display: flex; } .a { flex: 0 0 auto; }' => true,
+			'.p { display: grid; }'                        => false,
+			'.p { display: grid; justify-items: start; }'  => true,
+			'.a { min-inline-size: 48px; inline-size: 48px; }' => true,
+			'.a { min-inline-size: 48px; inline-size: 49px; }' => false,
+			'.a { min-inline-size: 48px; width: 100%; }'   => false,
+		) as $text => $holds ) {
+			$this->assertSame( $holds, ! is_string( self::why_it_stretches( $css( $text ), $path, true ) ), $text );
+		}
+		$this->assertNotNull( self::why_it_stretches( $css( '.p { display: flex; }' ), $path, false ), 'An item of a row stretches to its height.' );
+
+		$this->assertSame( array( '1px', '2px', '3px', '2px' ), array_values( self::margins( $css( '.a { margin: 1px 2px 3px; }' ), $path ) ) );
+		$this->assertSame( array( '1px', '0', '0', '4px' ), array_values( self::margins( $css( '.a { margin: 1px; margin-block-end: 0; margin-inline: 4px 0; }' ), $path ) ) );
+
+		foreach ( array(
+			'.a { overflow-wrap: break-word; }' => true,
+			'.p { overflow-wrap: break-word; }' => true,
+			'.a { word-wrap: break-word; }'     => true,
+			'.a { overflow-wrap: anywhere; }'   => false,
+			'.a { overflow-wrap: normal; } .p { overflow-wrap: break-word; }' => false,
+			'.a { overflow-wrap: break-word; word-wrap: anywhere; }' => false,
+			'.a { overflow-wrap: break-word; word-break: break-all; }' => false,
+			'.a { overflow-wrap: break-word; line-break: anywhere; }' => false,
+			'.a { overflow-wrap: break-word; hyphens: auto; }' => false,
+			'.p { white-space: nowrap; } .a { overflow-wrap: break-word; }' => false,
+			'.p { text-wrap: nowrap; } .a { overflow-wrap: break-word; }' => false,
+			'.q { overflow-wrap: break-word; }' => false,
+		) as $text => $holds ) {
+			$this->assertSame( $holds, ! is_string( self::why_words_break_wrongly( $css( $text ), $path ) ), $text );
+		}
+
+		$form = new Form( '<fieldset class="f"><legend class="l">Words</legend><div class="r"><label class="i">Words</label></div></fieldset>', 'moodring' );
+		$fine = '.f { min-inline-size: 0; } .l { max-inline-size: 100%; } ';
+		foreach ( array(
+			'l' => array(
+				$fine                           => true,
+				'.l { max-inline-size: 100%; }' => false,
+				'.f { min-inline-size: 0; }'    => false,
+				'.f { min-inline-size: 0; } .l { max-inline-size: 101%; }' => false,
+				'.f { min-inline-size: 0; } .l { width: 100%; }' => true,
+			),
+			'i' => array(
+				$fine                                  => true,
+				$fine . '.r { display: flex; }'        => false,
+				$fine . '.r { display: flex; } .i { min-inline-size: 0; }' => true,
+				$fine . '.r { display: flex; } .i { min-inline-size: 0; flex-shrink: 0; }' => false,
+				$fine . '.r { display: flex; } .i { min-inline-size: 0; flex: none; }' => false,
+				$fine . '.r { display: flex; } .i { max-inline-size: 100%; }' => false,
+				$fine . '.r { display: flex; flex-wrap: wrap; } .i { max-inline-size: 100%; }' => true,
+				$fine . '.r { display: flex; flex-wrap: nowrap; } .i { max-inline-size: 100%; }' => false,
+				$fine . '.r { display: flex; flex-direction: column; }' => true,
+				$fine . '.r { display: flex; flex-direction: column; align-items: flex-start; }' => false,
+				$fine . '.r { display: flex; flex-direction: column; } .i { align-self: start; max-width: 100%; }' => true,
+				$fine . '.r { display: grid; }'        => false,
+				$fine . '.r { display: grid; } .i { min-width: 0; }' => true,
+				$fine . '.i { display: inline-flex; }' => false,
+				$fine . '.i { display: inline-flex; max-inline-size: 100%; }' => true,
+				$fine . '.r { float: left; }'          => false,
+			),
+		) as $class => $cases ) {
+			$element = $form->all( "//*[@class='$class']" )[0];
+			foreach ( $cases as $text => $holds ) {
+				$this->assertSame( $holds, ! is_string( self::why_it_stays_as_wide_as_its_longest_word( $css( $text ), $element, array() ) ), "$class: $text" );
+			}
+		}
+
+		$both = $css( '.a { display: block; } @media screen and (max-width: 782px) { .a { display: flex; } }' );
+		$this->assertSame( array( 'flex', 'block' ), array( $both->value( $path, 'display' ), $both->without_conditions()->value( $path, 'display' ) ) );
+		$this->assertSame( array( array( self::SMALL ), array( self::WIDE ) ), array_values( self::sides() ) );
+		self::$side = self::WIDE;
+		$wide       = self::dist();
+		self::$side = self::SMALL;
+		$this->assertNotSame( $wide, self::dist(), 'The two sides are two stylesheets.' );
+		$this->assertGreaterThan( count( $wide->rules ), count( self::dist()->rules ), 'The condition holds rules, which apply on one side alone.' );
 	}
 }

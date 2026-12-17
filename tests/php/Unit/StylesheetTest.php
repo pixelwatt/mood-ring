@@ -2538,6 +2538,63 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
+	 * `npm run check` lints the stylesheet it has built: npm runs `postcheck` after `check`, and
+	 * that runs Stylelint over dist/mood-ring.css, the file the build writes, with nothing that
+	 * lets a failure through and nothing that turns such scripts off (issue 27, "To test", 5. The
+	 * second review of #26, follow-up 5).
+	 */
+	public function test_npm_run_check_lints_dist_after_the_build(): void {
+		$package = json_decode( (string) file_get_contents( self::root() . '/package.json' ), true );
+		$this->assertIsArray( $package );
+		$this->assertSame( 'npm run lint:dist', $package['scripts']['postcheck'] ?? null );
+		$this->assertSame( 'stylelint "dist/mood-ring.css"', $package['scripts']['lint:dist'] ?? null );
+		$this->assertFileDoesNotExist( self::root() . '/.npmrc', 'An .npmrc could turn postcheck off with ignore-scripts.' );
+		$this->assertFileDoesNotExist( self::root() . '/.stylelintignore', 'A .stylelintignore could leave dist/ out.' );
+	}
+
+	/**
+	 * `npm run check` itself fails on a stylesheet the linter refuses, though the Sass is fine: it is
+	 * run on a copy whose build writes a given dist/mood-ring.css. It passes on the committed one,
+	 * and fails on an ID, on !important, on an element's name and on a class that is not Mood
+	 * Ring's, which the Sass linter cannot see once a mixin has built the selector, each by its own rule. Skipped where
+	 * the Node tools are not installed. CI's Styles job runs it (issue 27, "To test", 5).
+	 */
+	public function test_npm_run_check_fails_on_a_built_stylesheet_the_linter_refuses(): void {
+		if ( ! is_dir( self::root() . '/node_modules/sass' ) ) {
+			self::skip_without_node( 'The Node tools are not installed. Run npm ci.' );
+		}
+		$dist = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
+		$copy = sys_get_temp_dir() . '/moodring-postcheck-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
+		mkdir( $copy . '/dist', 0777, true );
+		try {
+			$root = escapeshellarg( self::root() );
+			exec( "cp -R $root/scss $root/tokens $root/scripts $root/package.json $root/.stylelintrc.json " . escapeshellarg( $copy ) . " && ln -s $root/node_modules " . escapeshellarg( $copy . '/node_modules' ) . ' 2>&1', $out, $code );
+			$this->assertSame( 0, $code, implode( "\n", $out ) );
+			file_put_contents( $copy . '/scripts/build.mjs', "import { copyFileSync } from 'node:fs';\ncopyFileSync( 'built.css', 'dist/mood-ring.css' );\n" );
+			foreach ( array(
+				'the committed stylesheet' => array( '', null ),
+				'an ID'                    => array( ".moodring #moodring-probe {\n  color: inherit;\n}\n", 'selector-max-id' ),
+				'important'                => array( ".moodring .moodring-probe {\n  color: inherit !important;\n}\n", 'declaration-no-important' ),
+				'an element name'          => array( ".moodring p {\n  color: inherit;\n}\n", 'selector-max-type' ),
+				'a class of another form'  => array( ".moodring .probe {\n  color: inherit;\n}\n", 'selector-class-pattern' ),
+			) as $case => [ $added, $rule ] ) {
+				file_put_contents( $copy . '/built.css', $dist . ( '' === $added ? '' : "\n" . $added ) );
+				$out = array();
+				exec( 'cd ' . escapeshellarg( $copy ) . ' && npm run check 2>&1', $out, $code );
+				$this->assertSame( (string) file_get_contents( $copy . '/built.css' ), (string) file_get_contents( $copy . '/dist/mood-ring.css' ), "$case: the build ran." );
+				$this->assertSame( null === $rule, 0 === $code, "$case:\n" . implode( "\n", $out ) );
+				if ( null !== $rule ) {
+					// Stylelint colors what it prints in CI, so the color codes are taken out first.
+					$said = (string) preg_replace( '/\x1b\[[0-9;]*m/', '', implode( "\n", $out ) );
+					$this->assertMatchesRegularExpression( "/\\s$rule$/m", $said, "$case: refused by the rule that names it." );
+				}
+			}
+		} finally {
+			exec( 'rm -rf ' . escapeshellarg( $copy ) );
+		}
+	}
+
+	/**
 	 * Skips a test that needs the Node tools, except where CI's Styles job says they must be
 	 * there, where it fails instead.
 	 *

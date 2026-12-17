@@ -5,7 +5,8 @@
 // when it is chosen.
 
 // Each radio lies over its own label, unseen, so a click on the pill picks it. The label shows
-// the focus ring for it.
+// the focus ring for it. A word longer than the whole line of its pill breaks, and a pill moves to
+// a line of its own before any word in it does (settled on issue 34 of the mood-ring repository).
 
 @use "sass:map";
 @use "../base";
@@ -16,9 +17,10 @@ $-selectors: (
 	"input": ".moodring-pill__input",
 	"label": ".moodring-pill__label",
 	"check": ".moodring-pill__check",
+	"text": ".moodring-pill__text",
 );
 
-// $selectors: "pills", "pill", "input", "label" and "check".
+// $selectors: "pills", "pill", "input", "label", "check" and "text".
 @mixin pills($selectors: ()) {
 	$s: map.merge($-selectors, $selectors);
 
@@ -31,6 +33,8 @@ $-selectors: (
 	#{map.get($s, "pill")} {
 		position: relative;
 		display: flex;
+		min-inline-size: 0;
+		max-inline-size: 100%;
 	}
 
 	#{map.get($s, "input")} {
@@ -54,6 +58,7 @@ $-selectors: (
 		align-items: center;
 		gap: var(--moodring-space-1);
 		box-sizing: border-box;
+		min-inline-size: 0;
 		min-block-size: var(--moodring-control-height);
 		padding-block: var(--moodring-space-1);
 		padding-inline: var(--moodring-space-3);
@@ -67,6 +72,11 @@ $-selectors: (
 
 	#{map.get($s, "check")} {
 		flex: none;
+	}
+
+	#{map.get($s, "text")} {
+		min-inline-size: 0;
+		overflow-wrap: break-word;
 	}
 
 	#{map.get($s, "input")}:hover + #{map.get($s, "label")} {

@@ -1,4 +1,6 @@
-// One choice in a group of checkboxes or radios: the input, then its label beside it.
+// One choice in a group of checkboxes or radios: the input, then its label beside it. A word in
+// the label that is longer than its whole line breaks, and a word that fits on a line of its own
+// is never broken (settled on issue 34 of the mood-ring repository).
 
 @use "sass:map";
 
@@ -20,6 +22,8 @@ $-selectors: (
 	}
 
 	#{map.get($s, "label")} {
+		min-inline-size: 0;
+		overflow-wrap: break-word;
 		cursor: pointer;
 	}
 

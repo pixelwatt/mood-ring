@@ -593,4 +593,97 @@ final class SchemaTest extends TestCase {
 		$this->assertSame( array(), $schema->tabs() );
 		$this->assertSame( array_keys( $schema->fields() ), array_keys( $schema->fields( 'anything' ) ) );
 	}
+
+	/**
+	 * Words that are empty once trimmed.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function blanks(): array {
+		return PageTest::blanks();
+	}
+
+	/**
+	 * A field's description or placeholder of only spaces is none, for every renderer: the field
+	 * reads it as an empty string. Other words are kept as they are given, with the spaces around
+	 * them, and 0 is a word (issue 27, "Carried from the reviews of #30", 8. Decision 33. Pull
+	 * request 35, "How to use what changed").
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The words.
+	 */
+	public function test_a_fields_blank_description_or_placeholder_is_none( string $blank ): void {
+		$read = static function ( array $extra ): array {
+			$fields = self::flat( array_map( static fn ( array $field ): array => $field + $extra, self::every_type() ) )->fields();
+			return array_map( static fn ( $field ): array => array( $field->description, $field->placeholder ), $fields );
+		};
+		foreach ( array( $blank, '' ) as $none ) {
+			foreach ( $read(
+				array(
+					'description' => $none,
+					'placeholder' => $none,
+				)
+			) as $name => $words ) {
+				$this->assertSame( array( '', '' ), $words, $name );
+			}
+		}
+		foreach ( $read(
+			array(
+				'description' => $blank . 'About' . $blank,
+				'placeholder' => '0',
+			)
+		) as $name => $words ) {
+			$this->assertSame( array( $blank . 'About' . $blank, '0' ), $words, $name );
+		}
+	}
+
+	/**
+	 * A choice whose label is empty or only spaces has its value as its label, as one whose label is
+	 * not text has, from a list and from a callable. A label with words keeps them as given, 0
+	 * included, and the choices keep their order (issue 34, "Settled", 3).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The label.
+	 */
+	public function test_a_choice_with_a_blank_label_has_its_value_as_its_label( string $blank ): void {
+		$given = array(
+			'b'     => 'Banana',
+			'a'     => $blank,
+			'empty' => '',
+			0       => $blank,
+			7       => $blank,
+			'list'  => array( 'not text' ),
+			'zero'  => '0',
+			'kept'  => ' Kept ',
+		);
+		$want  = array(
+			'b'     => 'Banana',
+			'a'     => 'a',
+			'empty' => 'empty',
+			0       => '0',
+			7       => '7',
+			'list'  => 'list',
+			'zero'  => '0',
+			'kept'  => ' Kept ',
+		);
+		foreach ( array( 'select', 'multiselect', 'radio', 'pills' ) as $type ) {
+			foreach ( array(
+				'a list'     => $given,
+				'a callable' => static fn (): array => $given,
+			) as $from => $options ) {
+				$schema = self::flat(
+					array(
+						'pick' => array(
+							'type'    => $type,
+							'label'   => 'Pick',
+							'options' => $options,
+						),
+					)
+				);
+				$this->assertSame( $want, $schema->fields()['pick']->options(), "$type, from $from" );
+			}
+		}
+	}
 }

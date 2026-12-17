@@ -46,7 +46,7 @@ final class Field {
 	public readonly string $label;
 
 	/**
-	 * Words under the control, tied to it. Empty for none.
+	 * Words under the control, tied to it. Empty for none, which words of only spaces count as.
 	 *
 	 * @var string
 	 */
@@ -67,7 +67,8 @@ final class Field {
 	public readonly mixed $default;
 
 	/**
-	 * A placeholder, for text, textarea and number. Empty for none.
+	 * A placeholder, for text, textarea and number. Empty for none, which words of only spaces
+	 * count as.
 	 *
 	 * @var string
 	 */
@@ -147,9 +148,9 @@ final class Field {
 		$this->name        = $name;
 		$this->type        = $type;
 		$this->label       = $label;
-		$this->description = self::string( $args, 'description' );
+		$this->description = self::words( $args, 'description' );
 		$this->required    = ! empty( $args['required'] );
-		$this->placeholder = self::string( $args, 'placeholder' );
+		$this->placeholder = self::words( $args, 'placeholder' );
 		$this->min         = self::number( $args, 'min' );
 		$this->max         = self::number( $args, 'max' );
 		$this->step        = self::number( $args, 'step' );
@@ -173,7 +174,8 @@ final class Field {
 	}
 
 	/**
-	 * The choices, value to label, with a callable resolved.
+	 * The choices, value to label, with a callable resolved. A choice whose label is blank, or is
+	 * not text, has its value as its label (settled on issue 34 of the mood-ring repository).
 	 *
 	 * @return array<string,string>
 	 */
@@ -186,20 +188,22 @@ final class Field {
 
 		$out = array();
 		foreach ( $options as $value => $label ) {
-			$out[ (string) $value ] = is_scalar( $label ) ? (string) $label : (string) $value;
+			$out[ (string) $value ] = is_scalar( $label ) && '' !== trim( (string) $label ) ? (string) $label : (string) $value;
 		}
 
 		return $out;
 	}
 
 	/**
-	 * Reads a string argument.
+	 * Reads an argument that holds words. Words that are empty once trimmed are none, so that no
+	 * renderer draws them (settled on issue 27 of the mood-ring repository). Other words are kept
+	 * as they were given.
 	 *
 	 * @param array<mixed,mixed> $args The arguments.
 	 * @param string             $key  The key to read.
 	 */
-	private static function string( array $args, string $key ): string {
-		return isset( $args[ $key ] ) && is_string( $args[ $key ] ) ? $args[ $key ] : '';
+	private static function words( array $args, string $key ): string {
+		return isset( $args[ $key ] ) && is_string( $args[ $key ] ) && '' !== trim( $args[ $key ] ) ? $args[ $key ] : '';
 	}
 
 	/**

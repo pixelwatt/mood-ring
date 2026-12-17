@@ -2,9 +2,13 @@
 // component mixins include it, so each one stays whole.
 
 @use "../base";
+@use "../tokens/primitives";
 
 // A text control's frame, at least 40px tall with a 2px corner, on the surface with the text on
-// it. Nothing has a fixed height, so the control grows with its text (spec, Accessibility).
+// it. Nothing has a fixed height, so the control grows with its text (spec, Accessibility). On a
+// small screen, 782px wide and below, its words take 16px, wp-admin's own size there, so that iOS
+// does not zoom the page when the control takes focus (settled on issue 27 of the mood-ring
+// repository).
 // $border: the custom property that holds its border color.
 @mixin text-control($border) {
 	#{$border}: var(--moodring-control-border);
@@ -31,6 +35,10 @@
 	@include base.control-focus($border) {
 		color: var(--moodring-on-surface);
 		text-shadow: none;
+	}
+
+	@media #{primitives.$small-screen} {
+		font-size: var(--moodring-font-size-4);
 	}
 }
 

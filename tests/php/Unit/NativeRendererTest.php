@@ -1211,4 +1211,316 @@ final class NativeRendererTest extends TestCase {
 		);
 		$this->assertCount( 1, $draw( array( 'description' => ' About main ' ) )->all( '//section//p[normalize-space(.)="About main"]' ), 'A description with spaces around it is still drawn.' );
 	}
+
+	// Issues 27 and 34, built in pull request 35.
+
+	/**
+	 * The elements drawn that should hold words and hold none: a paragraph, a label, a legend or a
+	 * heading with nothing in it to read.
+	 *
+	 * @param Form $form The form.
+	 * @return list<string>
+	 */
+	private static function wordless( Form $form ): array {
+		$out = array();
+		foreach ( $form->all( '//p | //label | //legend | //h1 | //h2 | //h3 | //*[contains(@class, "__description") or contains(@class, "__error") or contains(@class, "__inherited") or contains(@class, "__text")]' ) as $element ) {
+			if ( '' === Form::text( $element ) ) {
+				$out[] = $element->tagName . '.' . $element->getAttribute( 'class' );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * A field's description of only spaces is drawn as no description: no paragraph, and no
+	 * aria-describedby. A placeholder of only spaces is not printed. For every field type, each
+	 * alone and both together. Beside inherited words and an error, the control is described by
+	 * those two alone (issue 27, "To test", 9, and "Carried from the reviews of #30", 8. Issue 32.
+	 * Decision 33).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The words.
+	 */
+	public function test_a_fields_blank_description_or_placeholder_is_not_drawn( string $blank ): void {
+		$without = Form::draw( self::every_type() );
+		$this->assertStringNotContainsString( 'aria-describedby', $without->html );
+		$this->assertStringNotContainsString( 'placeholder', $without->html );
+		foreach ( array(
+			'a blank description' => array( 'description' => $blank ),
+			'a blank placeholder' => array( 'placeholder' => $blank ),
+			'both blank'          => array(
+				'description' => $blank,
+				'placeholder' => $blank,
+			),
+		) as $case => $extra ) {
+			$form = Form::draw( self::every_type( $extra ) );
+			$this->assertSame( $without->html, $form->html, "$case is drawn as none." );
+			$this->assertSame( array(), self::wordless( $form ), "$case: no empty element." );
+		}
+
+		$args = array();
+		foreach ( array_keys( SchemaTest::every_type() ) as $field ) {
+			$args['errors'][ $field ]    = self::words( $field, 'Error' );
+			$args['inherited'][ $field ] = self::words( $field, 'Inherited from the network' );
+		}
+		$form = Form::draw( self::every_type( array( 'description' => $blank ) ), $args );
+		foreach ( array_keys( SchemaTest::every_type() ) as $field ) {
+			$this->assertEqualsCanonicalizing( array( $args['errors'][ $field ], $args['inherited'][ $field ] ), $form->descriptions_of( $this->described( $form, $field ) ), "$field is described by its error and its inherited words alone." );
+		}
+
+		$kept = Form::draw(
+			self::every_type(
+				array(
+					'description' => $blank . '0' . $blank,
+					'placeholder' => '0',
+				)
+			)
+		);
+		foreach ( array_keys( SchemaTest::every_type() ) as $field ) {
+			$this->assertSame( array( '0' ), $kept->descriptions_of( $this->described( $kept, $field ) ), "$field: a description with spaces around it is drawn, and 0 is one." );
+		}
+		$this->assertSame( '0', $kept->control( 'f_text' )->getAttribute( 'placeholder' ), 'A placeholder of 0 is printed.' );
+	}
+
+	/**
+	 * An entry of only spaces in errors, inherited or inheritable counts as none, as an empty one
+	 * does: what is drawn is what is drawn without it. So a field with a blank error is not marked as
+	 * wrong, one with blank inherited words is not shown as inherited and its box to inherit is not
+	 * ticked, and one with a blank inheritable label has no box. For every field type, and one
+	 * field's blank words change nothing for the others (issue 34, "Settled", 2).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The words.
+	 */
+	public function test_a_blank_error_inherited_or_inheritable_entry_is_drawn_as_none( string $blank ): void {
+		$fields = array_keys( SchemaTest::every_type() );
+		$blanks = array_fill_keys( $fields, $blank );
+		$errors = array_fill_keys( $fields, 'Fix this' );
+		$from   = array_fill_keys( $fields, 'Inherited from the network' );
+		$boxes  = array_fill_keys( $fields, 'Use the network default' );
+		foreach ( array(
+			'a blank error'                     => array( array( 'errors' => $blanks ), array() ),
+			'blank inherited words'             => array( array( 'inherited' => $blanks ), array() ),
+			'a blank inheritable label'         => array( array( 'inheritable' => $blanks ), array() ),
+			'all three blank'                   => array(
+				array(
+					'errors'      => $blanks,
+					'inherited'   => $blanks,
+					'inheritable' => $blanks,
+				),
+				array(),
+			),
+			'blank inherited words, with a box' => array(
+				array(
+					'inherited'   => $blanks,
+					'inheritable' => $boxes,
+				),
+				array( 'inheritable' => $boxes ),
+			),
+			'a blank inheritable label, with inherited words' => array(
+				array(
+					'inherited'   => $from,
+					'inheritable' => $blanks,
+				),
+				array( 'inherited' => $from ),
+			),
+			'a blank error, with the others'    => array(
+				array(
+					'errors'      => $blanks,
+					'inherited'   => $from,
+					'inheritable' => $boxes,
+				),
+				array(
+					'inherited'   => $from,
+					'inheritable' => $boxes,
+				),
+			),
+			'one blank error among others'      => array(
+				array( 'errors' => array( 'f_text' => $blank ) + $errors ),
+				array( 'errors' => array_diff_key( $errors, array( 'f_text' => true ) ) ),
+			),
+		) as $case => [ $given, $without ] ) {
+			$form = Form::draw( self::every_type(), $given );
+			$this->assertSame( Form::draw( self::every_type(), $without )->html, $form->html, "$case is drawn as none." );
+			$this->assertSame( array(), self::wordless( $form ), "$case: no empty element." );
+		}
+
+		// What none is, said apart from what is drawn without one.
+		$form = Form::draw(
+			self::every_type(),
+			array(
+				'errors'      => $blanks,
+				'inherited'   => $blanks,
+				'inheritable' => $boxes,
+			)
+		);
+		$this->assertStringNotContainsString( 'aria-invalid', $form->html, 'No control is marked as wrong.' );
+		$this->assertStringNotContainsString( 'aria-describedby', $form->html, 'Nothing describes a control.' );
+		$this->assertSame( array(), $form->all( '//*[contains(@class, "has-error") or contains(@class, "is-inherited")]' ), 'No field is shown as wrong or as inherited.' );
+		$inherit = $form->all( '//input[contains(@name, "[_inherit]")]' );
+		$this->assertCount( count( $fields ), $inherit );
+		foreach ( $inherit as $box ) {
+			$this->assertFalse( $box->hasAttribute( 'checked' ), $box->getAttribute( 'name' ) . ' is not ticked.' );
+		}
+
+		// Spaces around words take nothing away, and 0 is a word.
+		$kept = Form::draw(
+			self::every_type(),
+			array(
+				'errors'      => array_fill_keys( $fields, $blank . '0' . $blank ),
+				'inherited'   => array_fill_keys( $fields, '0' ),
+				'inheritable' => array_fill_keys( $fields, '0' ),
+			)
+		);
+		foreach ( $fields as $field ) {
+			$this->assertSame( array( '0', '0' ), $kept->descriptions_of( $this->described( $kept, $field ) ), $field );
+			$this->assertSame( 'true', $kept->controls( $field )[0]->getAttribute( 'aria-invalid' ), $field );
+		}
+		$this->assertCount( count( $fields ), $kept->all( '//input[contains(@name, "[_inherit]")][@checked]' ) );
+	}
+
+	/**
+	 * The choices a field draws, in order: each one's value, and the words a person reads for it.
+	 *
+	 * @param Form   $form The form.
+	 * @param string $type The field's type.
+	 * @return list<array{0: string, 1: string}>
+	 */
+	private static function choices( Form $form, string $type ): array {
+		if ( 'select' === $type ) {
+			return array_map( static fn ( DOMElement $o ): array => array( $o->getAttribute( 'value' ), Form::text( $o ) ), $form->all( './/option', $form->control( 'pick' ) ) );
+		}
+		return array_map( static fn ( DOMElement $c ): array => array( $c->getAttribute( 'value' ), $form->name_of( $c ) ), $form->controls( 'pick' ) );
+	}
+
+	/**
+	 * A form with one field of choices, named pick.
+	 *
+	 * @param string                  $type    The field's type.
+	 * @param array<array-key, mixed> $options Its choices.
+	 * @param array<string, mixed>    $args    The render() arguments.
+	 */
+	private static function of_choices( string $type, array $options, array $args = array() ): Form {
+		return Form::draw(
+			SchemaTest::flat(
+				array(
+					'pick' => array(
+						'type'    => $type,
+						'label'   => 'Pick',
+						'options' => $options,
+					),
+				)
+			),
+			$args
+		);
+	}
+
+	/**
+	 * A choice whose label is empty or only spaces shows its value as its label, escaped, in a
+	 * select, a multiselect, a radio and pills, and is drawn as one whose label is its value. So no
+	 * box, radio or pill is drawn with no words (issue 34, "Settled", 3. AGENTS.md rule 11).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The label.
+	 */
+	public function test_a_choice_with_a_blank_label_shows_its_value( string $blank ): void {
+		$hostile = '<b class="x">"q"</b> & \'s\'';
+		foreach ( array( 'select', 'multiselect', 'radio', 'pills' ) as $type ) {
+			$form = self::of_choices(
+				$type,
+				array(
+					'b'      => 'Banana',
+					'a'      => $blank,
+					'empty'  => '',
+					0        => $blank,
+					$hostile => $blank,
+				)
+			);
+			$this->assertSame(
+				array( array( 'b', 'Banana' ), array( 'a', 'a' ), array( 'empty', 'empty' ), array( '0', '0' ), array( $hostile, $hostile ) ),
+				self::choices( $form, $type ),
+				$type
+			);
+			$this->assertSame( array(), $form->all( '//b' ), "$type: a value shown as a label is escaped." );
+			$said = self::of_choices(
+				$type,
+				array(
+					'b'      => 'Banana',
+					'a'      => 'a',
+					'empty'  => 'empty',
+					0        => '0',
+					$hostile => $hostile,
+				)
+			);
+			$this->assertSame( $said->html, $form->html, "$type: drawn as a label that says the value." );
+		}
+	}
+
+	/**
+	 * Only a choice with neither words nor a value is left out: one whose value is empty or only
+	 * spaces and whose label has words, such as None, is drawn in every field of choices, with its
+	 * own value and its words (issue 34, "Settled", 3).
+	 */
+	public function test_a_choice_with_words_and_no_value_is_drawn(): void {
+		foreach ( array( 'select', 'multiselect', 'radio', 'pills' ) as $type ) {
+			$form = self::of_choices(
+				$type,
+				array(
+					''  => 'None',
+					' ' => '0',
+					'a' => 'Apple',
+				)
+			);
+			$this->assertSame( array( array( '', 'None' ), array( ' ', '0' ), array( 'a', 'Apple' ) ), self::choices( $form, $type ), $type );
+		}
+	}
+
+	/**
+	 * A choice with a blank label and a blank value has nothing to show. A select draws it as its
+	 * empty row, which still sends its own value and is chosen while it is stored. A radio, pills and
+	 * a multiselect leave it out: no control, no label and no check mark of its own, and the choices
+	 * beside it are drawn as ever, each with its words and an id of its own (issue 34, "Settled", 3).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The label, and one of the values.
+	 */
+	public function test_a_choice_with_no_words_and_no_value_is_an_empty_row_or_left_out( string $blank ): void {
+		$options = array(
+			'a'    => 'Apple',
+			''     => $blank,
+			' '    => '',
+			$blank => $blank,
+			'b'    => 'Banana',
+		);
+		$blanks  = array_values( array_filter( array_map( 'strval', array_keys( $options ) ), static fn ( string $value ): bool => '' === trim( $value ) ) );
+		$this->assertContains( $blank, $blanks );
+
+		$select = self::choices( self::of_choices( 'select', $options ), 'select' );
+		$this->assertSame( array_merge( array( 'Apple' ), array_fill( 0, count( $blanks ), '' ), array( 'Banana' ) ), array_column( $select, 1 ), 'A select draws each as an empty row, in its place.' );
+		$this->assertSame( array( 'a', '', ' ' ), array_slice( array_column( $select, 0 ), 0, 3 ), 'Each row sends its own value.' );
+		$chosen = self::of_choices( 'select', $options, array( 'values' => array( 'pick' => '' ) ) );
+		$this->assertSame( array( '' ), array_map( static fn ( DOMElement $o ): string => $o->getAttribute( 'value' ), $chosen->all( '//option[@selected]' ) ), 'The empty row is chosen while its value is stored.' );
+
+		foreach ( array( 'multiselect', 'radio', 'pills' ) as $type ) {
+			foreach ( array( 'a', ...$blanks ) as $stored ) {
+				$form = self::of_choices( $type, $options, array( 'values' => array( 'pick' => 'multiselect' === $type ? array( $stored ) : $stored ) ) );
+				$what = "$type, with " . (string) json_encode( $stored ) . ' stored';
+				$this->assertSame( array( array( 'a', 'Apple' ), array( 'b', 'Banana' ) ), self::choices( $form, $type ), "$what: it is left out." );
+				$this->assertSame( array(), self::wordless( $form ), "$what: nothing is drawn with no words." );
+				$this->assertCount( 2, $form->all( '//fieldset//input' ), "$what: no other input." );
+				$this->assertCount( 2, $form->all( '//fieldset//label' ), "$what: no label without its control." );
+				$this->assertCount( 'pills' === $type ? 2 : 0, $form->all( '//*[local-name()="svg"]' ), "$what: no check mark of its own." );
+				$this->assertSame( 'a' === $stored ? array( 'a' ) : array(), array_map( static fn ( DOMElement $c ): string => $c->getAttribute( 'value' ), $form->all( '//input[@checked]' ) ), "$what: no other choice is ticked in its place." );
+				$ids = array_map( static fn ( DOMElement $e ): string => $e->getAttribute( 'id' ), $form->all( '//*[@id]' ) );
+				$this->assertSame( array_unique( $ids ), $ids, "$what: no two elements share an id." );
+			}
+			$alone = self::of_choices( $type, array( '' => $blank ) );
+			$this->assertSame( array(), $alone->controls( 'pick' ), "$type: with no other choice, no control is drawn." );
+			$this->assertSame( array(), self::wordless( $alone ), "$type: and nothing with no words." );
+		}
+	}
 }
