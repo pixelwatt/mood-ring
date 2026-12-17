@@ -39,9 +39,11 @@ final class Markup {
 
 	/**
 	 * Any character that is not white space. The list is Unicode's White_Space property, written
-	 * out because `\s` is another set: PCRE counts U+180E, which Unicode does not.
+	 * out because `\s` is another set: PCRE counts U+180E, which Unicode does not. NUL is added,
+	 * because `trim()` counted it, and nothing that counted as blank before stops counting
+	 * (settled on issue 36 of the mood-ring repository).
 	 */
-	private const NOT_SPACE = '/[^\x{0009}-\x{000D}\x{0020}\x{0085}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]/u';
+	private const NOT_SPACE = '/[^\x{0000}\x{0009}-\x{000D}\x{0020}\x{0085}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]/u';
 
 	/**
 	 * How many sections `Page::section()` has drawn on this request, so each gets its own id.
@@ -52,8 +54,8 @@ final class Markup {
 
 	/**
 	 * Whether words count as none: they are empty, or hold nothing but white space as Unicode
-	 * defines it (decision 34 of the spec). Every helper and every renderer asks here, so that all
-	 * of them treat the same words as none.
+	 * defines it and NUL, which `trim()` counted (decision 34 of the spec). Every helper and every
+	 * renderer asks here, so that all of them treat the same words as none.
 	 *
 	 * A character that is invisible but is not white space, such as a zero-width space, a byte
 	 * order mark or a soft hyphen, counts as words. Words that are not valid UTF-8 are judged with
