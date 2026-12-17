@@ -2584,7 +2584,9 @@ final class StylesheetTest extends TestCase {
 				$this->assertSame( (string) file_get_contents( $copy . '/built.css' ), (string) file_get_contents( $copy . '/dist/mood-ring.css' ), "$case: the build ran." );
 				$this->assertSame( null === $rule, 0 === $code, "$case:\n" . implode( "\n", $out ) );
 				if ( null !== $rule ) {
-					$this->assertMatchesRegularExpression( "/\\s$rule$/m", implode( "\n", $out ), "$case: refused by the rule that names it." );
+					// Stylelint colors what it prints in CI, so the color codes are taken out first.
+					$said = (string) preg_replace( '/\x1b\[[0-9;]*m/', '', implode( "\n", $out ) );
+					$this->assertMatchesRegularExpression( "/\\s$rule$/m", $said, "$case: refused by the rule that names it." );
 				}
 			}
 		} finally {
