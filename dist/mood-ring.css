@@ -204,11 +204,13 @@
 }
 .moodring .moodring-field__label {
   display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   margin: 0;
   margin-block-end: var(--moodring-space-2);
   padding: 0;
   font-weight: var(--moodring-font-weight-600);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .moodring .moodring-field__required {
   font-weight: var(--moodring-font-weight-400);
@@ -230,9 +232,7 @@
 .moodring .moodring-field__error {
   margin: 0;
   margin-block-start: var(--moodring-space-2);
-}
-.moodring .moodring-field__description {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .moodring .moodring-field__error {
   font-weight: var(--moodring-font-weight-600);
@@ -242,6 +242,10 @@
   align-items: center;
   gap: var(--moodring-space-2);
   margin-block-start: var(--moodring-space-2);
+}
+.moodring .moodring-field__inherit-label {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 .moodring .moodring-checkbox:disabled + .moodring-field__label,
 .moodring .moodring-checkbox:disabled + .moodring-field__inherit-label {
@@ -552,6 +556,8 @@
   gap: var(--moodring-space-2);
 }
 .moodring .moodring-choice__label {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 .moodring .moodring-checkbox:disabled + .moodring-choice__label,
@@ -567,6 +573,8 @@
 .moodring .moodring-pill {
   position: relative;
   display: flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .moodring .moodring-pill__input {
   appearance: none;
@@ -587,6 +595,7 @@
   align-items: center;
   gap: var(--moodring-space-1);
   box-sizing: border-box;
+  min-inline-size: 0;
   min-block-size: var(--moodring-control-height);
   padding-block: var(--moodring-space-1);
   padding-inline: var(--moodring-space-3);
@@ -599,6 +608,10 @@
 }
 .moodring .moodring-pill__check {
   flex: none;
+}
+.moodring .moodring-pill__text {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 .moodring .moodring-pill__input:hover + .moodring-pill__label {
   --moodring-pill-border: var(--moodring-lead-600);

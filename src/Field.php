@@ -174,7 +174,8 @@ final class Field {
 	}
 
 	/**
-	 * The choices, value to label, with a callable resolved.
+	 * The choices, value to label, with a callable resolved. A choice whose label is blank, or is
+	 * not text, has its value as its label (settled on issue 34 of the mood-ring repository).
 	 *
 	 * @return array<string,string>
 	 */
@@ -187,7 +188,7 @@ final class Field {
 
 		$out = array();
 		foreach ( $options as $value => $label ) {
-			$out[ (string) $value ] = is_scalar( $label ) ? (string) $label : (string) $value;
+			$out[ (string) $value ] = is_scalar( $label ) && '' !== trim( (string) $label ) ? (string) $label : (string) $value;
 		}
 
 		return $out;

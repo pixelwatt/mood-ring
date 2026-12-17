@@ -46,7 +46,8 @@ use InvalidArgumentException;
  * - `label`: required.
  * - `description`, `required`, `default`. A description of only spaces is none.
  * - `options`: for select, multiselect, radio and pills. Value to label, or a callable that
- *   returns them.
+ *   returns them. A choice with a blank label shows its value. When that is blank too, a select
+ *   draws an empty row, and the others leave the choice out.
  * - `placeholder`: for text, textarea and number. One of only spaces is none.
  * - `min`, `max` and `step`: for number. Each must be a finite int or float, a `step` must be
  *   above 0, and a `min` above `max` is refused. The control always carries a step: `step`, or
