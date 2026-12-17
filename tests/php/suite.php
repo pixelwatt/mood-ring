@@ -1,6 +1,6 @@
 <?php
 /**
- * Reads the log `composer test` wrote, and fails unless every test in tests/php/Unit ran.
+ * Reads the log `composer test` wrote, and fails unless every test in tests/php/Unit ran and passed.
  *
  * A test holds a rule only if the command that CI runs runs it. An exclusion in phpunit.xml.dist, a
  * --filter in composer.json's test script, or a test script that runs nothing leaves rules unheld
@@ -16,11 +16,13 @@
  *
  * A test that skipped itself has run, since PHPUnit reached it. Whether a test may skip where it
  * runs is held elsewhere: MOODRING_NODE_TESTS makes the tests that need Node fail in CI's Styles job.
- * Whether the tests passed is the exit code of `composer test`, and is not read here.
+ * A test that failed or raised an error fails the check too, so that a test script that swallows
+ * the exit code, such as `phpunit || true`, does not pass (issue 39, "Settled", 1). A warning or a
+ * risky test is left to PHPUnit, which phpunit.xml.dist tells to fail on both.
  *
  * Run it with: php tests/php/suite.php [<log> [<folder>]]
  * The log is .phpunit.suite.xml unless one is given, and the folder is tests/php/Unit. It exits 0
- * when every test ran and 1 when one did not.
+ * when every test ran and passed, and 1 when one did not.
  *
  * @package MoodRing
  */
@@ -136,7 +138,7 @@ function listed_tests( string $root, string $folder ): array {
 }
 
 /**
- * What keeps the log from showing that every test in the folder ran.
+ * What keeps the log from showing that every test in the folder ran and passed.
  *
  * @param string $root   The repository's root.
  * @param string $log    The log.
@@ -166,6 +168,8 @@ function problems( string $root, string $log, string $folder ): array {
 	$ran     = array();
 	$methods = array();
 	$by_name = array();
+	$wrong   = array();
+	$faults  = 0;
 	foreach ( $cases as $case ) {
 		$name   = $case->getAttribute( 'name' );
 		$class  = $case->getAttribute( 'class' );
@@ -175,9 +179,23 @@ function problems( string $root, string $log, string $folder ): array {
 		$ran[ $class . '::' . str_replace( ' with data set ', ' ', $name ) ] = true;
 		$methods[ $class . '::' . $method ]                                  = true;
 		$by_name[ $method ] = true;
+
+		foreach ( $case->childNodes as $child ) {
+			if ( $child instanceof \DOMElement && in_array( $child->tagName, array( 'failure', 'error' ), true ) ) {
+				++$faults;
+				$wrong[] = "$class::" . str_replace( ' with data set ', ' ', $name ) . ( 'failure' === $child->tagName ? ' failed.' : ' raised an error.' );
+			}
+		}
 	}
 
-	$wrong = array();
+	// A failure or an error PHPUnit counted without a test to hang it on, as when a class cannot
+	// be set up, is in the totals of the outermost suite only.
+	$suites = elements( $log, 'testsuite' ) ?? array();
+	$total  = array() === $suites ? 0 : (int) $suites[0]->getAttribute( 'failures' ) + (int) $suites[0]->getAttribute( 'errors' );
+	if ( $total > $faults ) {
+		$wrong[] = 'The log counts ' . ( $total - $faults ) . ' more failures or errors than its tests show.';
+	}
+
 	foreach ( $files as $file ) {
 		$declared = declared_tests( $file );
 		if ( array() === $declared && str_ends_with( $file, 'Test.php' ) ) {
@@ -221,10 +239,10 @@ function main( array $arguments ): int {
 		$count = 0;
 	}
 	if ( array() !== $wrong ) {
-		fwrite( STDERR, "Not every test in $folder is known to have run:\n- " . implode( "\n- ", $wrong ) . "\n" );
+		fwrite( STDERR, "Not every test in $folder is known to have run and passed:\n- " . implode( "\n- ", $wrong ) . "\n" );
 		return 1;
 	}
-	echo "Every test in $folder ran. The log holds $count.\n";
+	echo "Every test in $folder ran, and none failed. The log holds $count.\n";
 	return 0;
 }
 

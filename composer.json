@@ -51,7 +51,7 @@
 	},
 	"scripts-descriptions": {
 		"test": "Runs the unit tests, and writes a log of what ran.",
-		"suite": "Reads that log, and fails unless every test in tests/php/Unit ran.",
-		"check": "Runs the coding standards, PHPStan, the unit tests and the check that every test ran."
+		"suite": "Reads that log, and fails unless every test in tests/php/Unit ran and passed.",
+		"check": "Runs the coding standards, PHPStan, the unit tests and the check that every test ran and passed."
 	}
 }
