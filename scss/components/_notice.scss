@@ -1,0 +1,101 @@
+// A notice: a panel on the surface, 3px at the corners, with a broad edge at its start and an
+// icon in the status color. The status is named in words for assistive technology, before the
+// message (settled on issue 5 of the mood-ring repository). A dismissible notice also carries
+// wp-admin's notice, is-dismissible and inline classes, so that WordPress adds its own close
+// button. wp-admin styles .notice at 0,1,0, .notice p at 0,1,1, and .notice.is-dismissible at
+// 0,2,0, so each property it sets there is set again here: at 782px and below it also sets the
+// notice's font-size and line-height, and from 7.2.0 the message's color. The message breaks a
+// word that is longer than its line, such as a web address (settled on issue 5).
+
+@use "sass:map";
+
+$-selectors: (
+	"notice": ".moodring-notice",
+	"success": ".moodring-notice--success",
+	"info": ".moodring-notice--info",
+	"warning": ".moodring-notice--warning",
+	"error": ".moodring-notice--error",
+	"dismissible": ".is-dismissible",
+	"icon": ".moodring-notice__icon",
+	"message": ".moodring-notice__message",
+	"status": ".moodring-notice__status",
+	"text": ".moodring-notice__text",
+);
+
+// $selectors: "notice", "success", "info", "warning", "error", "dismissible": the state class of
+// a notice WordPress can close, "icon", "message", "status" and "text".
+@mixin notice($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "notice")} {
+		--moodring-notice-accent: var(--moodring-status-info);
+		position: relative;
+		display: flex;
+		align-items: flex-start;
+		gap: var(--moodring-space-3);
+		box-sizing: border-box;
+		margin: 0;
+		margin-block-end: var(--moodring-space-4);
+		padding-block: var(--moodring-space-3);
+		padding-inline: var(--moodring-space-4);
+		border: var(--moodring-border-width) solid var(--moodring-panel-border);
+		border-inline-start: var(--moodring-space-1) solid var(--moodring-notice-accent);
+		border-radius: var(--moodring-radius-panel);
+		background-color: var(--moodring-surface);
+		box-shadow: none;
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+	}
+
+	#{map.get($s, "success")} {
+		--moodring-notice-accent: var(--moodring-status-success);
+	}
+
+	#{map.get($s, "info")} {
+		--moodring-notice-accent: var(--moodring-status-info);
+	}
+
+	#{map.get($s, "warning")} {
+		--moodring-notice-accent: var(--moodring-status-warning);
+	}
+
+	#{map.get($s, "error")} {
+		--moodring-notice-accent: var(--moodring-status-error);
+	}
+
+	// Room for WordPress's close button, which it places at the end.
+	#{map.get($s, "notice")}#{map.get($s, "dismissible")} {
+		padding-inline-end: var(--moodring-space-7);
+	}
+
+	#{map.get($s, "icon")} {
+		display: block;
+		flex: none;
+		fill: var(--moodring-notice-accent);
+	}
+
+	// A flex item is no narrower than its longest word unless told otherwise.
+	#{map.get($s, "message")} {
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0;
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+	}
+
+	// Read by assistive technology, and not shown: the icon shows the status.
+	#{map.get($s, "status")} {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		inline-size: var(--moodring-border-width);
+		margin: 0;
+		padding: 0;
+		overflow: hidden;
+		overflow-wrap: normal;
+		opacity: 0;
+	}
+}

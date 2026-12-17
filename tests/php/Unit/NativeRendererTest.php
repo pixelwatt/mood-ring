@@ -1142,4 +1142,73 @@ final class NativeRendererTest extends TestCase {
 		$this->assertArrayHasKey( 'section', $sections['label']['fields'], 'The field named section is in the section named label, as in the review.' );
 		$this->assert_one_screen( new Schema( array( 'sections' => $sections ) ), $args, array( 'example', 'example-section', 'example_section' ) );
 	}
+
+	/**
+	 * Words that are empty once trimmed.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function blanks(): array {
+		return PageTest::blanks();
+	}
+
+	/**
+	 * A schema section whose label or description is empty once trimmed is drawn as one that
+	 * has none: a blank label draws no band, no heading and no aria-labelledby, and a blank
+	 * description no paragraph, each alone and both together, so the renderer draws what
+	 * Page::section() draws (issue 5, "Settled after the second review", 3. The second review of
+	 * #30, finding 2).
+	 *
+	 * @dataProvider blanks
+	 *
+	 * @param string $blank The words.
+	 */
+	public function test_a_schema_sections_blank_label_or_description_is_not_drawn( string $blank ): void {
+		$draw  = static function ( array $section ): Form {
+			return Form::draw( new Schema( array( 'sections' => array( 'main' => $section + array( 'fields' => array( 'name' => array( 'label' => 'Name' ) ) ) ) ) ) );
+		};
+		$cases = array(
+			'a blank label, with a description'     => array(
+				array(
+					'label'       => $blank,
+					'description' => 'About main',
+				),
+				array( 'description' => 'About main' ),
+			),
+			'a blank description, with a label'     => array(
+				array(
+					'label'       => 'Main',
+					'description' => $blank,
+				),
+				array( 'label' => 'Main' ),
+			),
+			'a blank label and a blank description' => array(
+				array(
+					'label'       => $blank,
+					'description' => $blank,
+				),
+				array(),
+			),
+		);
+		foreach ( $cases as $case => [ $given, $without ] ) {
+			$drawn = $draw( $given );
+			$this->assertSame( $draw( $without )->html, $drawn->html, "A section with $case is drawn as one without them." );
+			if ( $blank === $given['label'] ) {
+				$this->assertSame( array(), $drawn->all( '//h1 | //h2 | //h3 | //h4 | //h5 | //h6 | //header | //section[@aria-labelledby] | //section[@aria-label]' ), "$case: no band, no heading and no name." );
+			}
+			$words = array_map( static fn ( DOMElement $p ): string => trim( Form::text( $p ) ), $drawn->all( '//section//p' ) );
+			$this->assertNotContains( '', $words, "$case: no empty paragraph." );
+		}
+		$this->assertCount(
+			1,
+			$draw(
+				array(
+					'label'       => " Main\t",
+					'description' => ' About main ',
+				)
+			)->all( '//h2[normalize-space(.)="Main"]' ),
+			'A label with spaces around it is still a heading.'
+		);
+		$this->assertCount( 1, $draw( array( 'description' => ' About main ' ) )->all( '//section//p[normalize-space(.)="About main"]' ), 'A description with spaces around it is still drawn.' );
+	}
 }

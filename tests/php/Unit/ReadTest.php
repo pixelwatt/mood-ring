@@ -920,12 +920,12 @@ final class ReadTest extends TestCase {
 	/**
 	 * The files that draw, read and merge: the renderer and everything it builds on.
 	 */
-	private const RENDERER_FILES = array( 'NativeRenderer.php', 'Renderer.php', 'Schema.php', 'Field.php', 'Section.php', 'Values.php', 'I18n.php' );
+	private const RENDERER_FILES = array( 'NativeRenderer.php', 'Renderer.php', 'Schema.php', 'Field.php', 'Section.php', 'Values.php', 'I18n.php', 'Markup.php' );
 
 	/**
 	 * Mood Ring's own classes, which the renderer's code may build and call.
 	 */
-	private const OWN_CLASSES = array( 'NativeRenderer', 'Renderer', 'Schema', 'Field', 'Section', 'Values', 'I18n', 'self', 'static' );
+	private const OWN_CLASSES = array( 'NativeRenderer', 'Renderer', 'Schema', 'Field', 'Section', 'Values', 'I18n', 'Markup', 'self', 'static' );
 
 	/**
 	 * The functions the renderer's code may call: PHP's own that work on values and nothing else,
@@ -1020,7 +1020,7 @@ final class ReadTest extends TestCase {
 	 */
 	public function test_the_renderers_code_calls_nothing_that_stores(): void {
 		$methods = array();
-		foreach ( array( 'NativeRenderer', 'Schema', 'Field', 'Section', 'Values', 'I18n', 'Renderer' ) as $class ) {
+		foreach ( array( 'NativeRenderer', 'Schema', 'Field', 'Section', 'Values', 'I18n', 'Renderer', 'Markup' ) as $class ) {
 			foreach ( ( new \ReflectionClass( 'MoodRing\\V1\\' . $class ) )->getMethods() as $method ) {
 				$methods[] = strtolower( $method->getName() );
 			}

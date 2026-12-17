@@ -66,7 +66,7 @@ final class ComponentsTest extends TestCase {
 	 * choice's label can be gray.
 	 */
 	private const PARTS = array(
-		'field'    => array(
+		'field'        => array(
 			'field'          => 'moodring-field',
 			'checkbox-field' => 'moodring-field--checkbox',
 			'label'          => 'moodring-field__label',
@@ -79,31 +79,83 @@ final class ComponentsTest extends TestCase {
 			'checkbox'       => 'moodring-checkbox',
 			'inherit-label'  => 'moodring-field__inherit-label',
 		),
-		'input'    => array( 'input' => 'moodring-input' ),
-		'textarea' => array( 'textarea' => 'moodring-textarea' ),
-		'select'   => array( 'select' => 'moodring-select' ),
-		'checkbox' => array( 'checkbox' => 'moodring-checkbox' ),
-		'radio'    => array( 'radio' => 'moodring-radio' ),
-		'choice'   => array(
+		'input'        => array( 'input' => 'moodring-input' ),
+		'textarea'     => array( 'textarea' => 'moodring-textarea' ),
+		'select'       => array( 'select' => 'moodring-select' ),
+		'checkbox'     => array( 'checkbox' => 'moodring-checkbox' ),
+		'radio'        => array( 'radio' => 'moodring-radio' ),
+		'choice'       => array(
 			'choice'   => 'moodring-choice',
 			'label'    => 'moodring-choice__label',
 			'checkbox' => 'moodring-checkbox',
 			'radio'    => 'moodring-radio',
 		),
-		'pills'    => array(
+		'pills'        => array(
 			'pills' => 'moodring-pills',
 			'pill'  => 'moodring-pill',
 			'input' => 'moodring-pill__input',
 			'label' => 'moodring-pill__label',
 			'check' => 'moodring-pill__check',
 		),
-		'toggle'   => array( 'toggle' => 'moodring-toggle' ),
-		'button'   => array(
+		'toggle'       => array( 'toggle' => 'moodring-toggle' ),
+		'button'       => array(
 			'button'      => 'moodring-button',
 			'primary'     => 'moodring-button--primary',
 			'secondary'   => 'moodring-button--secondary',
 			'destructive' => 'moodring-button--destructive',
 			'link'        => 'moodring-button--link',
+		),
+		'page'         => array( 'page' => 'moodring-page' ),
+		'header'       => array(
+			'header'  => 'moodring-header',
+			'logo'    => 'moodring-header__logo',
+			'title'   => 'moodring-header__title',
+			'version' => 'moodring-header__version',
+		),
+		'tabs'         => array(
+			'tabs'    => 'moodring-tabs',
+			'list'    => 'moodring-tabs__list',
+			'item'    => 'moodring-tabs__item',
+			'link'    => 'moodring-tabs__link',
+			'current' => 'is-current',
+		),
+		'section'      => array(
+			'section'     => 'moodring-section',
+			'header'      => 'moodring-section__header',
+			'title'       => 'moodring-section__title',
+			'description' => 'moodring-section__description',
+			'body'        => 'moodring-section__body',
+		),
+		'notice'       => array(
+			'notice'      => 'moodring-notice',
+			'success'     => 'moodring-notice--success',
+			'info'        => 'moodring-notice--info',
+			'warning'     => 'moodring-notice--warning',
+			'error'       => 'moodring-notice--error',
+			'dismissible' => 'is-dismissible',
+			'icon'        => 'moodring-notice__icon',
+			'message'     => 'moodring-notice__message',
+			'status'      => 'moodring-notice__status',
+			'text'        => 'moodring-notice__text',
+		),
+		'badge'        => array(
+			'badge'   => 'moodring-badge',
+			'success' => 'moodring-badge--success',
+			'info'    => 'moodring-badge--info',
+			'warning' => 'moodring-badge--warning',
+			'error'   => 'moodring-badge--error',
+			'icon'    => 'moodring-badge__icon',
+			'text'    => 'moodring-badge__text',
+		),
+		'status-table' => array(
+			'table'     => 'moodring-status-table',
+			'body'      => 'moodring-status-table__body',
+			'row'       => 'moodring-status-table__row',
+			'first-row' => 'moodring-status-table__row--first',
+			'cell'      => 'moodring-status-table__cell',
+			'label'     => 'moodring-status-table__label',
+			'value'     => 'moodring-status-table__value',
+			'note'      => 'moodring-status-table__note',
 		),
 	);
 
@@ -938,8 +990,8 @@ final class ComponentsTest extends TestCase {
 		$default = array();
 		$mapped  = array();
 		foreach ( self::lines( $css ) as $line ) {
-			$this->assertMatchesRegularExpression( '/^\.probe-(default|mapped)-[a-z]+ /', $line, 'Every rule a mixin writes sits inside the rule it is included in.' );
-			if ( 1 !== preg_match( '/^\.probe-(default|mapped)-([a-z]+) /', $line, $m ) ) {
+			$this->assertMatchesRegularExpression( '/^\.probe-(default|mapped)-[a-z-]+ /', $line, 'Every rule a mixin writes sits inside the rule it is included in.' );
+			if ( 1 !== preg_match( '/^\.probe-(default|mapped)-([a-z-]+) /', $line, $m ) ) {
 				continue;
 			}
 			if ( 'default' === $m[1] ) {
@@ -1399,6 +1451,11 @@ final class ComponentsTest extends TestCase {
 	public function test_nothing_has_a_fixed_height(): void {
 		foreach ( self::dist()->rules as $rule ) {
 			foreach ( $rule['declarations'] as [ $name, $value ] ) {
+				// The header's logo is an image, no taller than 48 pixels, and holds no text (issue 5,
+				// "Answers to the build session's questions", 6).
+				if ( array( '.moodring .moodring-header__logo' ) === $rule['selectors'] && 'max-block-size' === $name && 'var(--moodring-space-7)' === $value ) {
+					continue;
+				}
 				if ( preg_match( '/^(?:height|block-size|max-height|max-block-size)$/', $name ) ) {
 					$this->assertContains( strtolower( $value ), array( 'auto', 'none' ), implode( ', ', $rule['selectors'] ) . " sets $name: $value." );
 				}

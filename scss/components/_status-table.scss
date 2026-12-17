@@ -1,0 +1,99 @@
+// The status table: a panel on the surface, 3px at the corners, with one row for each check: its
+// label, its status as a badge that names it in words, and what was found with a note. On a small
+// screen, 782px wide and below, each row's cells stack in the order they are written: the label,
+// the status, then the value and its note. The value and the note break a word that is longer
+// than its line, such as a web address or a file path; the label and the status word keep their
+// words whole (settled on issue 5 of the mood-ring repository). The status word sits in the badge
+// under the table's own class, moodring-status-table__word, which no rule styles, so it takes the
+// cell's wrapping and not the badge's.
+
+@use "sass:map";
+@use "../tokens/primitives";
+
+$-selectors: (
+	"table": ".moodring-status-table",
+	"body": ".moodring-status-table__body",
+	"row": ".moodring-status-table__row",
+	"first-row": ".moodring-status-table__row--first",
+	"cell": ".moodring-status-table__cell",
+	"label": ".moodring-status-table__label",
+	"value": ".moodring-status-table__value",
+	"note": ".moodring-status-table__note",
+);
+
+// $selectors: "table", "body": the table's one row group, "row", "first-row": the first row,
+// whose cells have no line above them, "cell", "label", "value" and "note".
+@mixin status-table($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	// The borders stay separate, so the table's corner can be round.
+	#{map.get($s, "table")} {
+		box-sizing: border-box;
+		inline-size: 100%;
+		margin: 0;
+		margin-block-end: var(--moodring-space-5);
+		border: var(--moodring-border-width) solid var(--moodring-panel-border);
+		border-collapse: separate;
+		border-spacing: 0;
+		border-radius: var(--moodring-radius-panel);
+		background-color: var(--moodring-surface);
+		color: var(--moodring-on-surface);
+	}
+
+	#{map.get($s, "cell")} {
+		margin: 0;
+		padding-block: var(--moodring-space-3);
+		padding-inline: var(--moodring-space-4);
+		border-block-start: var(--moodring-border-width) solid var(--moodring-panel-border);
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+		overflow-wrap: normal;
+		text-align: start;
+		vertical-align: top;
+	}
+
+	#{map.get($s, "first-row")} #{map.get($s, "cell")} {
+		border-block-start-width: 0;
+	}
+
+	#{map.get($s, "label")} {
+		font-weight: var(--moodring-font-weight-600);
+	}
+
+	#{map.get($s, "value")},
+	#{map.get($s, "note")} {
+		margin: 0;
+		padding: 0;
+		overflow-wrap: anywhere;
+	}
+
+	#{map.get($s, "note")} {
+		margin-block-start: var(--moodring-space-1);
+	}
+
+	// Stacked: the table, its rows and their cells are blocks. The line between two checks moves
+	// from the cells to the row, and the cells of one row sit closer together.
+	@media #{primitives.$small-screen} {
+		#{map.get($s, "table")},
+		#{map.get($s, "body")},
+		#{map.get($s, "row")},
+		#{map.get($s, "cell")} {
+			display: block;
+		}
+
+		#{map.get($s, "row")} {
+			padding-block: var(--moodring-space-2);
+			border-block-start: var(--moodring-border-width) solid var(--moodring-panel-border);
+		}
+
+		#{map.get($s, "first-row")} {
+			border-block-start-width: 0;
+		}
+
+		#{map.get($s, "cell")} {
+			padding-block: var(--moodring-space-1);
+			border-block-start-width: 0;
+		}
+	}
+}

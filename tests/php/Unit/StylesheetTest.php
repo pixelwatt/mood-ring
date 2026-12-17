@@ -36,6 +36,13 @@ final class StylesheetTest extends TestCase {
 	private const CHARSET = '@charset "UTF-8";';
 
 	/**
+	 * The one condition the stylesheet's rules may sit under, as it is written: a small screen,
+	 * 782px wide and below (Rob Clark on issue 5, "Settled after the first review", 2, and on
+	 * issue 27).
+	 */
+	private const SMALL_SCREEN = '@media screen and (max-width: 782px)';
+
+	/**
 	 * A number followed by any unit or a percent sign, such as 8px, 0.5pc, 1cqi or 50%. It is
 	 * the dimension itself that is refused, so no unit can be left off a list.
 	 */
@@ -1983,23 +1990,33 @@ final class StylesheetTest extends TestCase {
 	}
 
 	/**
-	 * The first at-rule in a stylesheet's text, past an allowed first line, or null if it has
-	 * none. Comments and quoted strings are the only places an @ may sit without being an at-rule.
+	 * The first at-rule in a stylesheet's text that is not allowed, or null if it has none. Allowed
+	 * are `@charset "UTF-8";` as the first line, and a block whose prelude is the one condition,
+	 * written as SMALL_SCREEN is. Every other @ is refused, inside that block too. Comments and
+	 * quoted strings are the only places an @ may sit without being an at-rule.
 	 *
 	 * @param string $text A stylesheet's text.
 	 */
 	private static function first_at_rule( string $text ): ?string {
 		$text = (string) preg_replace( '#/\*.*?\*/|"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\'#s', '', self::without_the_charset_line( $text ) );
-		$at   = strpos( $text, '@' );
-		return false === $at ? null : trim( substr( $text, $at, 40 ) );
+		for ( $at = strpos( $text, '@' ); false !== $at; $at = strpos( $text, '@', $at + 1 ) ) {
+			$end = strcspn( $text, '{;', $at );
+			if ( $at + $end < strlen( $text ) && '{' === $text[ $at + $end ] && self::SMALL_SCREEN === trim( substr( $text, $at, $end ) ) ) {
+				continue;
+			}
+			return trim( substr( $text, $at, 40 ) );
+		}
+		return null;
 	}
 
 	/**
-	 * The reader above allows `@charset "UTF-8";` as the first line and nowhere else, and refuses
-	 * every other at-rule, so the test below cannot pass one.
+	 * The reader above allows `@charset "UTF-8";` as the first line and nowhere else, and the one
+	 * condition as a block written as SMALL_SCREEN is, and refuses every other at-rule, so the
+	 * test below cannot pass one. A condition at the edge of the one allowed, written another way
+	 * or holding another at-rule is refused.
 	 */
 	public function test_only_a_utf_8_charset_on_the_first_line_is_allowed(): void {
-		foreach ( array( '', ".moodring {\n  color: inherit;\n}\n", self::CHARSET . "\n.moodring {\n  content: \"\u{2713}\";\n}\n", self::CHARSET . "\r\n.moodring {}\n", ".moodring {\n  content: \"@media\";\n}\n", "/* @media print */\n.moodring {}\n", ".moodring {\n  content: '@';\n}\n" ) as $text ) {
+		foreach ( array( '', ".moodring {\n  color: inherit;\n}\n", self::CHARSET . "\n.moodring {\n  content: \"\u{2713}\";\n}\n", self::CHARSET . "\r\n.moodring {}\n", ".moodring {\n  content: \"@media\";\n}\n", "/* @media print */\n.moodring {}\n", ".moodring {\n  content: '@';\n}\n", self::SMALL_SCREEN . " {\n  .moodring {}\n}\n", self::CHARSET . "\n.moodring {}\n" . self::SMALL_SCREEN . " {\n  .moodring {}\n}\n" . self::SMALL_SCREEN . "{\n  .moodring {}\n}\n" ) as $text ) {
 			$this->assertNull( self::first_at_rule( $text ), "Allowed: $text" );
 		}
 		foreach ( array(
@@ -2017,28 +2034,52 @@ final class StylesheetTest extends TestCase {
 			"@layer moodring;\n",
 			"@media (min-width: 783px) {\n  .moodring {}\n}\n",
 			".moodring {}\n@container (min-width: 1px) {\n  .moodring {}\n}\n",
+			"@media screen and (max-width: 783px) {\n  .moodring {}\n}\n",
+			"@media screen and (max-width: 781px) {\n  .moodring {}\n}\n",
+			"@media screen and (max-width: 782.5px) {\n  .moodring {}\n}\n",
+			"@media screen and (max-width: 48.875em) {\n  .moodring {}\n}\n",
+			"@media (max-width: 782px) {\n  .moodring {}\n}\n",
+			"@media screen and (min-width: 782px) {\n  .moodring {}\n}\n",
+			"@media only screen and (max-width: 782px) {\n  .moodring {}\n}\n",
+			"@media screen and (max-width:782px) {\n  .moodring {}\n}\n",
+			"@media screen and (max-width: 782px), print {\n  .moodring {}\n}\n",
+			"@media screen and (max-width: 782px) and (forced-colors: active) {\n  .moodring {}\n}\n",
+			"@media print {\n  .moodring {}\n}\n",
+			"@media (forced-colors: active) {\n  .moodring {}\n}\n",
+			"@supports (display: grid) {\n  .moodring {}\n}\n",
+			"@media screen and (max-width: 782px);\n",
+			self::SMALL_SCREEN . " {\n  @supports (display: grid) {\n    .moodring {}\n  }\n}\n",
+			self::SMALL_SCREEN . " {\n  .moodring {}\n}\n@media print {\n  .moodring {}\n}\n",
 		) as $text ) {
 			$this->assertNotNull( self::first_at_rule( $text ), "Refused: $text" );
 		}
 	}
 
 	/**
-	 * The compiled stylesheet holds no at-rule of any kind, such as a media or supports query, a
-	 * container query, a layer or a registered property. The stand-in applies every conditional
-	 * rule or none, so two rules under opposite conditions could cancel each other in both views.
-	 * A brief that needs an at-rule changes this test and says which conditions its tests read.
-	 * The one exception is `@charset "UTF-8";` as the first line, which conditions nothing (Rob
-	 * Clark on issue 2, "Settled after the third review", and on issue 20, "Settled after the
-	 * first review". Third review of pull request 16, follow-up 2).
+	 * The compiled stylesheet holds no at-rule but the one condition, `@media screen and
+	 * (max-width: 782px)`, written so, at the top level and holding only rules: no other media or
+	 * supports query, no container query, no layer and no registered property, and no at-rule
+	 * inside that condition. The stand-in applies every conditional rule or none, so with one
+	 * condition those are its two sides, and the tests of a status table read both. The other
+	 * exception is `@charset "UTF-8";` as the first line, which conditions nothing (Rob Clark on
+	 * issue 5, "Settled after the first review", 2: "the stylesheet holds no other". On issue 2,
+	 * "Settled after the third review", and on issue 20, "Settled after the first review". Third
+	 * review of pull request 16, follow-up 2).
 	 */
 	public function test_the_compiled_stylesheet_holds_no_at_rule(): void {
 		$text = (string) file_get_contents( self::root() . '/dist/mood-ring.css' );
 		$this->assertNotSame( '', trim( $text ) );
-		$this->assertNull( self::first_at_rule( $text ), 'dist/mood-ring.css holds an at-rule.' );
+		$this->assertNull( self::first_at_rule( $text ), 'dist/mood-ring.css holds an at-rule other than ' . self::SMALL_SCREEN . '.' );
 		$charset = self::without_the_charset_line( $text ) !== $text;
-		$this->assertSame( $charset ? array( substr( self::CHARSET, 0, -1 ) ) : array(), self::compiled()->at_rules, 'The stand-in reads no at-rule but the charset on the first line.' );
+		$read    = self::compiled()->at_rules;
+		if ( $charset ) {
+			$this->assertSame( substr( self::CHARSET, 0, -1 ), array_shift( $read ), 'The charset is the first at-rule.' );
+		}
+		foreach ( $read as $prelude ) {
+			$this->assertSame( self::SMALL_SCREEN, $prelude, 'The stand-in reads no at-rule but the charset on the first line and the one condition.' );
+		}
 		foreach ( self::compiled()->rules as $rule ) {
-			$this->assertSame( '', $rule['within'], implode( ', ', $rule['selectors'] ) . ' sits inside an at-rule.' );
+			$this->assertContains( $rule['within'], array( '', self::SMALL_SCREEN ), implode( ', ', $rule['selectors'] ) . ' sits inside ' . $rule['within'] . '.' );
 		}
 	}
 

@@ -1,0 +1,42 @@
+/*
+ * wp-admin's own rules for a notice: src/wp-admin/css/common.css in wordpress-develop, at the 6.6
+ * tag, read on 15 December 2026. Kept: every rule with a selector that matches a notice Mood
+ * Ring's page helpers draw, which carries WordPress's notice, is-dismissible and inline classes
+ * when it can be dismissed (issue 5, answer 3), inside a page that is not .wrap and that has
+ * wp-core-ui on its body. Rules keyed on an id, on .wrap or on another screen's element are left
+ * out, and so is the close button's own rule, since the button is not Mood Ring's. The rules at
+ * 782px and below stay inside their @media, so a test reads both sides of it. Copied by hand from
+ * the file, values unchanged. GPL-2.0-or-later, as WordPress is.
+ */
+
+.notice {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-left-width: 4px;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+	margin: 5px 15px 2px;
+	padding: 1px 12px;
+}
+
+.notice p {
+	margin: 0.5em 0;
+	padding: 2px;
+}
+
+.wp-core-ui .notice.is-dismissible {
+	padding-right: 38px;
+	position: relative;
+}
+
+@media screen and (max-width: 782px) {
+	.notice {
+		margin: 20px 0 10px;
+		padding: 5px 10px;
+		font-size: 14px;
+		line-height: 175%;
+	}
+
+	.wp-core-ui .notice.is-dismissible {
+		padding-right: 46px;
+	}
+}

@@ -1,0 +1,79 @@
+// A section: a panel on the surface, 3px at the corners. A section with a title has a header band
+// that holds the title and the description: a tint of the first support family with dark words,
+// and a rule 4px tall along its top in the same family at step 600 (spec, Schemes. Settled on
+// issue 5 of the mood-ring repository, after the build). A section with no
+// title has no band, and its description starts the body. The native renderer and the page
+// helper draw the same markup. A word in the title or the description that is longer than its whole
+// line breaks, so that a section never makes a 320px screen scroll sideways. A word that fits on a
+// line of its own is never broken (settled on issue 5, after the second review).
+
+@use "sass:map";
+
+$-selectors: (
+	"section": ".moodring-section",
+	"header": ".moodring-section__header",
+	"title": ".moodring-section__title",
+	"description": ".moodring-section__description",
+	"body": ".moodring-section__body",
+);
+
+// $selectors: "section", "header", "title", "description" and "body".
+@mixin section($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "section")} {
+		margin: 0;
+		margin-block-end: var(--moodring-space-5);
+		padding: 0;
+		border: var(--moodring-border-width) solid var(--moodring-panel-border);
+		border-radius: var(--moodring-radius-panel);
+		background-color: var(--moodring-surface);
+		color: var(--moodring-on-surface);
+	}
+
+	#{map.get($s, "header")} {
+		display: flex;
+		flex-direction: column;
+		gap: var(--moodring-space-1);
+		margin: 0;
+		padding-block: var(--moodring-space-3);
+		padding-inline: var(--moodring-space-5);
+		border-block-start: var(--moodring-space-1) solid var(--moodring-band-rule);
+		border-start-start-radius: var(--moodring-radius-panel);
+		border-start-end-radius: var(--moodring-radius-panel);
+		background-color: var(--moodring-band);
+		color: var(--moodring-on-band);
+	}
+
+	// wp-admin sizes, spaces and colors an h2 of its own. The title sits only in the band, and
+	// carries the band's color itself, so its words are on the band wherever it is.
+	#{map.get($s, "title")} {
+		margin: 0;
+		padding: 0;
+		background-color: var(--moodring-band);
+		color: var(--moodring-on-band);
+		font-size: var(--moodring-font-size-4);
+		font-weight: var(--moodring-font-weight-600);
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+	}
+
+	// Its words take the color of what holds it: the band's or the body's.
+	#{map.get($s, "description")} {
+		margin: 0;
+		margin-block-end: var(--moodring-space-4);
+		padding: 0;
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+	}
+
+	#{map.get($s, "header")} #{map.get($s, "description")} {
+		margin-block-end: 0;
+	}
+
+	#{map.get($s, "body")} {
+		margin: 0;
+		padding: var(--moodring-space-5);
+	}
+}

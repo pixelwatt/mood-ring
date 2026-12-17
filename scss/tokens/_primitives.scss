@@ -12,6 +12,11 @@
 // BlinkMacSystemFont would turn it into an ordinary family name.
 $font-family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif';
 
+// The one condition the stylesheet's rules may sit under: a small screen, 782px wide and below, as
+// wp-admin's own rules use it (settled on issues 27 and 5 of the mood-ring repository). The
+// stylesheet holds no other at-rule.
+$small-screen: "screen and (max-width: 782px)";
+
 // The palette step the focus ring takes from the lead family.
 $focus-ring-step: map.get(source.$data, "focus_ring", "step");
 
