@@ -18,6 +18,11 @@
  * marked, so a method marked @test alone is not read (issue 18, "Settled after the first review",
  * 1 and 2).
  *
+ * Tests are not handed down. Every class that declares a test is final, and no trait declares one,
+ * so a class has only the tests it declares, and the source says which tests each class must run.
+ * A class that is not final, or a trait, that declares a test fails the check. Tests that two
+ * classes share take a data provider (issue 18, "Settled after the second review", 2).
+ *
  * A test that skipped itself, or that PHPUnit marked incomplete, has run, since PHPUnit reached it
  * and logs both as skipped. Whether a test may skip where it runs is held elsewhere:
  * MOODRING_NODE_TESTS makes the tests that need Node fail in CI's Styles job. A test that failed or
@@ -66,15 +71,15 @@ function php_files( string $folder ): array {
  * whatever its visibility, because PHPUnit passes over one that is not public and says nothing.
  *
  * @param string $file The file.
- * @return list<array{0: string, 1: string, 2: bool}> The class, the method, and whether the class
- *         can run by itself, which an abstract class and a trait cannot.
+ * @return list<array{0: string, 1: string, 2: string}> The class, the method, and what declares it:
+ *         'final' for a final class, 'class' for any other class, and 'trait' for a trait.
  */
 function declared_tests( string $file ): array {
 	$tokens    = array_values( array_filter( \PhpToken::tokenize( (string) file_get_contents( $file ) ), static fn ( \PhpToken $token ): bool => ! $token->isIgnorable() ) );
 	$found     = array();
 	$namespace = '';
 	$name      = '';
-	$concrete  = true;
+	$kind      = 'final';
 	$depth     = 0;
 	$inside    = null;
 	foreach ( $tokens as $at => $token ) {
@@ -89,13 +94,22 @@ function declared_tests( string $file ): array {
 		} elseif ( $token->is( T_NAMESPACE ) && null !== $next && $next->is( array( T_STRING, T_NAME_QUALIFIED ) ) ) {
 			$namespace = $next->text . '\\';
 		} elseif ( null === $inside && $token->is( array( T_CLASS, T_TRAIT ) ) && null !== $next && $next->is( T_STRING ) ) {
-			$name     = $namespace . $next->text;
-			$concrete = $token->is( T_CLASS ) && ! ( $at > 0 && $tokens[ $at - 1 ]->is( T_ABSTRACT ) );
-			$inside   = $depth + 1;
+			$name   = $namespace . $next->text;
+			$kind   = $token->is( T_TRAIT ) ? 'trait' : 'class';
+			$inside = $depth + 1;
+
+			// The words before the class say whether it is final.
+			$before = $at - 1;
+			while ( 'class' === $kind && $before >= 0 && $tokens[ $before ]->is( array( T_FINAL, T_ABSTRACT ) ) ) {
+				if ( $tokens[ $before ]->is( T_FINAL ) ) {
+					$kind = 'final';
+				}
+				--$before;
+			}
 		} elseif ( $inside === $depth && $token->is( T_FUNCTION ) && null !== $next ) {
 			$method = $next->is( '&' ) ? ( $tokens[ $at + 2 ]->text ?? '' ) : $next->text;
 			if ( 1 === preg_match( '/^test/', $method ) ) {
-				$found[] = array( $name, $method, $concrete );
+				$found[] = array( $name, $method, $kind );
 			}
 		}
 	}
@@ -177,7 +191,6 @@ function problems( string $root, string $log, string $folder ): array {
 	}
 	$ran     = array();
 	$methods = array();
-	$by_name = array();
 	$wrong   = array();
 	$faults  = 0;
 	foreach ( $cases as $case ) {
@@ -193,7 +206,6 @@ function problems( string $root, string $log, string $folder ): array {
 		// so the name is matched as the list writes it.
 		$ran[ rtrim( "$class::$method " . str_replace( ' with data set ', '', $data ) ) ] = true;
 		$methods[ $class . '::' . $method ] = true;
-		$by_name[ $method ]                 = true;
 
 		foreach ( $case->childNodes as $child ) {
 			if ( $child instanceof \DOMElement && in_array( $child->tagName, array( 'failure', 'error' ), true ) ) {
@@ -216,8 +228,12 @@ function problems( string $root, string $log, string $folder ): array {
 		if ( array() === $declared && str_ends_with( $file, 'Test.php' ) ) {
 			$wrong[] = "$file has no tests.";
 		}
-		foreach ( $declared as [ $class, $method, $concrete ] ) {
-			if ( $concrete ? ! isset( $methods[ $class . '::' . $method ] ) : ! isset( $by_name[ $method ] ) ) {
+		foreach ( $declared as [ $class, $method, $kind ] ) {
+			if ( 'trait' === $kind ) {
+				$wrong[] = "$class::$method is a test in a trait. Tests are not handed down, so share it with a data provider.";
+			} elseif ( 'class' === $kind ) {
+				$wrong[] = "$class::$method is a test in a class that is not final. Tests are not handed down, so make the class final.";
+			} elseif ( ! isset( $methods[ $class . '::' . $method ] ) ) {
 				$wrong[] = "$class::$method did not run.";
 			}
 		}
