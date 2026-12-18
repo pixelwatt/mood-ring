@@ -116,6 +116,15 @@ final class PageStylesTest extends TestCase {
 	}
 
 	/**
+	 * Lets go of the stylesheets and the pages, with all the stand-in has kept on them, once the class has run.
+	 */
+	public static function tearDownAfterClass(): void {
+		self::$sheets = array();
+		self::$wide   = array();
+		self::$pages  = array();
+	}
+
+	/**
 	 * The repository's root.
 	 */
 	private static function root(): string {
@@ -1930,8 +1939,8 @@ final class PageStylesTest extends TestCase {
 
 	/**
 	 * The same stylesheets as sheets(), on both sides of 782px, made for one test and not kept: the
-	 * stand-in keeps what it has read on each stylesheet, and the suite runs close to PHP's memory
-	 * limit, so the tests of reflow and long words read stylesheets that are freed when they end.
+	 * stand-in keeps what it has read on each stylesheet, so the tests of reflow and long words, which
+	 * read the most, read stylesheets that are freed when they end.
 	 *
 	 * @return array<string, Stylesheet>
 	 */

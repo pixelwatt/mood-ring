@@ -33,6 +33,7 @@ scss/adapters/cmb2/     the same components, output under CMB2's selectors
 mood-ring.php           the entry file every copy carries: PHP 7.4 must read it, and its code never changes once a release has shipped
 src/                    the PHP helpers                namespace MoodRing\V1\
 tests/php/Unit/         tests that need no WordPress
+tests/php/suite.php     the check that every test in tests/php/Unit ran and passed, which `composer suite` runs
 tests/php/Loader/       what the loader's tests run: a stand-in site, and the check of the entry file below PHP 8.1
 dist/                   the compiled stylesheet, built by `npm run build` and committed (never edit by hand)
 ```
@@ -42,7 +43,8 @@ dist/                   the compiled stylesheet, built by `npm run build` and co
 | Command | What it does |
 | --- | --- |
 | `composer install` and `npm ci` | Install the tools |
-| `composer check` | Coding standards, PHPStan at level 8, and the unit tests |
+| `composer check` | Coding standards, PHPStan at level 8, the unit tests, and the check that every one of them ran and passed |
+| `composer suite` | That last check alone. It reads the log `composer test` wrote, so run that first, and run it whole |
 | `npm run check` | Stylelint, then the Sass build |
 
 Run both checks before you say a change is finished.

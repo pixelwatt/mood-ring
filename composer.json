@@ -41,10 +41,17 @@
 		"lint:fix": "phpcbf",
 		"analyse": "phpstan analyse --memory-limit=1G",
 		"test": "phpunit",
+		"suite": "@php tests/php/suite.php",
 		"check": [
 			"@lint",
 			"@analyse",
-			"@test"
+			"@test",
+			"@suite"
 		]
+	},
+	"scripts-descriptions": {
+		"test": "Runs the unit tests, and writes a log of what ran.",
+		"suite": "Reads that log, and fails unless every test in tests/php/Unit ran and passed.",
+		"check": "Runs the coding standards, PHPStan, the unit tests and the check that every test ran and passed."
 	}
 }

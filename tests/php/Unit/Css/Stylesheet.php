@@ -92,14 +92,14 @@ final class Stylesheet {
 	private static array $parsed = array();
 
 	/**
-	 * Each path's computed custom properties, by the path's serialized form.
+	 * Each path's computed custom properties, by a hash of the path, which can be many kilobytes long.
 	 *
 	 * @var array<string, array<string, string>>
 	 */
 	private array $computed = array();
 
 	/**
-	 * Each path's matching rules, by the path's serialized form.
+	 * Each path's matching rules, by a hash of the path, which can be many kilobytes long.
 	 *
 	 * @var array<string, list<Rule>>
 	 */
@@ -623,7 +623,7 @@ final class Stylesheet {
 	 * @return list<Rule>
 	 */
 	public function matching_rules( array $path ): array {
-		$key = serialize( $path ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- A cache key, never unserialized.
+		$key = hash( 'xxh128', serialize( $path ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- A cache key, never unserialized.
 		if ( ! isset( $this->matched[ $key ] ) ) {
 			$this->matched[ $key ] = $this->find_matching_rules( $path );
 		}
@@ -667,7 +667,7 @@ final class Stylesheet {
 	 * @return array<string, string>
 	 */
 	public function custom_properties( array $path ): array {
-		$key = serialize( $path ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- A cache key, never unserialized.
+		$key = hash( 'xxh128', serialize( $path ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- A cache key, never unserialized.
 		if ( ! isset( $this->computed[ $key ] ) ) {
 			$this->computed[ $key ] = $this->compute_custom( $path );
 		}
