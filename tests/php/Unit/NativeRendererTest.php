@@ -1144,7 +1144,7 @@ final class NativeRendererTest extends TestCase {
 	}
 
 	/**
-	 * Words that are empty once trimmed.
+	 * Blank words, as PageTest gives them.
 	 *
 	 * @return array<string, array{0: string}>
 	 */
@@ -1496,7 +1496,7 @@ final class NativeRendererTest extends TestCase {
 			$blank => $blank,
 			'b'    => 'Banana',
 		);
-		$blanks  = array_values( array_filter( array_map( 'strval', array_keys( $options ) ), static fn ( string $value ): bool => '' === trim( $value ) ) );
+		$blanks  = array_values( array_filter( array_map( 'strval', array_keys( $options ) ), static fn ( string $value ): bool => BlankWordsTest::is_blank( $value ) ) );
 		$this->assertContains( $blank, $blanks );
 
 		$select = self::choices( self::of_choices( 'select', $options ), 'select' );

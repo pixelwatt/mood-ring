@@ -1,6 +1,6 @@
 <?php
 /**
- * Markup that more than one helper prints.
+ * Markup that more than one helper prints, and the test of whether there are words to print.
  *
  * @package MoodRing
  */
@@ -11,7 +11,8 @@ namespace MoodRing\V1;
 
 /**
  * The section's frame, the four status icons and a badge, built once so that the page helpers
- * and the native renderer print the same markup.
+ * and the native renderer print the same markup. It also holds the one test of whether words are
+ * blank, since blank words are not drawn.
  *
  * @internal For Mood Ring's own use. A product draws through `Page` and `NativeRenderer`, and
  *           nothing here is among the calls it makes. It can change or go in any release.
@@ -37,6 +38,14 @@ final class Markup {
 	);
 
 	/**
+	 * Any character that is not white space. The list is Unicode's White_Space property, written
+	 * out because `\s` is another set: PCRE counts U+180E, which Unicode does not. NUL is added,
+	 * because `trim()` counted it, and nothing that counted as blank before stops counting
+	 * (settled on issue 36 of the mood-ring repository).
+	 */
+	private const NOT_SPACE = '/[^\x{0000}\x{0009}-\x{000D}\x{0020}\x{0085}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}]/u';
+
+	/**
 	 * How many sections `Page::section()` has drawn on this request, so each gets its own id.
 	 *
 	 * @var int
@@ -44,17 +53,35 @@ final class Markup {
 	private static int $sections = 0;
 
 	/**
+	 * Whether words count as none: they are empty, or hold nothing but white space as Unicode
+	 * defines it and NUL, which `trim()` counted (decision 34 of the spec). Every helper and every
+	 * renderer asks here, so that all of them treat the same words as none.
+	 *
+	 * A character that is invisible but is not white space, such as a zero-width space, a byte
+	 * order mark or a soft hyphen, counts as words. Words that are not valid UTF-8 are judged with
+	 * `trim()`.
+	 *
+	 * @param string $words The words.
+	 */
+	public static function blank( string $words ): bool {
+		$found = preg_match( self::NOT_SPACE, $words );
+
+		// False when the words are not valid UTF-8.
+		return false === $found ? '' === trim( $words ) : 0 === $found;
+	}
+
+	/**
 	 * Builds the start of a section: the section, its header band when it has a title, and the
 	 * start of its body.
 	 *
 	 * A section with a title is named by it, and its title and description sit in the band. A
 	 * section with no title has no band, and its description starts the body. A title or a
-	 * description that is empty after trimming is none (settled on issue 5 of the mood-ring
-	 * repository), so the page helper and the native renderer both leave it out.
+	 * description that is blank is none (settled on issue 5 of the mood-ring repository), so the
+	 * page helper and the native renderer both leave it out.
 	 *
 	 * @param string $id          The title's id. Empty to make one that no form's id can match.
-	 * @param string $title       The title. Empty, or only spaces, for none.
-	 * @param string $description Words under the title. Empty, or only spaces, for none.
+	 * @param string $title       The title. Blank for none.
+	 * @param string $description Words under the title. Blank for none.
 	 */
 	public static function section_start( string $id, string $title, string $description ): string {
 		if ( '' === $id ) {
@@ -63,9 +90,9 @@ final class Markup {
 			$id = 'moodring-section-' . self::$sections;
 		}
 
-		$description_html = '' !== trim( $description ) ? '<p class="moodring-section__description">' . esc_html( $description ) . '</p>' : '';
+		$description_html = ! self::blank( $description ) ? '<p class="moodring-section__description">' . esc_html( $description ) . '</p>' : '';
 
-		if ( '' === trim( $title ) ) {
+		if ( self::blank( $title ) ) {
 			return '<section class="moodring-section"><div class="moodring-section__body">' . $description_html;
 		}
 

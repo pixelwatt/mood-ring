@@ -105,7 +105,7 @@ final class Schema {
 			}
 
 			$label = $tab['label'] ?? null;
-			if ( ! is_string( $label ) || '' === trim( $label ) ) {
+			if ( ! is_string( $label ) || Markup::blank( $label ) ) {
 				throw new InvalidArgumentException( sprintf( 'Tab "%s" needs a "label".', esc_html( $id ) ) );
 			}
 
