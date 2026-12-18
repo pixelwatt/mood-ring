@@ -26,10 +26,11 @@ use InvalidArgumentException;
  *             'values'      => get_option( 'example', array() ),
  *             'errors'      => array( 'site_name' => 'Enter a site name.' ),
  *             'inheritable' => array( 'site_name' => 'Use the network default' ),
+ *             'locked'      => array( 'tag_id' => 'Set by the EXAMPLE_TAG_ID constant in wp-config.php.' ),
  *         )
  *     );
  *
- * When the form comes back, with the same `inheritable`:
+ * When the form comes back, with the same `inheritable` and the same `locked`:
  *
  *     $read = $renderer->read(
  *         $schema,
@@ -37,6 +38,7 @@ use InvalidArgumentException;
  *         array(
  *             'name'        => 'example',
  *             'inheritable' => array( 'site_name' => 'Use the network default' ),
+ *             'locked'      => array( 'tag_id' => 'Set by the EXAMPLE_TAG_ID constant in wp-config.php.' ),
  *         )
  *     );
  */
@@ -77,12 +79,18 @@ final class NativeRenderer implements Renderer {
 	 *   `inherited`. Its accessible name is these words followed by the field's label, without
 	 *   "Required", so that two boxes with the same words are told apart. On screen it shows these
 	 *   words alone.
+	 * - `locked` (array): for each field that cannot be changed here, the words that say why, such
+	 *   as "Set by the EXAMPLE_TAG_ID constant in wp-config.php." Its control is disabled and shows
+	 *   its value, with the words beneath it and tied to it. It has no box to inherit and shows no
+	 *   inherited words, whatever `inheritable` and `inherited` hold. A select whose choices do not
+	 *   hold the value shows it as one more option. Pass the same array to `read()`.
 	 *
 	 * An entry of `errors`, `inherited` or `inheritable` that is blank counts as none.
 	 *
 	 * @param Schema              $schema The fields.
 	 * @param array<string,mixed> $args   As above.
-	 * @throws InvalidArgumentException When `name` has another form.
+	 * @throws InvalidArgumentException When `name` has another form, or `locked` is not an array of
+	 *                                  words by the name of a field of the schema, on any tab.
 	 */
 	public function render( Schema $schema, array $args = array() ): void {
 		$name        = self::name( $args );
@@ -90,6 +98,7 @@ final class NativeRenderer implements Renderer {
 		$errors      = self::strings( $args, 'errors' );
 		$inherited   = self::strings( $args, 'inherited' );
 		$inheritable = self::strings( $args, 'inheritable' );
+		$locked      = self::locked( $schema, $args );
 		$tab         = isset( $args['tab'] ) && is_string( $args['tab'] ) ? $args['tab'] : '';
 
 		$tab  = $schema->tab( $tab );
@@ -111,7 +120,8 @@ final class NativeRenderer implements Renderer {
 					array_key_exists( $field->name, $values ) ? $values[ $field->name ] : $field->default,
 					$errors[ $field->name ] ?? '',
 					$inherited[ $field->name ] ?? '',
-					$inheritable[ $field->name ] ?? ''
+					$inheritable[ $field->name ] ?? '',
+					$locked[ $field->name ] ?? ''
 				);
 			}
 
@@ -130,7 +140,7 @@ final class NativeRenderer implements Renderer {
 	 * and `tab` is null, so `Values::merge()` leaves what is stored as it was. For a schema without
 	 * tabs the field must be there and empty.
 	 *
-	 * The values hold every field of the tab, and nothing else: a key the schema does not name is
+	 * The values hold every field of the tab that is not locked, and nothing else: a key the schema does not name is
 	 * dropped, and a field the browser did not send, such as an unticked box, reads back as its
 	 * type's empty value. Each value is cleaned for its type:
 	 *
@@ -144,10 +154,13 @@ final class NativeRenderer implements Renderer {
 	 * - select, radio and pills: one of the field's choices, as a string. '' when it is none of them.
 	 * - multiselect: a list of the field's choices, in the order the schema gives them.
 	 *
-	 * `inherit` holds, for every field of the tab that `inheritable` lists, whether its box to
+	 * `inherit` holds, for every field of the tab that `inheritable` lists and `locked` does not, whether its box to
 	 * inherit was ticked. A box counts as ticked only when it is sent as the string `1`, the value
 	 * the renderer prints; anything else, `0` and '' included, is not ticked. A field it does not
 	 * list has no key there, whatever the submission holds.
+	 *
+	 * A locked field has no key in `values` or in `inherit`, whatever the submission holds, so
+	 * `Values::merge()` leaves what is stored for it as it was.
 	 *
 	 * `tab` is the id of the tab that was read, '' for a schema without tabs, and null when nothing
 	 * was read.
@@ -158,6 +171,8 @@ final class NativeRenderer implements Renderer {
 	 * - `inheritable` (array): the fields that can inherit, by name, with the box's label as
 	 *   `render()` takes it. Pass the same array to both. Only the keys are read here, and a key
 	 *   whose label is blank or not a string is left out, as `render()` leaves out its box.
+	 * - `locked` (array): the fields that cannot be changed, by name, with the words `render()`
+	 *   takes. Pass the same array to both.
 	 *
 	 * The tab is never an argument here.
 	 *
@@ -165,11 +180,13 @@ final class NativeRenderer implements Renderer {
 	 * @param array<mixed,mixed>  $data   The whole submission, unslashed, such as `wp_unslash( $_POST )`.
 	 * @param array<string,mixed> $args   As above.
 	 * @return array{tab: string|null, values: array<string,mixed>, inherit: array<string,bool>}
-	 * @throws InvalidArgumentException When `name` has another form.
+	 * @throws InvalidArgumentException When `name` has another form, or `locked` is one `render()`
+	 *                                  refuses, whatever the submission holds.
 	 */
 	public function read( Schema $schema, array $data, array $args = array() ): array {
 		$name        = self::name( $args );
 		$inheritable = self::strings( $args, 'inheritable' );
+		$locked      = self::locked( $schema, $args );
 		$submitted   = isset( $data[ $name ] ) && is_array( $data[ $name ] ) ? $data[ $name ] : array();
 		$tab         = isset( $submitted[ self::TAB ] ) && is_string( $submitted[ self::TAB ] ) ? $submitted[ self::TAB ] : null;
 
@@ -187,6 +204,10 @@ final class NativeRenderer implements Renderer {
 		$inherit = array();
 
 		foreach ( $schema->fields( $tab ) as $field ) {
+			if ( array_key_exists( $field->name, $locked ) ) {
+				continue;
+			}
+
 			$values[ $field->name ] = array_key_exists( $field->name, $submitted ) ? self::clean( $field, $submitted[ $field->name ] ) : $field->empty_value();
 
 			if ( array_key_exists( $field->name, $inheritable ) ) {
@@ -286,8 +307,15 @@ final class NativeRenderer implements Renderer {
 	 * @param string $error         The field's error in words, or ''.
 	 * @param string $inherited     Where an inherited value comes from, in words, or '' when it is not inherited.
 	 * @param string $inherit_label The label of the box that sets the field to inherit, or '' for no box.
+	 * @param string $locked        Why the field cannot be changed, in words, or '' when it can.
 	 */
-	private function row( Field $field, string $name, mixed $value, string $error, string $inherited, string $inherit_label ): string {
+	private function row( Field $field, string $name, mixed $value, string $error, string $inherited, string $inherit_label, string $locked ): string {
+		// A locked field inherits nothing a person could change here (decision 35 of the spec).
+		if ( '' !== $locked ) {
+			$inherited     = '';
+			$inherit_label = '';
+		}
+
 		$id          = self::id_prefix( $name ) . $field->name;
 		$input_name  = $name . '[' . $field->name . ']';
 		$group       = in_array( $field->type, array( 'multiselect', 'radio', 'pills' ), true );
@@ -298,6 +326,9 @@ final class NativeRenderer implements Renderer {
 		}
 		if ( '' !== $inherited ) {
 			$describedby[] = $id . '-inherited';
+		}
+		if ( '' !== $locked ) {
+			$describedby[] = $id . '-locked';
 		}
 		if ( '' !== $error ) {
 			$describedby[] = $id . '-error';
@@ -315,11 +346,15 @@ final class NativeRenderer implements Renderer {
 		if ( '' !== $inherited ) {
 			$classes[] = 'is-inherited';
 		}
+		if ( '' !== $locked ) {
+			$classes[] = 'is-locked';
+		}
 		if ( '' !== $error ) {
 			$classes[] = 'has-error';
 		}
 
 		$invalid  = '' !== $error ? array( 'aria-invalid' => 'true' ) : array();
+		$disabled = self::flag( 'disabled', '' !== $locked );
 		$required = $field->required ? array( 'aria-required' => 'true' ) : array();
 
 		if ( $group ) {
@@ -330,7 +365,7 @@ final class NativeRenderer implements Renderer {
 
 			$html  = '<fieldset' . self::attributes( $attributes ) . '>';
 			$html .= '<legend class="moodring-field__label">' . self::label_text( $field, $id ) . '</legend>';
-			$html .= '<div class="moodring-field__control">' . $this->choices( $field, $id, $input_name, $value, $invalid ) . '</div>';
+			$html .= '<div class="moodring-field__control">' . $this->choices( $field, $id, $input_name, $value, $disabled + $invalid ) . '</div>';
 		} elseif ( 'checkbox' === $field->type ) {
 			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
 			$html .= '<div class="moodring-field__control">';
@@ -341,14 +376,14 @@ final class NativeRenderer implements Renderer {
 					'id'    => $id,
 					'name'  => $input_name,
 					'value' => '1',
-				) + self::flag( 'checked', ! empty( $value ) ) + $aria + $invalid + $required
+				) + self::flag( 'checked', ! empty( $value ) ) + $disabled + $aria + $invalid + $required
 			) . '>';
 			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id ) . '</label>';
 			$html .= '</div>';
 		} else {
 			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
 			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id ) . '</label>';
-			$html .= '<div class="moodring-field__control">' . $this->control( $field, $id, $input_name, $value, $aria + $invalid + $required ) . '</div>';
+			$html .= '<div class="moodring-field__control">' . $this->control( $field, $id, $input_name, $value, $disabled + $aria + $invalid + $required ) . '</div>';
 		}
 
 		if ( '' !== $field->description ) {
@@ -357,6 +392,10 @@ final class NativeRenderer implements Renderer {
 
 		if ( '' !== $inherited ) {
 			$html .= '<p class="moodring-field__inherited" id="' . esc_attr( $id . '-inherited' ) . '">' . esc_html( $inherited ) . '</p>';
+		}
+
+		if ( '' !== $locked ) {
+			$html .= '<p class="moodring-field__locked" id="' . esc_attr( $id . '-locked' ) . '">' . esc_html( $locked ) . '</p>';
 		}
 
 		if ( '' !== $error ) {
@@ -405,13 +444,13 @@ final class NativeRenderer implements Renderer {
 	/**
 	 * Builds a control that takes one label: toggle, text, textarea, number and select.
 	 *
-	 * @param Field                $field      The field.
-	 * @param string               $id         The control's id.
-	 * @param string               $input_name The name it is submitted under.
-	 * @param mixed                $value      The value to show.
-	 * @param array<string,string> $aria       Its ARIA attributes.
+	 * @param Field                     $field      The field.
+	 * @param string                    $id         The control's id.
+	 * @param string                    $input_name The name it is submitted under.
+	 * @param mixed                     $value      The value to show.
+	 * @param array<string,string|true> $state      Its ARIA attributes, and `disabled` when it is locked.
 	 */
-	private function control( Field $field, string $id, string $input_name, mixed $value, array $aria ): string {
+	private function control( Field $field, string $id, string $input_name, mixed $value, array $state ): string {
 		$base = array(
 			'id'   => $id,
 			'name' => $input_name,
@@ -425,12 +464,12 @@ final class NativeRenderer implements Renderer {
 						'type'  => 'checkbox',
 						'role'  => 'switch',
 						'class' => 'moodring-toggle',
-					) + $base + array( 'value' => '1' ) + self::flag( 'checked', ! empty( $value ) ) + $aria
+					) + $base + array( 'value' => '1' ) + self::flag( 'checked', ! empty( $value ) ) + $state
 				) . '>';
 
 			case 'textarea':
 				return '<textarea' . self::attributes(
-					array( 'class' => 'moodring-textarea' ) + $base + array( 'rows' => '4' ) + self::optional( 'placeholder', $field->placeholder ) + $aria
+					array( 'class' => 'moodring-textarea' ) + $base + array( 'rows' => '4' ) + self::optional( 'placeholder', $field->placeholder ) + $state
 				) . '>' . esc_textarea( $text ) . '</textarea>';
 
 			case 'number':
@@ -444,13 +483,20 @@ final class NativeRenderer implements Renderer {
 					+ self::optional( 'max', null === $field->max ? '' : (string) $field->max )
 					+ array( 'step' => null === $field->step ? 'any' : (string) $field->step )
 					+ self::optional( 'placeholder', $field->placeholder )
-					+ $aria
+					+ $state
 				) . '>';
 
 			case 'select':
-				$html = '<select' . self::attributes( array( 'class' => 'moodring-select' ) + $base + $aria ) . '>';
-				foreach ( $field->options() as $option => $label ) {
-					$html .= '<option' . self::attributes( array( 'value' => (string) $option ) + self::flag( 'selected', (string) $option === $text ) ) . '>' . esc_html( $label ) . '</option>';
+				$html = '<select' . self::attributes( array( 'class' => 'moodring-select' ) + $base + $state ) . '>';
+
+				// A locked select must not show its first choice in place of a value it does not offer.
+				$options = $field->options();
+				if ( isset( $state['disabled'] ) && ! array_key_exists( $text, $options ) ) {
+					$options = array( $text => $text ) + $options;
+				}
+
+				foreach ( $options as $option => $label ) {
+					$html .= '<option' . self::attributes( array( 'value' => (string) $option ) + self::flag( 'selected', (string) $option === $text ) ) . '>' . esc_html( (string) $label ) . '</option>';
 				}
 				return $html . '</select>';
 
@@ -459,7 +505,7 @@ final class NativeRenderer implements Renderer {
 					array(
 						'type'  => 'text',
 						'class' => 'moodring-input',
-					) + $base + array( 'value' => $text ) + self::optional( 'placeholder', $field->placeholder ) + $aria
+					) + $base + array( 'value' => $text ) + self::optional( 'placeholder', $field->placeholder ) + $state
 				) . '>';
 		}
 	}
@@ -469,13 +515,13 @@ final class NativeRenderer implements Renderer {
 	 * A choice with no words to show, whose label and value are both blank, is left out (settled on
 	 * issue 34 of the mood-ring repository).
 	 *
-	 * @param Field                $field      The field.
-	 * @param string               $id         The field's id. Each choice adds its place to it.
-	 * @param string               $input_name The name the field is submitted under.
-	 * @param mixed                $value      The value to show.
-	 * @param array<string,string> $invalid    `aria-invalid` when the field has an error.
+	 * @param Field                     $field      The field.
+	 * @param string                    $id         The field's id. Each choice adds its place to it.
+	 * @param string                    $input_name The name the field is submitted under.
+	 * @param mixed                     $value      The value to show.
+	 * @param array<string,string|true> $state      `aria-invalid` when the field has an error, and `disabled` when it is locked.
 	 */
-	private function choices( Field $field, string $id, string $input_name, mixed $value, array $invalid ): string {
+	private function choices( Field $field, string $id, string $input_name, mixed $value, array $state ): string {
 		$multiple = 'multiselect' === $field->type;
 		$pills    = 'pills' === $field->type;
 		$current  = $multiple
@@ -501,7 +547,7 @@ final class NativeRenderer implements Renderer {
 					'id'    => $choice_id,
 					'name'  => $multiple ? $input_name . '[]' : $input_name,
 					'value' => $option,
-				) + self::flag( 'checked', in_array( $option, $current, true ) ) + $invalid
+				) + self::flag( 'checked', in_array( $option, $current, true ) ) + $state
 			) . '>';
 
 			if ( $pills ) {
@@ -595,6 +641,47 @@ final class NativeRenderer implements Renderer {
 	 */
 	private static function strings( array $args, string $key ): array {
 		return array_filter( self::map( $args, $key ), static fn( $value ): bool => is_string( $value ) && ! Markup::blank( $value ) );
+	}
+
+	/**
+	 * Reads and checks the `locked` argument. The product writes it in its code, so what is wrong
+	 * throws, and a lock never falls away silently (decision 35 of the spec).
+	 *
+	 * @param Schema              $schema The fields.
+	 * @param array<string,mixed> $args   The arguments.
+	 * @return array<array-key,string>
+	 * @throws InvalidArgumentException When it is not words by the name of a field of the schema.
+	 */
+	private static function locked( Schema $schema, array $args ): array {
+		if ( ! array_key_exists( 'locked', $args ) ) {
+			return array();
+		}
+
+		if ( ! is_array( $args['locked'] ) ) {
+			throw new InvalidArgumentException( '"locked" must be an array of field names and the words that say why each is locked.' );
+		}
+
+		$fields = array();
+		foreach ( $schema->has_tabs() ? array_keys( $schema->tabs() ) : array( '' ) as $tab ) {
+			foreach ( $schema->fields( (string) $tab ) as $field ) {
+				$fields[ $field->name ] = true;
+			}
+		}
+
+		$locked = array();
+		foreach ( $args['locked'] as $name => $words ) {
+			if ( ! isset( $fields[ $name ] ) ) {
+				throw new InvalidArgumentException( sprintf( '"locked" names "%s", which is not a field of the schema.', esc_html( (string) $name ) ) );
+			}
+
+			if ( ! is_string( $words ) || Markup::blank( $words ) ) {
+				throw new InvalidArgumentException( sprintf( '"locked" needs words that say why field "%s" is locked.', esc_html( (string) $name ) ) );
+			}
+
+			$locked[ $name ] = $words;
+		}
+
+		return $locked;
 	}
 
 	/**
