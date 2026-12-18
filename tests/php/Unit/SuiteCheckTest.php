@@ -66,8 +66,9 @@ final class SuiteCheckTest extends TestCase {
 
 	/**
 	 * A folder of tests that holds each kind the check must count: plain tests, named and numbered
-	 * data sets, a skipped test, a folder inside the folder, and tests a class takes from an
-	 * abstract class and from a trait.
+	 * data sets, a skipped test and a folder inside the folder. GammaTest extends an abstract class
+	 * and uses a trait that hold helpers and no tests, which is allowed: tests are not handed down
+	 * (#18, Settled after the second review, 2).
 	 *
 	 * @return array<string, string> Each file's contents, by its path in the folder.
 	 */
@@ -91,18 +92,18 @@ final class SuiteCheckTest extends TestCase {
 }
 ',
 			'Shared/Base.php'     => $head . 'abstract class Base extends TestCase {
-	public function test_inherited(): void { $this->assertTrue( true ); }
+	protected function base_helper(): bool { return true; }
 }
 ',
 			'Shared/Borrowed.php' => "<?php\nnamespace MoodRingFixture;\n" . 'trait Borrowed {
-	public function test_from_trait(): void { $this->assertTrue( true ); }
+	public function trait_helper(): bool { return true; }
 }
 ',
 			'GammaTest.php'       => $head . 'require_once __DIR__ . "/Shared/Base.php";
 require_once __DIR__ . "/Shared/Borrowed.php";
 final class GammaTest extends Base {
 	use Borrowed;
-	public function test_gamma(): void { $this->assertTrue( true ); }
+	public function test_gamma(): void { $this->assertTrue( $this->base_helper() && $this->trait_helper() ); }
 }
 ',
 		);
@@ -209,7 +210,7 @@ final class GammaTest extends Base {
 	 * @return list<string> Each as "Class::method <data set> <what>", sorted.
 	 */
 	private static function named( string $output ): array {
-		preg_match_all( '/(?:[\w\\\\]*\\\\)?(\w+)::(\w+)( "[^"]*"| #\d+)? (did not run|failed|raised an error)\./', $output, $found, PREG_SET_ORDER );
+		preg_match_all( '/(?:[\w\\\\]*\\\\)?(\w+)::(\w+)( "[^"]*"| #\d+)? (did not run|failed|raised an error|is a test in a class that is not final|is a test in a trait)\./', $output, $found, PREG_SET_ORDER );
 		$named = array();
 		foreach ( $found as $one ) {
 			$named[] = trim( $one[1] . '::' . $one[2] . ( $one[3] ?? '' ) ) . ' ' . $one[4];
@@ -233,9 +234,27 @@ final class GammaTest extends Base {
 	}
 
 	/**
+	 * Asserts that the check failed, named exactly the given tests, and printed nothing else that is
+	 * wrong but the given other lines: every line it lists is read, so a line nobody expected fails.
+	 *
+	 * @param array{0: int, 1: string} $result What the check returned.
+	 * @param array<int, string>       $named  Each test it must name, as named() gives them.
+	 * @param array<int, string>       $others Each other line it must print, as the end of that line.
+	 */
+	private function assertFailsWithExactly( array $result, array $named, array $others = array() ): void {
+		$this->assertFailsNaming( $result, $named );
+		preg_match_all( '/^- (.*)$/m', $result[1], $lines );
+		$this->assertCount( count( $named ) + count( $others ), $lines[1], "The check lists each wrong thing once, and nothing else. It printed:\n" . $result[1] );
+		foreach ( $others as $other ) {
+			$found = array_filter( $lines[1], static fn ( string $line ): bool => str_ends_with( $line, $other ) );
+			$this->assertCount( 1, $found, $other . " is listed once. It printed:\n" . $result[1] );
+		}
+	}
+
+	/**
 	 * A log in which every test in the folder ran and passed passes: a skipped test counts as
-	 * run, and a test a class takes from an abstract class or a trait counts as run when the class
-	 * ran it (PR #40, Choices).
+	 * run, and a final class may extend an abstract class and use a trait that declare no tests
+	 * (PR #40, Choices. #18, Settled after the second review, 2).
 	 */
 	public function test_a_log_in_which_every_test_ran_and_passed_passes(): void {
 		$folder         = $this->folder( self::passing() );
@@ -263,38 +282,6 @@ final class GammaTest extends Base {
 		$log    = $this->run_phpunit( $folder );
 		$this->remove_from( $log, '//testsuite[contains(@name, "BetaTest")]' );
 		$this->assertFailsNaming( $this->check( array( $log, $folder ) ), array( 'BetaTest::test_nested did not run' ) );
-	}
-
-	/**
-	 * A test from a trait or an abstract class that no class ran fails the check.
-	 */
-	public function test_a_test_from_a_trait_or_an_abstract_class_that_no_class_ran_fails(): void {
-		$folder = $this->folder( self::passing() );
-		$log    = $this->run_phpunit( $folder );
-		$this->remove_from( $log, '//testcase[@name="test_from_trait"]' );
-		[ $code, $out ] = $this->check( array( $log, $folder ) );
-		$this->assertSame( 1, $code, $out );
-		$this->assertStringContainsString( '::test_from_trait did not run.', $out );
-
-		$log = $this->run_phpunit( $folder );
-		$this->remove_from( $log, '//testcase[@name="test_inherited"]' );
-		[ $code, $out ] = $this->check( array( $log, $folder ) );
-		$this->assertSame( 1, $code, $out );
-		$this->assertStringContainsString( '::test_inherited did not run.', $out );
-	}
-
-	/**
-	 * A test in a trait or an abstract class that no class takes, so that nothing ran a test of
-	 * its name, fails the check and is named (PR #40, Choices).
-	 */
-	public function test_a_test_in_a_trait_or_an_abstract_class_no_class_takes_fails(): void {
-		$folder = $this->folder(
-			self::passing() + array(
-				'Shared/Orphan.php' => "<?php\nnamespace MoodRingFixture;\ntrait Orphan {\n\tpublic function test_orphan(): void {}\n}\n",
-				'Shared/Lonely.php' => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\nabstract class Lonely extends TestCase {\n\tpublic function test_lonely(): void {}\n}\n",
-			)
-		);
-		$this->assertFailsNaming( $this->check( array( $this->run_phpunit( $folder ), $folder ) ), array( 'Orphan::test_orphan did not run', 'Lonely::test_lonely did not run' ) );
 	}
 
 	/**
@@ -687,31 +674,41 @@ final class GammaTest extends Base {
 	}
 
 	/**
-	 * A data set that was left out is named by the whole of its name, " with data set " and all, as
-	 * PR #40 gives the message: `Class::method "name" did not run. Other data sets of the test did.`
-	 * (#18, Settled after the first review, 4).
+	 * A data set that was left out fails the check, and is named as PHPUnit's list writes it: with
+	 * " with data set " taken out of its name wherever a space stands on each side of those words
+	 * (#18, Settled after the second review, 1). The message is
+	 * `Class::method "name" did not run. Other data sets of the test did.`
 	 */
-	public function test_a_data_set_left_out_is_named_by_the_whole_of_its_name(): void {
+	public function test_a_data_set_left_out_is_named_as_phpunit_s_list_writes_it(): void {
+		$as_listed = array(
+			'middle' => 'a rowin it',
+			'twice'  => 'rowsandagain',
+			'start'  => 'with data set at the start',
+			'end'    => 'one more with data set',
+			'number' => 'looks#1',
+		);
+		$this->assertSame( array_keys( self::odd_names() ), array_keys( $as_listed ) );
+
 		$folder = $this->names_folder();
 		$log    = $this->run_phpunit( $folder );
-		foreach ( self::odd_names() as $name ) {
+		foreach ( self::odd_names() as $key => $name ) {
 			copy( $log, $this->scratch . '/one.xml' );
 			$this->remove_from( $this->scratch . '/one.xml', '//testcase[@name=\'test_names with data set "' . $name . '"\']' );
 			$result = $this->check( array( $this->scratch . '/one.xml', $folder ) );
-			$this->assertFailsNaming( $result, array( 'NamesTest::test_names "' . $name . '" did not run' ) );
-			$this->assertStringContainsString( 'NamesTest::test_names "' . $name . '" did not run. Other data sets of the test did.', $result[1] );
+			$this->assertFailsWithExactly( $result, array( 'NamesTest::test_names "' . $as_listed[ $key ] . '" did not run' ) );
+			$this->assertStringContainsString( 'NamesTest::test_names "' . $as_listed[ $key ] . '" did not run. Other data sets of the test did.', $result[1] );
 		}
 	}
 
 	/**
 	 * Tests the source reads past what PHP may hold between a test and the one before it: braces in
-	 * strings, in a heredoc and in comments, a second class in one file, and a method that returns
+	 * strings in each of PHP's three forms, `"{$x}"`, `"${x}"` and a heredoc, braces in comments, a second class in one file, and a method that returns
 	 * by reference. In a file PHPUnit passes over, each test is named (#18, Settled after the first
-	 * review, 6; review of #40, follow-up 3).
+	 * review, 6; review of #40, follow-up 3; second review of #40, follow-up 1).
 	 */
 	public function test_the_source_is_read_past_braces_in_strings_a_second_class_and_a_reference(): void {
 		$files  = array(
-			'BraceTests.php' => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n" . 'final class BraceTests extends TestCase {
+			'BraceTests.php'  => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n" . 'final class BraceTests extends TestCase {
 	public function test_before(): void { $this->assertTrue( true ); }
 	public function helper( string $x ): string { return "{$x}" . "}" . \'}\' . "{" . \'{\'; }
 	public function test_after_interpolation(): void { $this->assertTrue( true ); }
@@ -731,6 +728,12 @@ final class SecondTests extends TestCase {
 	public function test_in_the_second_class(): void { $this->assertTrue( true ); }
 }
 ',
+			'DollarTests.php' => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n" . 'final class DollarTests extends TestCase {
+	public function test_before(): void { $this->assertTrue( true ); }
+	public function helper( string $x ): string { return "${x}" . "}"; }
+	public function test_after(): void { $this->assertTrue( true ); }
+}
+',
 		);
 		$folder = $this->folder( self::passing() + $files );
 		$this->assertFailsNaming(
@@ -743,6 +746,8 @@ final class SecondTests extends TestCase {
 				'BraceTests::test_by_reference did not run',
 				'BraceTests::test_last did not run',
 				'SecondTests::test_in_the_second_class did not run',
+				'DollarTests::test_before did not run',
+				'DollarTests::test_after did not run',
 			)
 		);
 	}
@@ -766,35 +771,6 @@ final class SecondTests extends TestCase {
 	}
 
 	/**
-	 * A test that a trait or an abstract class gives to two classes must run in each of them: when
-	 * it ran in one and not the other, the check fails and names the class that did not run it,
-	 * and only that one (#18, Settled after the first review, 6).
-	 */
-	public function test_a_shared_test_must_run_in_each_class_that_takes_it(): void {
-		$head   = "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n";
-		$folder = $this->folder(
-			self::passing() + array(
-				'Shared/Common.php'  => "<?php\nnamespace MoodRingFixture;\ntrait Common {\n\tpublic function test_shared(): void { \$this->assertTrue( true ); }\n}\n",
-				'Shared/Parent.php'  => $head . "abstract class Elder extends TestCase {\n\tpublic function test_handed_down(): void { \$this->assertTrue( true ); }\n}\n",
-				'OneTest.php'        => $head . "require_once __DIR__ . '/Shared/Common.php';\nrequire_once __DIR__ . '/Shared/Parent.php';\nfinal class OneTest extends Elder {\n\tuse Common;\n\tpublic function test_one_own(): void { \$this->assertTrue( true ); }\n}\n",
-				'Nested/TwoTest.php' => $head . "require_once dirname( __DIR__ ) . '/Shared/Common.php';\nrequire_once dirname( __DIR__ ) . '/Shared/Parent.php';\nfinal class TwoTest extends Elder {\n\tuse Common;\n\tpublic function test_two_own(): void { \$this->assertTrue( true ); }\n}\n",
-			)
-		);
-		$log    = $this->run_phpunit( $folder );
-
-		[ $code, $out ] = $this->check( array( $log, $folder ) );
-		$this->assertSame( 0, $code, 'Both classes ran both shared tests: ' . $out );
-
-		foreach ( array( 'test_shared', 'test_handed_down' ) as $test ) {
-			foreach ( array( 'OneTest', 'TwoTest' ) as $class ) {
-				copy( $log, $this->scratch . '/one.xml' );
-				$this->remove_from( $this->scratch . '/one.xml', '//testsuite[contains(@name, "' . $class . '")]/testcase[@name="' . $test . '"]' );
-				$this->assertFailsNaming( $this->check( array( $this->scratch . '/one.xml', $folder ) ), array( $class . '::' . $test . ' did not run' ) );
-			}
-		}
-	}
-
-	/**
 	 * When PHPUnit cannot list the tests, the check fails, though the log is new and every test in
 	 * it passed: a file the tests load stopped loading after the run (#18, Settled after the first
 	 * review, 6; review of #40, follow-up 3).
@@ -811,6 +787,208 @@ final class SecondTests extends TestCase {
 		touch( $log, time() );
 		[ $code, $out ] = $this->check( array( $log, $folder ) );
 		$this->assertSame( 1, $code, "A list PHPUnit cannot make fails the check. It printed:\n" . $out );
+	}
+
+	/**
+	 * The start of a fixture file: its namespace and TestCase.
+	 */
+	private static function head(): string {
+		return "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n";
+	}
+
+	/**
+	 * A class that declares a test and is not final fails the check, though PHPUnit ran the test
+	 * and it passed. So does an abstract class, which is not final either, whether or not a class
+	 * extends it, and wherever the file stands. The test is named with the words PR #40 gives:
+	 * `Class::method is a test in a class that is not final. Tests are not handed down, so make the
+	 * class final.` (#18, Settled after the second review, 2).
+	 */
+	public function test_a_test_in_a_class_that_is_not_final_fails_though_it_ran(): void {
+		$head  = self::head();
+		$cases = array(
+			'a plain class'                               => array( 'OpenTest.php' => $head . "class OpenTest extends TestCase {\n\tpublic function test_open(): void { \$this->assertTrue( true ); }\n}\n" ),
+			'a plain class in a folder inside the folder' => array( 'Deep/Down/OpenTest.php' => $head . "class OpenTest extends TestCase {\n\tpublic function test_open(): void { \$this->assertTrue( true ); }\n}\n" ),
+			'a class whose test method is final'          => array( 'OpenTest.php' => $head . "class OpenTest extends TestCase {\n\tfinal public function test_open(): void { \$this->assertTrue( true ); }\n}\n" ),
+			'a class with "final" in a comment before it' => array( 'OpenTest.php' => $head . "/* final */ class OpenTest extends TestCase {\n\tpublic function test_open(): void { \$this->assertTrue( true ); }\n}\n" ),
+			'a class beside a final one in the same file' => array( 'OpenTest.php' => $head . "final class OpenTest extends TestCase {\n\tpublic function test_closed(): void { \$this->assertTrue( true ); }\n}\nclass OpenTestToo extends TestCase {\n\tpublic function test_open(): void { \$this->assertTrue( true ); }\n}\n" ),
+			'an abstract class no class extends'          => array( 'Shared/Lonely.php' => $head . "abstract class Lonely extends TestCase {\n\tpublic function test_open(): void {}\n}\n" ),
+			'an abstract class a final class extends'     => array(
+				'Shared/Elder.php' => $head . "abstract class Elder extends TestCase {\n\tpublic function test_open(): void { \$this->assertTrue( true ); }\n}\n",
+				'HeirTest.php'     => $head . "require_once __DIR__ . '/Shared/Elder.php';\nfinal class HeirTest extends Elder {\n\tpublic function test_heir(): void { \$this->assertTrue( true ); }\n}\n",
+			),
+		);
+		$names = array(
+			'a plain class'                               => 'OpenTest',
+			'a plain class in a folder inside the folder' => 'OpenTest',
+			'a class whose test method is final'          => 'OpenTest',
+			'a class with "final" in a comment before it' => 'OpenTest',
+			'a class beside a final one in the same file' => 'OpenTestToo',
+			'an abstract class no class extends'          => 'Lonely',
+			'an abstract class a final class extends'     => 'Elder',
+		);
+		foreach ( $cases as $about => $files ) {
+			exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
+			$folder = $this->folder( self::passing() + $files );
+			$result = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+			$this->assertSame( 1, $result[0], $about . ' fails: ' . $result[1] );
+			$this->assertStringContainsString( $names[ $about ] . '::test_open is a test in a class that is not final. Tests are not handed down, so make the class final.', $result[1], $about . ' is named.' );
+			if ( 'a class beside a final one in the same file' !== $about ) {
+				$this->assertFailsWithExactly( $result, array( $names[ $about ] . '::test_open is a test in a class that is not final' ) );
+			}
+		}
+	}
+
+	/**
+	 * A test declared in a trait fails the check, though the final class that uses it ran it and
+	 * it passed, whether the trait has a file of its own or shares the class's `*Test.php` file, and
+	 * so does one in a trait no class uses. The test is named with the words PR #40
+	 * gives: `Trait::method is a test in a trait. Tests are not handed down, so share it with a data
+	 * provider.` (#18, Settled after the second review, 2).
+	 */
+	public function test_a_test_in_a_trait_fails_though_a_class_ran_it(): void {
+		$head   = self::head();
+		$folder = $this->folder(
+			self::passing() + array(
+				'Shared/Common.php' => "<?php\nnamespace MoodRingFixture;\ntrait Common {\n\tpublic function test_shared(): void { \$this->assertTrue( true ); }\n}\n",
+				'Shared/Orphan.php' => "<?php\nnamespace MoodRingFixture;\ntrait Orphan {\n\tpublic function test_orphan(): void {}\n}\n",
+				'OneTest.php'       => $head . "require_once __DIR__ . '/Shared/Common.php';\nfinal class OneTest extends TestCase {\n\tuse Common;\n\tpublic function test_one_own(): void { \$this->assertTrue( true ); }\n}\n",
+				'InlineTest.php'    => $head . "trait Inline {\n\tpublic function test_inline(): void { \$this->assertTrue( true ); }\n}\nfinal class InlineTest extends TestCase {\n\tuse Inline;\n\tpublic function test_inline_own(): void { \$this->assertTrue( true ); }\n}\n",
+			)
+		);
+		$result = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'Common::test_shared is a test in a trait', 'Orphan::test_orphan is a test in a trait', 'Inline::test_inline is a test in a trait' ) );
+		$this->assertStringContainsString( 'Common::test_shared is a test in a trait. Tests are not handed down, so share it with a data provider.', $result[1] );
+	}
+
+	/**
+	 * Tests are not handed down: a class has only the tests it declares. In the review's case, the
+	 * abstract class and the trait are refused, and a `*Test.php` file whose final class takes every
+	 * test it has and declares none "has no tests", though PHPUnit ran what it took and all passed.
+	 * Where that class is in a file PHPUnit passes over, the abstract class and the trait are still
+	 * refused. A final class that extends a plain class with tests is read the same way (#18, Settled
+	 * after the second review, 2; second review of #40, finding 2).
+	 */
+	public function test_tests_are_not_handed_down_so_a_class_that_declares_none_has_none(): void {
+		$head    = self::head();
+		$shared  = array(
+			'Shared/Common.php' => "<?php\nnamespace MoodRingFixture;\ntrait Common {\n\tpublic function test_shared(): void { \$this->assertTrue( true ); }\n}\n",
+			'Shared/Parent.php' => $head . "abstract class Elder extends TestCase {\n\tpublic function test_handed_down(): void { \$this->assertTrue( true ); }\n}\n",
+			'OneTest.php'       => $head . "require_once __DIR__ . '/Shared/Common.php';\nrequire_once __DIR__ . '/Shared/Parent.php';\nfinal class OneTest extends Elder {\n\tuse Common;\n\tpublic function test_one_own(): void { \$this->assertTrue( true ); }\n}\n",
+		);
+		$taker   = "require_once __DIR__ . '/Shared/Common.php';\nrequire_once __DIR__ . '/Shared/Parent.php';\nfinal class %s extends Elder {\n\tuse Common;\n}\n";
+		$refused = array( 'Elder::test_handed_down is a test in a class that is not final', 'Common::test_shared is a test in a trait' );
+
+		$folder = $this->folder( self::passing() + $shared + array( 'TwoTest.php' => $head . sprintf( $taker, 'TwoTest' ) ) );
+		$log    = $this->run_phpunit( $folder );
+		$this->assertStringContainsString( 'TwoTest', (string) file_get_contents( $log ), 'PHPUnit ran what TwoTest took.' );
+		$result = $this->check( array( $log, $folder ) );
+		$this->assertFailsWithExactly( $result, $refused, array( '/TwoTest.php has no tests.' ) );
+
+		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
+		$folder = $this->folder( self::passing() + $shared + array( 'TwoTests.php' => $head . sprintf( $taker, 'TwoTests' ) ) );
+		$this->assertFailsWithExactly( $this->check( array( $this->run_phpunit( $folder ), $folder ) ), $refused );
+
+		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
+		$folder = $this->folder(
+			self::passing() + array(
+				'Shared/Plain.php' => $head . "class Plain extends TestCase {\n\tpublic function test_plain(): void { \$this->assertTrue( true ); }\n}\n",
+				'ChildTest.php'    => $head . "require_once __DIR__ . '/Shared/Plain.php';\nfinal class ChildTest extends Plain {}\n",
+			)
+		);
+		$result = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'Plain::test_plain is a test in a class that is not final' ), array( '/ChildTest.php has no tests.' ) );
+	}
+
+	/**
+	 * Tests that two classes share take a data provider: two final classes, each declaring its own
+	 * test with a provider from a trait that declares no test, pass. Each data set must run in each
+	 * class: one left out of one class fails the check and is named in that class alone (#18,
+	 * Settled after the second review, 2).
+	 */
+	public function test_tests_two_classes_share_take_a_data_provider_and_run_in_each(): void {
+		$head           = self::head();
+		$class          = "require_once %s . '/Shared/Rows.php';\nfinal class %s extends TestCase {\n\tuse Rows;\n\t/** @dataProvider rows */\n\tpublic function test_row( string \$r ): void { \$this->assertNotSame( '', \$r ); }\n}\n";
+		$folder         = $this->folder(
+			self::passing() + array(
+				'Shared/Rows.php'    => "<?php\nnamespace MoodRingFixture;\ntrait Rows {\n\tpublic static function rows(): array { return array( 'first' => array( 'a' ), 'second' => array( 'b' ) ); }\n}\n",
+				'OneTest.php'        => $head . sprintf( $class, '__DIR__', 'OneTest' ),
+				'Nested/TwoTest.php' => $head . sprintf( $class, 'dirname( __DIR__ )', 'TwoTest' ),
+			)
+		);
+		$log            = $this->run_phpunit( $folder );
+		[ $code, $out ] = $this->check( array( $log, $folder ) );
+		$this->assertSame( 0, $code, 'Both classes ran both data sets: ' . $out );
+		$this->assertSame( array(), self::named( $out ), $out );
+
+		foreach ( array( 'OneTest', 'TwoTest' ) as $which ) {
+			copy( $log, $this->scratch . '/one.xml' );
+			$this->remove_from( $this->scratch . '/one.xml', '//testsuite[contains(@name, "' . $which . '")]//testcase[@name=\'test_row with data set "second"\']' );
+			$this->assertFailsWithExactly( $this->check( array( $this->scratch . '/one.xml', $folder ) ), array( $which . '::test_row "second" did not run' ) );
+		}
+	}
+
+	/**
+	 * A test counts as run only in the class that declares it: a test of the same name that ran in
+	 * another class does not stand in for it. So DeltaTests::test_one, in a file PHPUnit passes over,
+	 * fails the check though AlphaTest::test_one ran, and in two classes PHPUnit reads, the one whose
+	 * test did not run is named alone (#18, Settled after the second review, 2 and 3; second review
+	 * of #40, finding 3).
+	 */
+	public function test_a_test_counts_as_run_only_in_the_class_that_declares_it(): void {
+		$head   = self::head();
+		$folder = $this->folder(
+			self::passing() + array(
+				'DeltaTests.php' => $head . "final class DeltaTests extends TestCase {\n\tpublic function test_one(): void { \$this->assertTrue( true ); }\n}\n",
+			)
+		);
+		$this->assertFailsWithExactly( $this->check( array( $this->run_phpunit( $folder ), $folder ) ), array( 'DeltaTests::test_one did not run' ) );
+
+		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
+		$same   = "final class %s extends TestCase {\n\tpublic function test_same(): void { \$this->assertTrue( true ); }\n}\n";
+		$folder = $this->folder(
+			self::passing() + array(
+				'OneTest.php'        => $head . sprintf( $same, 'OneTest' ),
+				'Nested/TwoTest.php' => $head . sprintf( $same, 'TwoTest' ),
+			)
+		);
+		$log    = $this->run_phpunit( $folder );
+		foreach ( array( 'OneTest', 'TwoTest' ) as $which ) {
+			copy( $log, $this->scratch . '/one.xml' );
+			$this->remove_from( $this->scratch . '/one.xml', '//testsuite[contains(@name, "' . $which . '")]/testcase[@name="test_same"]' );
+			$this->assertFailsWithExactly( $this->check( array( $this->scratch . '/one.xml', $folder ) ), array( $which . '::test_same did not run' ) );
+		}
+	}
+
+	/**
+	 * `composer suite`, run with no arguments, holds the rule over tests/php/Unit: a class there that
+	 * declares a test and is not final fails it, and so does a trait there that declares one (#18,
+	 * Settled after the second review, 2).
+	 */
+	public function test_composer_suite_refuses_a_test_handed_down_in_tests_php_unit(): void {
+		$head  = self::head();
+		$cases = array(
+			'a class that is not final' => array( 'OpenTest.php' => $head . "class OpenTest extends TestCase {\n\tpublic function test_open(): void { \$this->assertTrue( true ); }\n}\n" ),
+			'a trait'                   => array(
+				'Shared/Common.php' => "<?php\nnamespace MoodRingFixture;\ntrait Common {\n\tpublic function test_open(): void { \$this->assertTrue( true ); }\n}\n",
+				'OneTest.php'       => $head . "require_once __DIR__ . '/Shared/Common.php';\nfinal class OneTest extends TestCase {\n\tuse Common;\n\tpublic function test_own(): void { \$this->assertTrue( true ); }\n}\n",
+			),
+		);
+		$names = array(
+			'a class that is not final' => 'OpenTest::test_open is a test in a class that is not final',
+			'a trait'                   => 'Common::test_open is a test in a trait',
+		);
+		foreach ( $cases as $about => $files ) {
+			exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/root' ) );
+			$root = $this->root_copy( self::passing() + $files );
+			$this->run_phpunit_in( $root, '.phpunit.suite.xml' );
+			$this->assertFailsWithExactly( $this->check_in( $root ), array( $names[ $about ] ) );
+		}
+
+		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/root' ) );
+		$root = $this->root_copy( self::passing() );
+		$this->run_phpunit_in( $root, '.phpunit.suite.xml' );
+		[ $code, $out ] = $this->check_in( $root );
+		$this->assertSame( 0, $code, 'With every test in a final class, it passes: ' . $out );
 	}
 
 	/**
@@ -941,5 +1119,6 @@ final class SecondTests extends TestCase {
 				$this->assertMatchesRegularExpression( '/\b' . preg_quote( basename( $file, '.php' ), '/' ) . '::test\w* did not run\./', $out, substr( $file, strlen( $unit ) + 1 ) . ' is read.' );
 			}
 		}
+		$this->assertStringNotContainsString( 'Tests are not handed down', $out, 'Every test in tests/php/Unit is in a final class, and none in a trait.' );
 	}
 }
