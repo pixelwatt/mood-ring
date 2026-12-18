@@ -559,6 +559,374 @@ final class GammaTest extends Base {
 	}
 
 	/**
+	 * A test is any method whose name starts with test, as PHPUnit reads it: a public
+	 * `testsomething()` that ran counts as run, and one that is not public, which PHPUnit does not
+	 * run, fails the check and is named, in a file PHPUnit reads (#18, Settled after the first
+	 * review, 1).
+	 */
+	public function test_a_test_whose_name_goes_on_in_a_lowercase_letter_is_a_test(): void {
+		$ran            = "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\nfinal class OkTest extends TestCase {\n\tpublic function testsomething(): void { \$this->assertTrue( true ); }\n\tpublic function testament(): void { \$this->assertTrue( true ); }\n\tpublic function test_visible(): void { \$this->assertTrue( true ); }\n}\n";
+		$folder         = $this->folder( self::passing() + array( 'OkTest.php' => $ran ) );
+		[ $code, $out ] = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+		$this->assertSame( 0, $code, 'Tests named testsomething and testament that ran pass: ' . $out );
+
+		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
+		$hidden = str_replace( 'public function testsomething', 'protected function testsomething', $ran );
+		$hidden = str_replace( 'public function testament', 'private function testament', $hidden );
+		$folder = $this->folder( self::passing() + array( 'OkTest.php' => $hidden ) );
+		$this->assertFailsNaming( $this->check( array( $this->run_phpunit( $folder ), $folder ) ), array( 'OkTest::testsomething did not run', 'OkTest::testament did not run' ) );
+	}
+
+	/**
+	 * A risky test, such as one that asserts nothing, fails the check, and is named as having
+	 * raised an error, the words PHPUnit's log gives it (#18, Settled after the first review, 3).
+	 */
+	public function test_a_risky_test_fails_and_is_named_as_raising_an_error(): void {
+		$folder = $this->folder(
+			self::passing() + array(
+				'RiskyTest.php' => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\nfinal class RiskyTest extends TestCase {\n\tpublic function test_fine(): void { \$this->assertTrue( true ); }\n\tpublic function test_asserts_nothing(): void {}\n}\n",
+			)
+		);
+		$result = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+		$this->assertFailsNaming( $result, array( 'RiskyTest::test_asserts_nothing raised an error' ) );
+		$this->assertStringContainsString( 'RiskyTest::test_asserts_nothing raised an error.', $result[1] );
+	}
+
+	/**
+	 * An incomplete test counts as run, as a skipped one does, whether it stands alone or is a data
+	 * set (#18, Settled after the first review, 3).
+	 */
+	public function test_an_incomplete_test_counts_as_run(): void {
+		$folder         = $this->folder(
+			self::passing() + array(
+				'UnfinishedTest.php' => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n" . 'final class UnfinishedTest extends TestCase {
+	public function test_later(): void { $this->markTestIncomplete( "Not written yet." ); }
+	/** @dataProvider rows */
+	public function test_rows( int $n ): void { if ( 2 === $n ) { $this->markTestIncomplete( "Not yet." ); } $this->assertSame( 1, $n ); }
+	public static function rows(): array { return array( "done" => array( 1 ), "undone" => array( 2 ) ); }
+}
+',
+			)
+		);
+		$log            = $this->run_phpunit( $folder );
+		[ $code, $out ] = $this->check( array( $log, $folder ) );
+		$this->assertSame( 0, $code, $out );
+		$this->assertSame( array(), self::named( $out ), $out );
+
+		$this->remove_from( $log, '//testcase[@name="test_later"]' );
+		$this->assertFailsNaming( $this->check( array( $log, $folder ) ), array( 'UnfinishedTest::test_later did not run' ) );
+	}
+
+	/**
+	 * The data sets whose names hold " with data set ", where it stands in the name, once or twice.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function odd_names(): array {
+		return array(
+			'middle' => 'a row with data set in it',
+			'twice'  => 'rows with data set and with data set again',
+			'start'  => 'with data set at the start',
+			'end'    => 'one more with data set',
+			'number' => 'looks with data set #1',
+		);
+	}
+
+	/**
+	 * A folder whose NamesTest has a data set for each name in odd_names(), and a plain one. A data
+	 * set fails when the environment variable named for its key says "fail".
+	 *
+	 * @return string The folder.
+	 */
+	private function names_folder(): string {
+		$rows = '';
+		foreach ( self::odd_names() as $key => $name ) {
+			$rows .= '"' . $name . '" => array( "' . $key . '" ), ';
+		}
+		$names = "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n" . 'final class NamesTest extends TestCase {
+	/** @dataProvider rows */
+	public function test_names( string $key ): void { $this->assertNotSame( "fail", getenv( "MOODRING_FIXTURE_" . strtoupper( $key ) ) ); }
+	public static function rows(): array { return array( "plain" => array( "plain" ), ' . $rows . ' ); }
+}
+';
+		return $this->folder( self::passing() + array( 'NamesTest.php' => $names ) );
+	}
+
+	/**
+	 * A data set's name may hold any words, " with data set " among them: when every data set ran,
+	 * the check passes, and when one of them was left out, it fails and names the test. When one
+	 * failed, it is named by the whole of its name, as PHPUnit wrote it (#18, Settled after the
+	 * first review, 4).
+	 */
+	public function test_a_data_set_whose_name_holds_with_data_set_counts_as_run(): void {
+		$folder = $this->names_folder();
+		$log    = $this->run_phpunit( $folder );
+
+		[ $code, $out ] = $this->check( array( $log, $folder ) );
+		$this->assertSame( 0, $code, 'Every data set ran: ' . $out );
+		$this->assertSame( array(), self::named( $out ), $out );
+
+		foreach ( self::odd_names() as $name ) {
+			copy( $log, $this->scratch . '/one.xml' );
+			$this->remove_from( $this->scratch . '/one.xml', '//testcase[@name=\'test_names with data set "' . $name . '"\']' );
+			[ $code, $out ] = $this->check( array( $this->scratch . '/one.xml', $folder ) );
+			$this->assertSame( 1, $code, 'The data set "' . $name . '" was left out: ' . $out );
+			$named = self::named( $out );
+			$this->assertCount( 1, $named, $out );
+			$this->assertMatchesRegularExpression( '/^NamesTest::test_names "[^"]*" did not run$/', $named[0], $out );
+		}
+
+		foreach ( self::odd_names() as $key => $name ) {
+			putenv( 'MOODRING_FIXTURE_' . strtoupper( $key ) . '=fail' );
+			try {
+				$this->assertFailsNaming( $this->check( array( $this->run_phpunit( $folder ), $folder ) ), array( 'NamesTest::test_names "' . $name . '" failed' ) );
+			} finally {
+				putenv( 'MOODRING_FIXTURE_' . strtoupper( $key ) );
+			}
+		}
+	}
+
+	/**
+	 * A data set that was left out is named by the whole of its name, " with data set " and all, as
+	 * PR #40 gives the message: `Class::method "name" did not run. Other data sets of the test did.`
+	 * (#18, Settled after the first review, 4).
+	 */
+	public function test_a_data_set_left_out_is_named_by_the_whole_of_its_name(): void {
+		$folder = $this->names_folder();
+		$log    = $this->run_phpunit( $folder );
+		foreach ( self::odd_names() as $name ) {
+			copy( $log, $this->scratch . '/one.xml' );
+			$this->remove_from( $this->scratch . '/one.xml', '//testcase[@name=\'test_names with data set "' . $name . '"\']' );
+			$result = $this->check( array( $this->scratch . '/one.xml', $folder ) );
+			$this->assertFailsNaming( $result, array( 'NamesTest::test_names "' . $name . '" did not run' ) );
+			$this->assertStringContainsString( 'NamesTest::test_names "' . $name . '" did not run. Other data sets of the test did.', $result[1] );
+		}
+	}
+
+	/**
+	 * Tests the source reads past what PHP may hold between a test and the one before it: braces in
+	 * strings, in a heredoc and in comments, a second class in one file, and a method that returns
+	 * by reference. In a file PHPUnit passes over, each test is named (#18, Settled after the first
+	 * review, 6; review of #40, follow-up 3).
+	 */
+	public function test_the_source_is_read_past_braces_in_strings_a_second_class_and_a_reference(): void {
+		$files  = array(
+			'BraceTests.php' => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n" . 'final class BraceTests extends TestCase {
+	public function test_before(): void { $this->assertTrue( true ); }
+	public function helper( string $x ): string { return "{$x}" . "}" . \'}\' . "{" . \'{\'; }
+	public function test_after_interpolation(): void { $this->assertTrue( true ); }
+	// A closing brace in a comment: }
+	/* And an opening one: { */
+	public function test_after_comments(): void { $this->assertTrue( true ); }
+	public function words(): string {
+		return <<<TEXT
+} } {$this->name()} }
+TEXT;
+	}
+	public function test_after_a_heredoc(): void { $this->assertTrue( true ); }
+	public function &test_by_reference(): array { static $a = array(); return $a; }
+	public function test_last(): void { $this->assertTrue( true ); }
+}
+final class SecondTests extends TestCase {
+	public function test_in_the_second_class(): void { $this->assertTrue( true ); }
+}
+',
+		);
+		$folder = $this->folder( self::passing() + $files );
+		$this->assertFailsNaming(
+			$this->check( array( $this->run_phpunit( $folder ), $folder ) ),
+			array(
+				'BraceTests::test_before did not run',
+				'BraceTests::test_after_interpolation did not run',
+				'BraceTests::test_after_comments did not run',
+				'BraceTests::test_after_a_heredoc did not run',
+				'BraceTests::test_by_reference did not run',
+				'BraceTests::test_last did not run',
+				'SecondTests::test_in_the_second_class did not run',
+			)
+		);
+	}
+
+	/**
+	 * A method that returns by reference, in a file PHPUnit reads, runs and counts as run: the
+	 * check does not fail on it.
+	 */
+	public function test_a_test_that_returns_by_reference_and_ran_passes(): void {
+		$folder         = $this->folder(
+			self::passing() + array(
+				'RefTest.php' => "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\nfinal class RefTest extends TestCase {\n\tpublic function &test_by_reference(): array { static \$a = array(); \$this->assertTrue( true ); return \$a; }\n}\n",
+			)
+		);
+		$log            = $this->run_phpunit( $folder );
+		[ $code, $out ] = $this->check( array( $log, $folder ) );
+		$this->assertSame( 0, $code, $out );
+
+		$this->remove_from( $log, '//testcase[@name="test_by_reference"]' );
+		$this->assertFailsNaming( $this->check( array( $log, $folder ) ), array( 'RefTest::test_by_reference did not run' ) );
+	}
+
+	/**
+	 * A test that a trait or an abstract class gives to two classes must run in each of them: when
+	 * it ran in one and not the other, the check fails and names the class that did not run it,
+	 * and only that one (#18, Settled after the first review, 6).
+	 */
+	public function test_a_shared_test_must_run_in_each_class_that_takes_it(): void {
+		$head   = "<?php\nnamespace MoodRingFixture;\nuse PHPUnit\\Framework\\TestCase;\n";
+		$folder = $this->folder(
+			self::passing() + array(
+				'Shared/Common.php'  => "<?php\nnamespace MoodRingFixture;\ntrait Common {\n\tpublic function test_shared(): void { \$this->assertTrue( true ); }\n}\n",
+				'Shared/Parent.php'  => $head . "abstract class Elder extends TestCase {\n\tpublic function test_handed_down(): void { \$this->assertTrue( true ); }\n}\n",
+				'OneTest.php'        => $head . "require_once __DIR__ . '/Shared/Common.php';\nrequire_once __DIR__ . '/Shared/Parent.php';\nfinal class OneTest extends Elder {\n\tuse Common;\n\tpublic function test_one_own(): void { \$this->assertTrue( true ); }\n}\n",
+				'Nested/TwoTest.php' => $head . "require_once dirname( __DIR__ ) . '/Shared/Common.php';\nrequire_once dirname( __DIR__ ) . '/Shared/Parent.php';\nfinal class TwoTest extends Elder {\n\tuse Common;\n\tpublic function test_two_own(): void { \$this->assertTrue( true ); }\n}\n",
+			)
+		);
+		$log    = $this->run_phpunit( $folder );
+
+		[ $code, $out ] = $this->check( array( $log, $folder ) );
+		$this->assertSame( 0, $code, 'Both classes ran both shared tests: ' . $out );
+
+		foreach ( array( 'test_shared', 'test_handed_down' ) as $test ) {
+			foreach ( array( 'OneTest', 'TwoTest' ) as $class ) {
+				copy( $log, $this->scratch . '/one.xml' );
+				$this->remove_from( $this->scratch . '/one.xml', '//testsuite[contains(@name, "' . $class . '")]/testcase[@name="' . $test . '"]' );
+				$this->assertFailsNaming( $this->check( array( $this->scratch . '/one.xml', $folder ) ), array( $class . '::' . $test . ' did not run' ) );
+			}
+		}
+	}
+
+	/**
+	 * When PHPUnit cannot list the tests, the check fails, though the log is new and every test in
+	 * it passed: a file the tests load stopped loading after the run (#18, Settled after the first
+	 * review, 6; review of #40, follow-up 3).
+	 */
+	public function test_a_list_phpunit_cannot_make_fails(): void {
+		$folder         = $this->folder( self::passing() );
+		$log            = $this->run_phpunit( $folder );
+		[ $code, $out ] = $this->check( array( $log, $folder ) );
+		$this->assertSame( 0, $code, $out );
+
+		$base = (string) file_get_contents( $folder . '/Shared/Base.php' );
+		file_put_contents( $folder . '/Shared/Base.php', str_replace( "use PHPUnit\\Framework\\TestCase;\n", "use PHPUnit\\Framework\\TestCase;\nthrow new \\RuntimeException( 'Stopped loading.' );\n", $base ) );
+		touch( $folder . '/Shared/Base.php', time() - 100 );
+		touch( $log, time() );
+		[ $code, $out ] = $this->check( array( $log, $folder ) );
+		$this->assertSame( 1, $code, "A list PHPUnit cannot make fails the check. It printed:\n" . $out );
+	}
+
+	/**
+	 * A scratch copy of the repository's root, as `composer suite` sees it: the check where it
+	 * stands with the bootstrap beside it, the tools, composer.json and phpunit.xml.dist, and a folder of tests in
+	 * tests/php/Unit.
+	 *
+	 * @param array<string, string> $files The tests, by their paths in tests/php/Unit.
+	 * @return string The root, as the check names it: with no link in its path.
+	 */
+	private function root_copy( array $files ): string {
+		$root = $this->scratch . '/root';
+		mkdir( $root . '/tests/php/Unit', 0777, true );
+		foreach ( array( 'suite.php', 'bootstrap.php' ) as $file ) {
+			copy( self::root() . '/tests/php/' . $file, $root . '/tests/php/' . $file );
+		}
+		symlink( self::root() . '/vendor', $root . '/vendor' );
+		foreach ( array( 'composer.json', 'phpunit.xml.dist' ) as $file ) {
+			copy( self::root() . '/' . $file, $root . '/' . $file );
+			touch( $root . '/' . $file, time() - 100 );
+		}
+		foreach ( $files as $path => $contents ) {
+			$file = $root . '/tests/php/Unit/' . $path;
+			if ( ! is_dir( dirname( $file ) ) ) {
+				mkdir( dirname( $file ), 0777, true );
+			}
+			file_put_contents( $file, $contents );
+			touch( $file, time() - 100 );
+		}
+		return (string) realpath( $root );
+	}
+
+	/**
+	 * Runs PHPUnit on a root's tests/php/Unit, writing its log where phpunit.xml.dist says.
+	 *
+	 * @param string $root The root.
+	 * @param string $log  Where the log goes, from the root.
+	 */
+	private function run_phpunit_in( string $root, string $log ): void {
+		exec(
+			'cd ' . escapeshellarg( $root ) . ' && ' . implode(
+				' ',
+				array_map( 'escapeshellarg', array( PHP_BINARY, '-d', 'memory_limit=1G', self::root() . '/vendor/bin/phpunit', '--no-configuration', '--log-junit', $log, 'tests/php/Unit' ) )
+			) . ' 2>&1',
+			$output
+		);
+		$this->assertFileExists( $root . '/' . $log, implode( "\n", $output ) );
+	}
+
+	/**
+	 * Runs a root's copy of the check, from that root, with no arguments, as `composer suite` does.
+	 *
+	 * @param string $root The root.
+	 * @return array{0: int, 1: string}
+	 */
+	private function check_in( string $root ): array {
+		clearstatcache();
+		exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( PHP_BINARY ) . ' tests/php/suite.php 2>&1', $output, $code );
+		return array( $code, implode( "\n", $output ) );
+	}
+
+	/**
+	 * Given no arguments, the check reads the log at the path phpunit.xml.dist gives every run, in
+	 * the root: a log there passes, and the same log anywhere else leaves the check with none
+	 * (#18; review of #40, follow-up 3).
+	 */
+	public function test_the_log_it_reads_by_default_is_the_one_phpunit_xml_dist_writes(): void {
+		$xml = simplexml_load_file( self::root() . '/phpunit.xml.dist' );
+		$this->assertNotFalse( $xml );
+		$path = (string) ( $xml->xpath( '/phpunit/logging/junit' )[0]['outputFile'] ?? '' );
+		$this->assertNotSame( '', $path );
+
+		$root = $this->root_copy( self::passing() );
+		$this->run_phpunit_in( $root, $path );
+		[ $code, $out ] = $this->check_in( $root );
+		$this->assertSame( 0, $code, 'The log at ' . $path . ' is read: ' . $out );
+
+		rename( $root . '/' . $path, $root . '/elsewhere.xml' );
+		[ $code, $out ] = $this->check_in( $root );
+		$this->assertSame( 1, $code, 'With no log at ' . $path . ', the check fails: ' . $out );
+	}
+
+	/**
+	 * A phpunit.xml beside phpunit.xml.dist fails the check whatever the log says, with words that
+	 * say to remove it, because PHPUnit would read it first. With none, the same log passes
+	 * (#18, Settled after the first review, 5).
+	 */
+	public function test_a_phpunit_xml_beside_phpunit_xml_dist_fails(): void {
+		$root = $this->root_copy( self::passing() );
+		$this->run_phpunit_in( $root, '.phpunit.suite.xml' );
+		[ $code, $out ] = $this->check_in( $root );
+		$this->assertSame( 0, $code, $out );
+
+		foreach ( array(
+			'a copy of phpunit.xml.dist' => (string) file_get_contents( $root . '/phpunit.xml.dist' ),
+			'an empty file'              => '',
+		) as $about => $contents ) {
+			file_put_contents( $root . '/phpunit.xml', $contents );
+			touch( $root . '/phpunit.xml', time() - 100 );
+			[ $code, $out ] = $this->check_in( $root );
+			$this->assertSame( 1, $code, 'A phpunit.xml that is ' . $about . ' fails: ' . $out );
+			$this->assertStringContainsString( 'There is a phpunit.xml in ' . $root . '. PHPUnit reads it in place of phpunit.xml.dist, so remove it.', $out );
+			$this->assertFailsNaming( array( $code, $out ), array() );
+			unlink( $root . '/phpunit.xml' );
+		}
+
+		foreach ( array( 'phpunit.xml.bak', 'tests/phpunit.xml' ) as $other ) {
+			file_put_contents( $root . '/' . $other, '' );
+			touch( $root . '/' . $other, time() - 100 );
+			[ $code, $out ] = $this->check_in( $root );
+			$this->assertSame( 0, $code, 'Only phpunit.xml in the root is refused, not ' . $other . ': ' . $out );
+			unlink( $root . '/' . $other );
+		}
+	}
+
+	/**
 	 * Given only a log, the check reads tests/php/Unit and every folder inside it: a log of
 	 * another folder's tests leaves every test class there unrun (`composer suite` passes no
 	 * folder).
