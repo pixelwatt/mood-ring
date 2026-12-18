@@ -1082,7 +1082,7 @@ final class ReadTest extends TestCase {
 	}
 
 	/**
-	 * Words that are empty once trimmed.
+	 * Blank words, as PageTest gives them.
 	 *
 	 * @return array<string, array{0: string}>
 	 */

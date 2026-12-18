@@ -1557,18 +1557,29 @@ final class PageTest extends TestCase {
 	// findings 5 and 6).
 
 	/**
-	 * Words that are empty once trimmed: spaces, a tab, line ends, and a mix of them.
+	 * Blank words: spaces, a tab, line ends and a mix of them, as trim() knew them, and white
+	 * space as Unicode defines it: a no-break space, an ideographic space, a mix of those with
+	 * ASCII spaces, a form feed, and every white space character at once (issue 36, "Settled", 1,
+	 * and "Settled after the build", 2. Decision 34). Every test of a helper's blank words runs on
+	 * each. A NUL is blank too, but DOM's parser stops at one, so BlankWordsTest reads it in the
+	 * markup as printed.
 	 *
 	 * @return array<string, array{0: string}>
 	 */
 	public static function blanks(): array {
 		return array(
-			'one space'      => array( ' ' ),
-			'spaces'         => array( '   ' ),
-			'a tab'          => array( "\t" ),
-			'a line end'     => array( "\n" ),
-			'a mix'          => array( " \r\n\t " ),
-			'a vertical tab' => array( "\x0B" ),
+			'one space'                      => array( ' ' ),
+			'spaces'                         => array( '   ' ),
+			'a tab'                          => array( "\t" ),
+			'a line end'                     => array( "\n" ),
+			'a mix'                          => array( " \r\n\t " ),
+			'a vertical tab'                 => array( "\x0B" ),
+			'a no-break space'               => array( "\u{00A0}" ),
+			'an ideographic space'           => array( "\u{3000}" ),
+			'a mix with ASCII spaces'        => array( " \u{00A0}\t\u{3000} \n\u{00A0}" ),
+			'a form feed'                    => array( "\f" ),
+			'every white space character'    => array( BlankWordsTest::every_white_space() ),
+			'a narrow no-break space, alone' => array( "\u{202F}" ),
 		);
 	}
 
@@ -1583,7 +1594,7 @@ final class PageTest extends TestCase {
 	}
 
 	/**
-	 * Words that are empty once trimmed are no words, in every helper that takes words a product
+	 * Blank words are no words, in every helper that takes words a product
 	 * may get from data: a notice with such a message prints nothing, dismissible or not; a badge
 	 * prints nothing and get_badge() returns ''; a section with such a title is drawn as one with
 	 * no title, with no band, no heading and no name, and its description starts its body; and a
@@ -1595,7 +1606,7 @@ final class PageTest extends TestCase {
 	 *
 	 * @param string $blank The words.
 	 */
-	public function test_words_that_are_empty_once_trimmed_draw_what_no_words_draw( string $blank ): void {
+	public function test_blank_words_draw_what_no_words_draw( string $blank ): void {
 		foreach ( array_keys( self::STATUSES ) as $status ) {
 			foreach ( array( array(), array( 'dismissible' => true ) ) as $args ) {
 				$this->assertSame(
@@ -1656,7 +1667,7 @@ final class PageTest extends TestCase {
 	}
 
 	/**
-	 * Only words that are empty once trimmed are no words: words with spaces around them are
+	 * Only blank words are no words: words with spaces around them are
 	 * drawn, in a notice, a badge, get_badge(), a section's title and a header's version, so that
 	 * the test above cannot pass by drawing nothing for everything (issue 5, "Settled after the
 	 * first review", 4).
