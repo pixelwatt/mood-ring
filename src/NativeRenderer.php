@@ -78,7 +78,7 @@ final class NativeRenderer implements Renderer {
 	 *   "Required", so that two boxes with the same words are told apart. On screen it shows these
 	 *   words alone.
 	 *
-	 * An entry of `errors`, `inherited` or `inheritable` that is only spaces counts as none.
+	 * An entry of `errors`, `inherited` or `inheritable` that is blank counts as none.
 	 *
 	 * @param Schema              $schema The fields.
 	 * @param array<string,mixed> $args   As above.
@@ -157,8 +157,7 @@ final class NativeRenderer implements Renderer {
 	 * - `name` (string): the key the fields were submitted under.
 	 * - `inheritable` (array): the fields that can inherit, by name, with the box's label as
 	 *   `render()` takes it. Pass the same array to both. Only the keys are read here, and a key
-	 *   whose label is empty, only spaces or not a string is left out, as `render()` leaves out
-	 *   its box.
+	 *   whose label is blank or not a string is left out, as `render()` leaves out its box.
 	 *
 	 * The tab is never an argument here.
 	 *

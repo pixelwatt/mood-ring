@@ -76,7 +76,7 @@ final class Page {
 	 *   or blank.
 	 *
 	 * @param array<string,mixed> $args As above.
-	 * @throws InvalidArgumentException When `title` is missing or empty.
+	 * @throws InvalidArgumentException When `title` is missing or blank.
 	 */
 	public static function header( array $args ): void {
 		$title = self::words( $args, 'title' );
@@ -126,7 +126,7 @@ final class Page {
 	 *
 	 * @param Schema|array<array-key,mixed> $tabs The tabs.
 	 * @param array<string,mixed>           $args As above.
-	 * @throws InvalidArgumentException When `url` is missing or empty, `key` has another form, or
+	 * @throws InvalidArgumentException When `url` is missing or blank, `key` has another form, or
 	 *                                  a tab in the list has an id or a label of another form.
 	 */
 	public static function tabs( Schema|array $tabs, array $args ): void {
