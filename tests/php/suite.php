@@ -14,11 +14,21 @@
  *   that a file PHPUnit would not pick up is missed here and not in silence;
  * - from PHPUnit, which lists the folder's tests with no configuration: each data set by its name.
  *
- * A test that skipped itself has run, since PHPUnit reached it. Whether a test may skip where it
- * runs is held elsewhere: MOODRING_NODE_TESTS makes the tests that need Node fail in CI's Styles job.
- * A test that failed or raised an error fails the check too, so that a test script that swallows
- * the exit code, such as `phpunit || true`, does not pass (issue 39, "Settled", 1). A warning or a
- * risky test is left to PHPUnit, which phpunit.xml.dist tells to fail on both.
+ * A test is a method whose name starts with test, as PHPUnit reads it. Tests here are named, not
+ * marked, so a method marked @test alone is not read (issue 18, "Settled after the first review",
+ * 1 and 2).
+ *
+ * A test that skipped itself, or that PHPUnit marked incomplete, has run, since PHPUnit reached it
+ * and logs both as skipped. Whether a test may skip where it runs is held elsewhere:
+ * MOODRING_NODE_TESTS makes the tests that need Node fail in CI's Styles job. A test that failed or
+ * raised an error fails the check too, so that a test script that swallows the exit code, such as
+ * `phpunit || true`, does not pass (issue 39, "Settled", 1). PHPUnit logs a risky test, such as one
+ * that asserts nothing, as an error, so a risky test fails the check and is reported as having
+ * raised an error (issue 18, "Settled after the first review", 3). A warning is left to PHPUnit,
+ * which phpunit.xml.dist tells to fail on one.
+ *
+ * A phpunit.xml beside phpunit.xml.dist fails the check, because PHPUnit reads it in place of
+ * phpunit.xml.dist (issue 18, "Settled after the first review", 5).
  *
  * Run it with: php tests/php/suite.php [<log> [<folder>]]
  * The log is .phpunit.suite.xml unless one is given, and the folder is tests/php/Unit. It exits 0
@@ -84,7 +94,7 @@ function declared_tests( string $file ): array {
 			$inside   = $depth + 1;
 		} elseif ( $inside === $depth && $token->is( T_FUNCTION ) && null !== $next ) {
 			$method = $next->is( '&' ) ? ( $tokens[ $at + 2 ]->text ?? '' ) : $next->text;
-			if ( 1 === preg_match( '/^test(?![a-z])/', $method ) ) {
+			if ( 1 === preg_match( '/^test/', $method ) ) {
 				$found[] = array( $name, $method, $concrete );
 			}
 		}
@@ -171,19 +181,24 @@ function problems( string $root, string $log, string $folder ): array {
 	$wrong   = array();
 	$faults  = 0;
 	foreach ( $cases as $case ) {
-		$name   = $case->getAttribute( 'name' );
-		$class  = $case->getAttribute( 'class' );
-		$method = explode( ' with data set ', $name, 2 )[0];
+		$name  = $case->getAttribute( 'name' );
+		$class = $case->getAttribute( 'class' );
 
-		// PHPUnit's list leaves these words out of a data set's name, wherever they stand in it.
-		$ran[ $class . '::' . str_replace( ' with data set ', ' ', $name ) ] = true;
-		$methods[ $class . '::' . $method ]                                  = true;
-		$by_name[ $method ] = true;
+		// A method's name holds no space, so the first of these words ends it, and the data set's
+		// name, which may hold any words, follows (issue 18, "Settled after the first review", 4).
+		[ $method, $data ] = array_pad( explode( ' with data set ', $name, 2 ), 2, '' );
+		$shown             = rtrim( "$class::$method $data" );
+
+		// PHPUnit's list leaves these words out of the data set's name, wherever they stand in it,
+		// so the name is matched as the list writes it.
+		$ran[ rtrim( "$class::$method " . str_replace( ' with data set ', '', $data ) ) ] = true;
+		$methods[ $class . '::' . $method ] = true;
+		$by_name[ $method ]                 = true;
 
 		foreach ( $case->childNodes as $child ) {
 			if ( $child instanceof \DOMElement && in_array( $child->tagName, array( 'failure', 'error' ), true ) ) {
 				++$faults;
-				$wrong[] = "$class::" . str_replace( ' with data set ', ' ', $name ) . ( 'failure' === $child->tagName ? ' failed.' : ' raised an error.' );
+				$wrong[] = $shown . ( 'failure' === $child->tagName ? ' failed.' : ' raised an error.' );
 			}
 		}
 	}
@@ -237,6 +252,9 @@ function main( array $arguments ): int {
 	} catch ( \RuntimeException $failure ) {
 		$wrong = array( $failure->getMessage() );
 		$count = 0;
+	}
+	if ( file_exists( $root . '/phpunit.xml' ) ) {
+		$wrong[] = "There is a phpunit.xml in $root. PHPUnit reads it in place of phpunit.xml.dist, so remove it.";
 	}
 	if ( array() !== $wrong ) {
 		fwrite( STDERR, "Not every test in $folder is known to have run and passed:\n- " . implode( "\n- ", $wrong ) . "\n" );
