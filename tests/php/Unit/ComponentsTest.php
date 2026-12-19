@@ -65,7 +65,8 @@ final class ComponentsTest extends TestCase {
 	 * parts for the input beside a label, checkbox and radio on choice and checkbox and
 	 * inherit-label on field, are Rob's on issue 4, "Settled after round two", so that a disabled
 	 * choice's label can be gray. The words in a pill are a part since pull request 35, which
-	 * breaks a long one (issue 34).
+	 * breaks a long one (issue 34), and so are the words of a locked field since pull request 43
+	 * (issue 22).
 	 */
 	private const PARTS = array(
 		'field'        => array(
@@ -76,6 +77,7 @@ final class ComponentsTest extends TestCase {
 			'control'        => 'moodring-field__control',
 			'description'    => 'moodring-field__description',
 			'inherited'      => 'moodring-field__inherited',
+			'locked'         => 'moodring-field__locked',
 			'error'          => 'moodring-field__error',
 			'inherit'        => 'moodring-field__inherit',
 			'checkbox'       => 'moodring-checkbox',
@@ -171,6 +173,7 @@ final class ComponentsTest extends TestCase {
 		'moodring-field__description',
 		'moodring-field__error',
 		'moodring-field__inherited',
+		'moodring-field__locked',
 		'moodring-field__inherit-label',
 		'moodring-choice__label',
 		'moodring-pill__text',
@@ -187,6 +190,11 @@ final class ComponentsTest extends TestCase {
 		. '<button type="button" class="moodring-button moodring-button--link">Reset</button>'
 		. '<a href="#more" class="moodring-button moodring-button--link">Read more</a>'
 		. '<a href="#new" class="moodring-button moodring-button--primary">Add new</a>';
+
+	/**
+	 * The markup with every field locked, by its name in markups().
+	 */
+	private const LOCKED = 'every field, locked';
 
 	/**
 	 * The shorthands the stand-in splits, and the longhands a test reads in their place.
@@ -476,7 +484,7 @@ final class ComponentsTest extends TestCase {
 	/**
 	 * The markup the tests read: every field type the native renderer draws, each with a
 	 * description, required, and a box to inherit; the same with an error and an inherited value;
-	 * and the four buttons.
+	 * the same with a value, an error and a lock (issue 22); and the four buttons.
 	 *
 	 * @return array<string, Form>
 	 */
@@ -505,6 +513,23 @@ final class ComponentsTest extends TestCase {
 						'inheritable' => $inheritable,
 					)
 				),
+				self::LOCKED                => Form::draw(
+					$schema,
+					array(
+						'values'      => array(
+							'f_toggle'      => true,
+							'f_text'        => 'GTM-1',
+							'f_select'      => 'GTM-1',
+							'f_multiselect' => array( 'b' ),
+							'f_checkbox'    => true,
+							'f_radio'       => 'b',
+							'f_pills'       => 'b',
+						),
+						'errors'      => array_fill_keys( $names, 'Fix this' ),
+						'inheritable' => $inheritable,
+						'locked'      => array_fill_keys( $names, 'Set by a constant' ),
+					)
+				),
 				'the buttons'               => new Form( self::BUTTONS, 'moodring' ),
 			);
 		}
@@ -512,38 +537,59 @@ final class ComponentsTest extends TestCase {
 	}
 
 	/**
-	 * Every control in the markup, each with its kind, and the element that shows it: itself, or
-	 * for a pill, the label after its radio (MR-03's markup. Pull request 26: the label shows the
-	 * radio's ring).
+	 * Every control in the markup that can be in each state, each with its kind, and the element that
+	 * shows it: itself, or for a pill, the label after its radio (MR-03's markup. Pull request 26:
+	 * the label shows the radio's ring). A control of a locked field is left out: it is disabled as drawn, so it is never
+	 * at rest, and scenarios() puts the same controls in that state. locked_controls() gives them.
 	 *
 	 * @return list<Control>
-	 * @throws \RuntimeException When a pill's radio has no label after it.
 	 */
 	private static function controls(): array {
 		if ( null === self::$controls ) {
-			self::$controls = array();
-			foreach ( self::markups() as $where => $form ) {
-				foreach ( $form->all( '//input[not(@type="hidden")] | //select | //textarea | //button | //a' ) as $element ) {
-					$kind  = self::kind( $element );
-					$shown = $element;
-					if ( 'pill' === $kind ) {
-						$shown = $element->nextElementSibling;
-						if ( ! $shown instanceof DOMElement || 'label' !== $shown->tagName ) {
-							throw new \RuntimeException( 'A pill\'s radio has a label after it.' );
-						}
-					}
-					$name             = $element->getAttribute( 'id' );
-					$name             = '' === $name ? $element->tagName . '.' . str_replace( ' ', '.', $element->getAttribute( 'class' ) ) : $name;
-					self::$controls[] = array(
-						'name'    => "$where: $kind $name",
-						'kind'    => $kind,
-						'control' => $element,
-						'shown'   => $shown,
-					);
-				}
-			}
+			self::$controls = self::controls_in( array_diff_key( self::markups(), array( self::LOCKED => true ) ) );
 		}
 		return self::$controls;
+	}
+
+	/**
+	 * Every control of the locked fields, as controls() gives the others.
+	 *
+	 * @return list<Control>
+	 */
+	private static function locked_controls(): array {
+		return self::controls_in( array( self::LOCKED => self::markups()[ self::LOCKED ] ) );
+	}
+
+	/**
+	 * Every control in some markup.
+	 *
+	 * @param array<string, Form> $markups The markup.
+	 * @return list<Control>
+	 * @throws \RuntimeException When a pill's radio has no label after it.
+	 */
+	private static function controls_in( array $markups ): array {
+		$controls = array();
+		foreach ( $markups as $where => $form ) {
+			foreach ( $form->all( '//input[not(@type="hidden")] | //select | //textarea | //button | //a' ) as $element ) {
+				$kind  = self::kind( $element );
+				$shown = $element;
+				if ( 'pill' === $kind ) {
+					$shown = $element->nextElementSibling;
+					if ( ! $shown instanceof DOMElement || 'label' !== $shown->tagName ) {
+						throw new \RuntimeException( 'A pill\'s radio has a label after it.' );
+					}
+				}
+				$name       = $element->getAttribute( 'id' );
+				$name       = '' === $name ? $element->tagName . '.' . str_replace( ' ', '.', $element->getAttribute( 'class' ) ) : $name;
+				$controls[] = array(
+					'name'    => "$where: $kind $name",
+					'kind'    => $kind,
+					'control' => $element,
+					'shown'   => $shown,
+				);
+			}
+		}
+		return $controls;
 	}
 
 	/**
@@ -2679,6 +2725,112 @@ final class ComponentsTest extends TestCase {
 			}
 		}
 		$this->assertGreaterThan( 0, $checked );
+	}
+
+	/**
+	 * Whether the words on the last node of a path are bold.
+	 *
+	 * @param Stylesheet $css  The stylesheet.
+	 * @param array      $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 */
+	private static function is_bold( Stylesheet $css, array $path ): bool {
+		$weight = (string) $css->inherited_value( $path, 'font-weight' );
+		return in_array( $weight, array( 'bold', 'bolder' ), true ) || ( is_numeric( $weight ) && (int) $weight >= 600 );
+	}
+
+	/**
+	 * The locked words are the same plain text as the inherited words: every property the styles set
+	 * on one is set on the other, to the same value, in every field type, and so are the size,
+	 * weight, style and color each takes from what is around it. In a locked row the error is the
+	 * only line beneath the control that is bold. In every scheme, alone and beside wp-admin (issue
+	 * 22, "Answers", 4).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
+	 */
+	public function test_the_locked_words_look_as_the_inherited_words_do( string $side ): void {
+		self::$side = $side;
+		$lines      = static fn ( string $markup, string $part ): array => self::markups()[ $markup ]->all( "//*[contains(concat(' ', normalize-space(@class), ' '), ' moodring-field__$part ')]" );
+		$locked     = $lines( self::LOCKED, 'locked' );
+		$inherited  = $lines( 'every field with an error', 'inherited' );
+		$this->assertCount( count( SchemaTest::every_type() ), $locked );
+		$this->assertCount( count( $locked ), $inherited );
+		foreach ( self::sheets() as $sheet => $css ) {
+			foreach ( self::contexts() as $where => [ $scope ] ) {
+				foreach ( $locked as $i => $line ) {
+					$what = "Line $i in $where, $sheet";
+					$this->assertSame( $inherited[ $i ]->tagName, $line->tagName );
+					$one   = self::path_to( $line, $scope );
+					$other = self::path_to( $inherited[ $i ], $scope );
+					$this->assertNotSame( array(), self::computed( $css, $one ), "$what is styled." );
+					$this->assertSame( self::computed( $css, $other ), self::computed( $css, $one ), $what );
+					foreach ( array( 'color', 'font-size', 'font-weight', 'font-style', 'line-height' ) as $property ) {
+						$this->assertSame( $css->inherited_value( $other, $property ), $css->inherited_value( $one, $property ), "$what: $property." );
+					}
+					$this->assertFalse( self::is_bold( $css, $one ), "$what: the locked words are not bold." );
+				}
+				foreach ( $lines( self::LOCKED, 'description' ) as $line ) {
+					$this->assertFalse( self::is_bold( $css, self::path_to( $line, $scope ) ), "$where, $sheet: the description is not bold." );
+				}
+				foreach ( $lines( self::LOCKED, 'error' ) as $line ) {
+					$this->assertTrue( self::is_bold( $css, self::path_to( $line, $scope ) ), "$where, $sheet: the error is bold." );
+				}
+			}
+		}
+	}
+
+	/**
+	 * The control of a locked field stays gray with an error on it: every color on it, and on the
+	 * words of the label beside a choice, is a gray, checked or not, and hovering it changes nothing.
+	 * Its border is not red, beside wp-admin too. Read from the markup as drawn, so the gray comes
+	 * from the disabled the renderer prints (issue 22, "Answers", 2. Decision 28).
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
+	 */
+	public function test_a_locked_fields_control_stays_gray_with_an_error( string $side ): void {
+		self::$side = $side;
+		$grays      = array_values( self::grays() );
+		$kinds      = array();
+		foreach ( self::contexts() as $where => [ $scope ] ) {
+			foreach ( self::locked_controls() as $control ) {
+				$kinds[ $control['kind'] ] = true;
+				$this->assertSame( 'true', $control['control']->getAttribute( 'aria-invalid' ), $control['name'] );
+				foreach ( self::and_inside( $control['shown'] ) as $element ) {
+					foreach ( array( false, true ) as $before ) {
+						$path    = self::path_to( $element, $scope, $control['control'] );
+						$hovered = self::path_to( $element, $scope, $control['control'], array( 'hover' ) );
+						$path    = $before ? self::before( $path ) : $path;
+						$seen    = self::computed( self::dist(), $path );
+						$what    = "{$control['name']}, in $where: {$element->tagName}" . ( $before ? '::before' : '' );
+						$this->assertSame( $seen, self::computed( self::dist(), $before ? self::before( $hovered ) : $hovered ), "$what: hovering changes nothing." );
+						foreach ( $seen as $property => $value ) {
+							foreach ( str_starts_with( $property, '--' ) ? array() : self::hexes( (string) $value ) as $hex ) {
+								$this->assertContains( $hex, $grays, "$what: $property is $hex, which is not a gray." );
+							}
+						}
+					}
+				}
+				foreach ( self::sheets() as $sheet => $css ) {
+					$border = self::hexes( (string) $css->value( self::path_to( $control['shown'], $scope, $control['control'] ), 'border-color' ) );
+					$this->assertNotSame( array(), $border, "{$control['name']}, $sheet: its border has a color." );
+					$this->assertSame( array(), array_diff( $border, $grays ), "{$control['name']}, in $where, $sheet: its border is gray." );
+				}
+				if ( in_array( $control['kind'], array( 'checkbox', 'radio', 'pill' ), true ) ) {
+					foreach ( self::labelled( $control ) as $element ) {
+						if ( 'moodring-field__required' !== $element->getAttribute( 'class' ) ) {
+							$this->assertContains( self::text_color( self::dist(), self::path_to( $element, $scope, $control['control'] ) ), $grays, "{$control['name']}, in $where: its label is gray." );
+						}
+					}
+				}
+			}
+		}
+		$kinds = array_keys( $kinds );
+		sort( $kinds );
+		$this->assertSame( array( 'checkbox', 'pill', 'radio', 'select', 'text', 'textarea', 'toggle' ), $kinds, 'Every kind of control was read.' );
 	}
 
 	/**

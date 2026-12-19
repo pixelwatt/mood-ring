@@ -430,9 +430,12 @@ final class NativeRendererTest extends TestCase {
 	 *
 	 * @param string $mark     What makes a place's string its own: plain words, or markup.
 	 * @param bool   $required Whether every field is required, so that the word "Required" is drawn.
+	 * @param bool   $locked   Whether every field is locked. The words of the box to inherit and the
+	 *                         inherited words are still given and are not among those drawn, and the
+	 *                         select's value is none of its choices, so it is drawn too (issue 22).
 	 * @return array{0: Schema, 1: array<string, mixed>, 2: array<string, string>}
 	 */
-	private static function every_string( string $mark, bool $required = false ): array {
+	private static function every_string( string $mark, bool $required = false, bool $locked = false ): array {
 		$s       = static fn( string $where ): string => sprintf( $mark, $where );
 		$options = array(
 			$s( 'key-a' ) => $s( 'option-a' ),
@@ -489,8 +492,15 @@ final class NativeRendererTest extends TestCase {
 			$args['inheritable'][ $name ] = $s( 'inheritable-' . $name );
 		}
 		$texts = array();
+		if ( $locked ) {
+			$args['values']['f_select'] = $s( 'value-select' );
+			$texts['value-select']      = $s( 'value-select' );
+			foreach ( array_keys( $fields ) as $name ) {
+				$args['locked'][ $name ] = $s( 'locked-' . $name );
+			}
+		}
 		foreach ( array_keys( $fields ) as $name ) {
-			foreach ( array( 'label-', 'description-', 'error-', 'inherited-', 'inheritable-' ) as $what ) {
+			foreach ( array( 'label-', 'description-', 'error-', ...( $locked ? array( 'locked-' ) : array( 'inherited-', 'inheritable-' ) ) ) as $what ) {
 				$texts[ $what . $name ] = $s( $what . $name );
 			}
 		}
@@ -508,13 +518,14 @@ final class NativeRendererTest extends TestCase {
 	 * same order, and every string reads back exactly as given, neither run as markup nor escaped
 	 * twice. This reads over every element printed, so it fails on an unescaped string in a place no
 	 * test names. It is drawn with every field required and with none, so that the word "Required"
-	 * is read too (second review of PR 23, follow-up 1).
+	 * is read too (second review of PR 23, follow-up 1), and with every field locked and with none
+	 * (issue 22).
 	 */
 	public function test_everything_the_renderer_prints_is_escaped(): void {
-		foreach ( array( false, true ) as $required ) {
+		foreach ( array( array( false, false ), array( true, false ), array( true, true ) ) as [ $required, $locked ] ) {
 			$hostile                       = '%s <b class="x">"quoted"</b> \'single\' & <script>alert(1)</script> " onmouseover="alert(2)';
-			[ $schema, $args, $texts ]     = self::every_string( $hostile, $required );
-			[ $plain_schema, $plain_args ] = self::every_string( '%s plain', $required );
+			[ $schema, $args, $texts ]     = self::every_string( $hostile, $required, $locked );
+			[ $plain_schema, $plain_args ] = self::every_string( '%s plain', $required, $locked );
 
 			$form  = Form::draw( $schema, $args );
 			$plain = Form::draw( $plain_schema, $plain_args );
@@ -545,7 +556,7 @@ final class NativeRendererTest extends TestCase {
 					$values[] = $attribute->nodeValue;
 				}
 			}
-			foreach ( array( 'key-a', 'key-b', 'value-text', 'placeholder' ) as $where ) {
+			foreach ( array( 'key-a', 'key-b', 'value-text', 'placeholder', ...( $locked ? array( 'value-select' ) : array() ) ) as $where ) {
 				$this->assertContains( sprintf( $hostile, $where ), $values, $where . ' is an attribute, escaped once.' );
 			}
 		}
@@ -572,17 +583,20 @@ final class NativeRendererTest extends TestCase {
 
 	/**
 	 * The same screen in every state a row can be in: every string given and every field required,
-	 * every string and none required, no state, required alone, and inherited with its box ticked.
+	 * every string and none required, every string and every field locked, no state, required alone,
+	 * and inherited with its box ticked.
 	 *
 	 * @return array<string, Form>
 	 */
 	private static function every_state(): array {
 		[ $schema, $args ]                   = self::every_string( '%s plain' );
 		[ $required_schema, $required_args ] = self::every_string( '%s plain', true );
+		[ $locked_schema, $locked_args ]     = self::every_string( '%s plain', true, true );
 		$required                            = SchemaTest::flat( array_map( static fn( array $f ): array => $f + array( 'required' => true ), SchemaTest::every_type() ) );
 		return array(
 			'every state, required'     => Form::draw( $required_schema, $required_args ),
 			'every state, not required' => Form::draw( $schema, $args ),
+			'every state, locked'       => Form::draw( $locked_schema, $locked_args ),
 			'no state'                  => Form::draw( self::every_type() ),
 			'required'                  => Form::draw( $required ),
 			'inherited, ticked'         => Form::draw(
@@ -885,7 +899,9 @@ final class NativeRendererTest extends TestCase {
 	 */
 	public function test_two_forms_on_one_screen_share_no_id( string $first, string $second, string $fields ): void {
 		if ( 'every type' === $fields ) {
-			[ $schema, $args ] = self::every_string( '%s plain' );
+			[ $schema, $args ]               = self::every_string( '%s plain' );
+			[ $locked_schema, $locked_args ] = self::every_string( '%s plain', true, true );
+			$this->assert_one_screen( $locked_schema, $locked_args, array( $first, $second ) );
 		} else {
 			$schema = SchemaTest::flat(
 				array(
@@ -962,7 +978,7 @@ final class NativeRendererTest extends TestCase {
 	 * round of tests": ids. Second review of PR 23, finding 1).
 	 */
 	public function test_no_join_lets_a_form_name_and_a_field_run_into_another_forms_id(): void {
-		$parts  = array( 'label', 'description', 'inherited', 'error', 'inherit', 'inherit_label', 'section' );
+		$parts  = array( 'label', 'description', 'inherited', 'locked', 'error', 'inherit', 'inherit_label', 'section' );
 		$fields = array();
 		$names  = array( 'site' );
 		foreach ( array_merge( array( 'a', 'b' ), $parts ) as $field ) {
@@ -1010,6 +1026,7 @@ final class NativeRendererTest extends TestCase {
 			$args['inheritable'][ $field ] = 'Use the default for ' . $field;
 		}
 		$this->assert_one_screen( SchemaTest::flat( $schema ), $args, $names );
+		$this->assert_one_screen( SchemaTest::flat( $schema ), $args + array( 'locked' => $args['errors'] ), $names );
 	}
 
 	/**
@@ -1070,6 +1087,7 @@ final class NativeRendererTest extends TestCase {
 		$taken             = array_values( array_diff( $words, array_keys( SchemaTest::every_type() ) ) );
 		[ $schema, $args ] = $build( $taken );
 		$this->assert_one_screen( $schema, $args, array( 'example' ) );
+		$this->assert_one_screen( $schema, $args + array( 'locked' => $args['errors'] ), array( 'example' ) );
 	}
 
 	/**
@@ -1080,8 +1098,8 @@ final class NativeRendererTest extends TestCase {
 	 * review of PR 23, finding 1).
 	 */
 	public function test_a_sections_id_and_a_fields_share_no_id(): void {
-		$ids    = array( 'label', 'description', 'inherited', 'error', 'inherit', 'inherit-label', 'a', 'section', 'section-label', 'b' );
-		$parts  = array( 'label', 'description', 'inherited', 'error', 'inherit', 'inherit_label', '0', '1' );
+		$ids    = array( 'label', 'description', 'inherited', 'locked', 'error', 'inherit', 'inherit-label', 'a', 'section', 'section-label', 'b' );
+		$parts  = array( 'label', 'description', 'inherited', 'locked', 'error', 'inherit', 'inherit_label', '0', '1' );
 		$fields = array(
 			'section' => 'section',
 			'a'       => 'a',
@@ -1141,6 +1159,7 @@ final class NativeRendererTest extends TestCase {
 		}
 		$this->assertArrayHasKey( 'section', $sections['label']['fields'], 'The field named section is in the section named label, as in the review.' );
 		$this->assert_one_screen( new Schema( array( 'sections' => $sections ) ), $args, array( 'example', 'example-section', 'example_section' ) );
+		$this->assert_one_screen( new Schema( array( 'sections' => $sections ) ), $args + array( 'locked' => $args['errors'] ), array( 'example', 'example-section', 'example_section' ) );
 	}
 
 	/**
