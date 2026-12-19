@@ -2821,9 +2821,7 @@ final class ComponentsTest extends TestCase {
 				}
 				if ( in_array( $control['kind'], array( 'checkbox', 'radio', 'pill' ), true ) ) {
 					foreach ( self::labelled( $control ) as $element ) {
-						if ( 'moodring-field__required' !== $element->getAttribute( 'class' ) ) {
-							$this->assertContains( self::text_color( self::dist(), self::path_to( $element, $scope, $control['control'] ) ), $grays, "{$control['name']}, in $where: its label is gray." );
-						}
+						$this->assertContains( self::text_color( self::dist(), self::path_to( $element, $scope, $control['control'] ) ), $grays, "{$control['name']}, in $where: its label is gray." );
 					}
 				}
 			}
@@ -2831,6 +2829,73 @@ final class ComponentsTest extends TestCase {
 		$kinds = array_keys( $kinds );
 		sort( $kinds );
 		$this->assertSame( array( 'checkbox', 'pill', 'radio', 'select', 'text', 'textarea', 'toggle' ), $kinds, 'Every kind of control was read.' );
+	}
+
+	/**
+	 * A path with is-locked taken off every node, its other classes kept.
+	 *
+	 * @param array $path The nodes from the root to the subject.
+	 * @phpstan-param list<Node> $path
+	 * @return list<Node>
+	 */
+	private static function without_the_locked_state( array $path ): array {
+		$out = array();
+		foreach ( $path as $node ) {
+			$node['classes'] = array_values( array_diff( $node['classes'], array( 'is-locked' ) ) );
+			if ( isset( $node['attrs']['class'] ) ) {
+				$node['attrs']['class'] = implode( ' ', $node['classes'] );
+			}
+			$out[] = $node;
+		}
+		return $out;
+	}
+
+	/**
+	 * Every element of a locked row stays in the page, so a person sees the label, the control with
+	 * its value, and the words that say why. Read over every element of every locked row, and what is
+	 * around it up to the scope, at rest and with each control of the row hovered, in every scheme,
+	 * alone and beside wp-admin, as what is allowed: a display from the list below, visibility
+	 * visible, and content-visibility visible or auto. The row's state sets nothing: each element
+	 * takes the same styles as with no is-locked around it, so nothing hides a locked row another
+	 * way either (the review of #43, follow-up 1. Issue 22, "Settled", 1, and "Settled after the
+	 * review", 4).
+	 *
+	 * The stand-in has none of a browser's own styles, so a hidden attribute is refused here.
+	 *
+	 * @dataProvider sides
+	 *
+	 * @param string $side The side of 782px.
+	 */
+	public function test_every_element_of_a_locked_row_stays_in_the_page( string $side ): void {
+		self::$side = $side;
+		$displays   = array( null, 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'inline-grid', 'flow-root', 'contents', 'list-item' );
+		$controls   = self::locked_controls();
+		$rows       = self::markups()[ self::LOCKED ]->all( '//*[contains(concat(" ", normalize-space(@class), " "), " is-locked ")]' );
+		$this->assertCount( count( SchemaTest::every_type() ), $rows );
+		foreach ( $rows as $row ) {
+			$elements = self::and_inside( $row );
+			$within   = array_values( array_filter( $controls, static fn ( array $control ): bool => in_array( $control['control'], $elements, true ) ) );
+			$this->assertNotSame( array(), $within, 'A locked row holds its control.' );
+			foreach ( $elements as $element ) {
+				$this->assertFalse( $element->hasAttribute( 'hidden' ), "{$element->tagName} is not hidden by its attribute." );
+				foreach ( self::contexts() as $where => [ $scope ] ) {
+					foreach ( array( null, ...$within ) as $hovered ) {
+						$path = null === $hovered ? self::path_to( $element, $scope ) : self::path_to( $element, $scope, $hovered['control'], array( 'hover' ) );
+						$deep = count( $path );
+						foreach ( self::sheets() as $sheet => $css ) {
+							$what = "{$element->tagName}." . $element->getAttribute( 'class' ) . " in $where, $sheet, " . ( null === $hovered ? 'at rest' : "{$hovered['name']} hovered" );
+							for ( $depth = count( $scope ); $depth <= $deep; $depth++ ) {
+								$at = array_slice( $path, 0, $depth );
+								$this->assertContains( $css->value( $at, 'display' ), $displays, "$what: display." );
+								$this->assertContains( $css->value( $at, 'content-visibility' ), array( null, 'visible', 'auto' ), "$what: content-visibility." );
+							}
+							$this->assertContains( $css->inherited_value( $path, 'visibility' ), array( null, 'visible' ), "$what: visibility." );
+							$this->assertSame( self::computed( $css, self::without_the_locked_state( $path ) ), self::computed( $css, $path ), "$what: is-locked changes no style." );
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/**

@@ -519,7 +519,8 @@ final class NativeRendererTest extends TestCase {
 	 * twice. This reads over every element printed, so it fails on an unescaped string in a place no
 	 * test names. It is drawn with every field required and with none, so that the word "Required"
 	 * is read too (second review of PR 23, follow-up 1), and with every field locked and with none
-	 * (issue 22).
+	 * (issue 22). A locked field draws no placeholder, so there the string is nowhere (issue 22,
+	 * "Settled after the review", 1).
 	 */
 	public function test_everything_the_renderer_prints_is_escaped(): void {
 		foreach ( array( array( false, false ), array( true, false ), array( true, true ) ) as [ $required, $locked ] ) {
@@ -556,8 +557,11 @@ final class NativeRendererTest extends TestCase {
 					$values[] = $attribute->nodeValue;
 				}
 			}
-			foreach ( array( 'key-a', 'key-b', 'value-text', 'placeholder', ...( $locked ? array( 'value-select' ) : array() ) ) as $where ) {
+			foreach ( array( 'key-a', 'key-b', 'value-text', $locked ? 'value-select' : 'placeholder' ) as $where ) {
 				$this->assertContains( sprintf( $hostile, $where ), $values, $where . ' is an attribute, escaped once.' );
+			}
+			if ( $locked ) {
+				$this->assertStringNotContainsString( 'placeholder', $form->html, 'A locked field draws no placeholder.' );
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 <?php
 /**
- * Tests that hold a locked field to issue 22 ("Settled" and "Answers") and decision 35.
+ * Tests that hold a locked field to issue 22 ("Settled", "Answers" and "Settled after the review")
+ * and decision 35.
  *
  * What the markup and read() can show is held here. How the words and the disabled control look is
  * held in ComponentsTest, from dist/. That the locked words are escaped, carry Mood Ring's own
@@ -266,12 +267,13 @@ final class LockedFieldTest extends TestCase {
 	}
 
 	/**
-	 * Locking a field changes its row in four ways and no other: its controls are disabled, the
-	 * words are one more line, aria-describedby names that line, and the row has a state. Its label,
-	 * "Required", description, error, aria-invalid, value and placeholder stay as they were, and so
-	 * does every other field. Read over every element, attribute and word of the form, for each
-	 * field locked alone and for all (issue 22, "Settled", 1, and "Answers", 2. Pull request 43,
-	 * "What was built").
+	 * Locking a field changes its row in six ways and no other: its controls are disabled, the
+	 * words are one more line, aria-describedby names that line, the row has a state, its placeholder
+	 * goes, and so does all that says it is required. So it is drawn as a field that was given no
+	 * placeholder and is not required. Its label, description, error, aria-invalid and value stay as
+	 * they were, and so does every other field, its placeholder and "Required" included. Read over
+	 * every element, attribute and word of the form, for each field locked alone and for all (issue
+	 * 22, "Settled", 1, "Answers", 2, and "Settled after the review", 1 and 2).
 	 */
 	public function test_locking_a_field_changes_nothing_else(): void {
 		$args = array(
@@ -279,16 +281,19 @@ final class LockedFieldTest extends TestCase {
 			'errors' => self::each( 'Fix' ),
 		);
 		foreach ( array( true, false ) as $full ) {
-			$schema = $full ? self::schema(
-				array(
-					'description' => 'About it',
-					'placeholder' => 'Such as this',
-					'required'    => true,
-				)
-			) : self::schema();
+			$asks   = array(
+				'placeholder' => 'Such as this',
+				'required'    => true,
+			);
+			$extra  = $full ? array( 'description' => 'About it' ) + $asks : array();
+			$schema = self::schema( $extra );
 			$given  = $full ? $args : array( 'values' => self::VALUES );
-			$plain  = self::parts( Form::draw( $schema, $given ) );
 			foreach ( array( ...array_map( static fn( string $f ): array => array( $f ), self::names() ), self::names() ) as $locked ) {
+				$fields = array();
+				foreach ( SchemaTest::every_type() as $name => $field ) {
+					$fields[ $name ] = array_merge( $field, in_array( $name, $locked, true ) ? array_diff_key( $extra, $asks ) : $extra );
+				}
+				$plain = self::parts( Form::draw( SchemaTest::flat( $fields ), $given ) );
 				$parts = array();
 				$lines = 0;
 				foreach ( self::parts( Form::draw( $schema, $given + array( 'locked' => self::each( 'Why', $locked ) ) ) ) as $part ) {
@@ -312,6 +317,96 @@ final class LockedFieldTest extends TestCase {
 				}
 				$this->assertSame( count( $locked ), $lines, 'One line for each locked field.' );
 				$this->assertSame( $plain, $parts, 'With ' . implode( ', ', $locked ) . ' locked.' );
+			}
+		}
+	}
+
+	/**
+	 * A locked field shows no placeholder, whatever its value: none, an empty one, or one of its own.
+	 * With no value or an empty one its control is drawn empty. Nothing in the form says the
+	 * placeholder's words for it, in an attribute or in text. A field beside it that is not locked
+	 * keeps its own (issue 22, "Settled after the review", 1).
+	 */
+	public function test_a_locked_field_shows_no_placeholder(): void {
+		$fields = SchemaTest::every_type();
+		foreach ( array_keys( $fields ) as $name ) {
+			$fields[ $name ]['placeholder'] = "Such as $name.";
+		}
+		$schema = SchemaTest::flat( $fields );
+		$typed  = array( 'f_text', 'f_textarea', 'f_number' );
+		$shown  = static fn( DOMElement $c ): string => 'textarea' === $c->tagName ? $c->textContent : $c->getAttribute( 'value' );
+		foreach ( array(
+			'no value'  => array(),
+			'empty'     => array(
+				'f_text'     => '',
+				'f_textarea' => '',
+				'f_number'   => null,
+			),
+			'its value' => self::VALUES,
+		) as $case => $values ) {
+			foreach ( array( array(), ...array_map( static fn( string $f ): array => array( $f ), self::names() ), self::names() ) as $locked ) {
+				$form = Form::draw(
+					$schema,
+					array(
+						'values' => $values,
+						'locked' => self::each( 'Why', $locked ),
+					)
+				);
+				$what = "$case, with " . implode( ', ', $locked ) . ' locked';
+				$want = array();
+				foreach ( $typed as $field ) {
+					if ( ! in_array( $field, $locked, true ) ) {
+						$want[ "moodring[$field]" ] = "Such as $field.";
+					}
+					$this->assertSame( 'its value' === $case ? (string) self::VALUES[ $field ] : '', $shown( $form->control( $field ) ), "$what: $field shows its value, or is empty." );
+				}
+				$found = array();
+				foreach ( $form->all( '//*[@placeholder]' ) as $element ) {
+					$found[ $element->getAttribute( 'name' ) ] = $element->getAttribute( 'placeholder' );
+				}
+				$this->assertSame( $want, $found, "$what: only a field that is not locked has a placeholder." );
+				foreach ( $locked as $field ) {
+					$this->assertStringNotContainsString( "Such as $field.", $form->html, "$what: its words are nowhere." );
+				}
+			}
+		}
+	}
+
+	/**
+	 * A locked field does not say "Required" and carries no aria-required, in every type, with an
+	 * error on it and without: its name is its label alone, and nothing in its row says the word or
+	 * has the attribute, or HTML's required. A field beside it that is required and not locked says
+	 * so as ever (issue 22, "Settled after the review", 2).
+	 */
+	public function test_a_locked_field_does_not_say_required(): void {
+		$schema = self::schema( array( 'required' => true ) );
+		$labels = array_map( static fn( array $field ): string => (string) $field['label'], SchemaTest::every_type() );
+		foreach ( array( array(), self::each( 'Fix' ) ) as $errors ) {
+			foreach ( array( ...array_map( static fn( string $f ): array => array( $f ), self::names() ), self::names() ) as $locked ) {
+				$form = Form::draw(
+					$schema,
+					array(
+						'errors' => $errors,
+						'locked' => self::each( 'Why', $locked ),
+					)
+				);
+				foreach ( self::names() as $field ) {
+					$what  = "$field, with " . implode( ', ', $locked ) . ' locked';
+					$owner = $this->described( $form, $field );
+					$rows  = $form->all( 'ancestor-or-self::*[contains(concat(" ", @class, " "), " moodring-field ")]', $owner );
+					$this->assertCount( 1, $rows, $what );
+					$name = in_array( $field, self::GROUPS, true ) ? $form->legend_of( $owner ) : $form->accessible_name( $owner );
+					$asks = $form->all( 'descendant-or-self::*[@aria-required or @required]', $rows[0] );
+					if ( in_array( $field, $locked, true ) ) {
+						$this->assertSame( $labels[ $field ], $name, "$what: its label alone." );
+						$this->assertSame( array(), $asks, "$what: no element is marked as required." );
+						$this->assertStringNotContainsStringIgnoringCase( 'required', (string) $form->document->saveHTML( $rows[0] ), "$what: nothing in its row says so." );
+					} else {
+						$this->assertMatchesRegularExpression( '/\bRequired\b/', $name, "$what: it still says Required." );
+						// ARIA has no aria-required for a group, which a multiselect's fieldset is.
+						$this->assertCount( 'f_multiselect' === $field ? 0 : 1, $asks, "$what: it still has aria-required." );
+					}
+				}
 			}
 		}
 	}
@@ -794,13 +889,23 @@ final class LockedFieldTest extends TestCase {
 	/**
 	 * Words that are not blank are accepted, however little they say: 0, words with spaces around
 	 * them, and a zero-width space, which is not white space as Unicode defines it (AGENTS.md
-	 * rule 14).
+	 * rule 14). The field is locked in every way: it has no placeholder and is not marked as
+	 * required either (issue 22, "Settled after the review", 1 and 2).
 	 */
 	public function test_words_at_the_edge_of_blank_lock_a_field(): void {
 		foreach ( array( '0', " \u{00A0}Why\n", "\u{200B}" ) as $words ) {
-			$args = array( 'locked' => array( 'f_text' => $words ) );
-			$form = Form::draw( self::schema(), $args );
+			$args   = array( 'locked' => array( 'f_text' => $words ) );
+			$schema = self::schema(
+				array(
+					'placeholder' => 'Such as this',
+					'required'    => true,
+				)
+			);
+			$form   = Form::draw( $schema, $args );
 			$this->assertTrue( $form->control( 'f_text' )->hasAttribute( 'disabled' ) );
+			$this->assertFalse( $form->control( 'f_text' )->hasAttribute( 'placeholder' ) );
+			$this->assertFalse( $form->control( 'f_text' )->hasAttribute( 'aria-required' ) );
+			$this->assertSame( 'Text', $form->accessible_name( $form->control( 'f_text' ) ) );
 			$this->assertSame( array( Form::text( new \DOMText( $words ) ) ), $form->descriptions_of( $form->control( 'f_text' ) ) );
 			$this->assertArrayNotHasKey( 'f_text', ( new NativeRenderer() )->read( self::schema(), array( 'moodring' => self::sent() ), $args )['values'] );
 		}
