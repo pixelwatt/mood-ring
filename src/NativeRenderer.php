@@ -83,7 +83,8 @@ final class NativeRenderer implements Renderer {
 	 *   as "Set by the EXAMPLE_TAG_ID constant in wp-config.php." Its control is disabled and shows
 	 *   its value, with the words beneath it and tied to it. It has no box to inherit and shows no
 	 *   inherited words, whatever `inheritable` and `inherited` hold. A select whose choices do not
-	 *   hold the value shows it as one more option. Pass the same array to `read()`.
+	 *   hold the value shows it as one more option. It shows no placeholder, and a required field
+	 *   does not say "Required" while it is locked. Pass the same array to `read()`.
 	 *
 	 * An entry of `errors`, `inherited` or `inheritable` that is blank counts as none.
 	 *
@@ -316,6 +317,9 @@ final class NativeRenderer implements Renderer {
 			$inherit_label = '';
 		}
 
+		// Nor does it ask a person to fill it in (settled on issue 22 of the mood-ring repository).
+		$is_required = $field->required && '' === $locked;
+
 		$id          = self::id_prefix( $name ) . $field->name;
 		$input_name  = $name . '[' . $field->name . ']';
 		$group       = in_array( $field->type, array( 'multiselect', 'radio', 'pills' ), true );
@@ -340,7 +344,7 @@ final class NativeRenderer implements Renderer {
 		}
 
 		$classes = array( 'moodring-field', 'moodring-field--' . $field->type );
-		if ( $field->required ) {
+		if ( $is_required ) {
 			$classes[] = 'is-required';
 		}
 		if ( '' !== $inherited ) {
@@ -355,7 +359,7 @@ final class NativeRenderer implements Renderer {
 
 		$invalid  = '' !== $error ? array( 'aria-invalid' => 'true' ) : array();
 		$disabled = self::flag( 'disabled', '' !== $locked );
-		$required = $field->required ? array( 'aria-required' => 'true' ) : array();
+		$required = $is_required ? array( 'aria-required' => 'true' ) : array();
 
 		if ( $group ) {
 			$attributes = array( 'class' => implode( ' ', $classes ) ) + $aria;
@@ -364,7 +368,7 @@ final class NativeRenderer implements Renderer {
 			}
 
 			$html  = '<fieldset' . self::attributes( $attributes ) . '>';
-			$html .= '<legend class="moodring-field__label">' . self::label_text( $field, $id ) . '</legend>';
+			$html .= '<legend class="moodring-field__label">' . self::label_text( $field, $id, $is_required ) . '</legend>';
 			$html .= '<div class="moodring-field__control">' . $this->choices( $field, $id, $input_name, $value, $disabled + $invalid ) . '</div>';
 		} elseif ( 'checkbox' === $field->type ) {
 			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
@@ -378,11 +382,11 @@ final class NativeRenderer implements Renderer {
 					'value' => '1',
 				) + self::flag( 'checked', ! empty( $value ) ) + $disabled + $aria + $invalid + $required
 			) . '>';
-			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id ) . '</label>';
+			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id, $is_required ) . '</label>';
 			$html .= '</div>';
 		} else {
 			$html  = '<div' . self::attributes( array( 'class' => implode( ' ', $classes ) ) ) . '>';
-			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id ) . '</label>';
+			$html .= '<label class="moodring-field__label" for="' . esc_attr( $id ) . '">' . self::label_text( $field, $id, $is_required ) . '</label>';
 			$html .= '<div class="moodring-field__control">' . $this->control( $field, $id, $input_name, $value, $disabled + $aria + $invalid + $required ) . '</div>';
 		}
 
@@ -423,18 +427,19 @@ final class NativeRenderer implements Renderer {
 	}
 
 	/**
-	 * Builds the label's words, with "Required" in words when the field is required.
+	 * Builds the label's words, with "Required" in words when the row asks for a value.
 	 *
 	 * The words alone carry the id `{field id}-label`, so that the box to inherit can name them
 	 * without "Required".
 	 *
-	 * @param Field  $field The field.
-	 * @param string $id    The field's id.
+	 * @param Field  $field       The field.
+	 * @param string $id          The field's id.
+	 * @param bool   $is_required Whether to say "Required": the field is required and not locked.
 	 */
-	private static function label_text( Field $field, string $id ): string {
+	private static function label_text( Field $field, string $id, bool $is_required ): string {
 		$html = '<span class="moodring-field__label-text" id="' . esc_attr( $id . '-label' ) . '">' . esc_html( $field->label ) . '</span>';
 
-		if ( $field->required ) {
+		if ( $is_required ) {
 			$html .= ' <span class="moodring-field__required">' . esc_html( I18n::text( 'Required' ) ) . '</span>';
 		}
 
@@ -457,6 +462,10 @@ final class NativeRenderer implements Renderer {
 		);
 		$text = is_scalar( $value ) ? (string) $value : '';
 
+		// In a control nobody can type in, a placeholder reads as the value in force (settled on
+		// issue 22 of the mood-ring repository).
+		$placeholder = self::optional( 'placeholder', isset( $state['disabled'] ) ? '' : $field->placeholder );
+
 		switch ( $field->type ) {
 			case 'toggle':
 				return '<input' . self::attributes(
@@ -469,7 +478,7 @@ final class NativeRenderer implements Renderer {
 
 			case 'textarea':
 				return '<textarea' . self::attributes(
-					array( 'class' => 'moodring-textarea' ) + $base + array( 'rows' => '4' ) + self::optional( 'placeholder', $field->placeholder ) + $state
+					array( 'class' => 'moodring-textarea' ) + $base + array( 'rows' => '4' ) + $placeholder + $state
 				) . '>' . esc_textarea( $text ) . '</textarea>';
 
 			case 'number':
@@ -482,7 +491,7 @@ final class NativeRenderer implements Renderer {
 					+ self::optional( 'min', null === $field->min ? '' : (string) $field->min )
 					+ self::optional( 'max', null === $field->max ? '' : (string) $field->max )
 					+ array( 'step' => null === $field->step ? 'any' : (string) $field->step )
-					+ self::optional( 'placeholder', $field->placeholder )
+					+ $placeholder
 					+ $state
 				) . '>';
 
@@ -505,7 +514,7 @@ final class NativeRenderer implements Renderer {
 					array(
 						'type'  => 'text',
 						'class' => 'moodring-input',
-					) + $base + array( 'value' => $text ) + self::optional( 'placeholder', $field->placeholder ) + $state
+					) + $base + array( 'value' => $text ) + $placeholder + $state
 				) . '>';
 		}
 	}
