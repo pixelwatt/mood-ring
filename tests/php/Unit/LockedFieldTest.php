@@ -143,6 +143,38 @@ final class LockedFieldTest extends TestCase {
 	}
 
 	/**
+	 * The parts of a form with what a lock adds taken out: the disabled attribute, the line of locked
+	 * words, its id in aria-describedby and the row's state. And how many such lines there were.
+	 *
+	 * @param Form $form The form.
+	 * @return array{0: list<array{tag: string, attributes: array<string, string>, text: string}>, 1: int}
+	 */
+	private static function without_the_lock( Form $form ): array {
+		$parts = array();
+		$lines = 0;
+		foreach ( self::parts( $form ) as $part ) {
+			if ( 'moodring-field__locked' === ( $part['attributes']['class'] ?? '' ) ) {
+				++$lines;
+				continue;
+			}
+			unset( $part['attributes']['disabled'] );
+			foreach ( array(
+				'class'            => '/(?<!\S)is-locked(?!\S)/',
+				'aria-describedby' => '/(?<!\S)\S+-locked(?!\S)/',
+			) as $name => $added ) {
+				if ( 1 === preg_match( $added, $part['attributes'][ $name ] ?? '' ) ) {
+					$part['attributes'][ $name ] = trim( (string) preg_replace( '/\s+/', ' ', (string) preg_replace( $added, '', $part['attributes'][ $name ] ) ) );
+					if ( '' === $part['attributes'][ $name ] ) {
+						unset( $part['attributes'][ $name ] );
+					}
+				}
+			}
+			$parts[] = $part;
+		}
+		return array( $parts, $lines );
+	}
+
+	/**
 	 * A locked field's control is disabled, in every type, and in a field of choices each choice is.
 	 * Nothing else on the form is: each field is locked alone, and then all of them (issue 22,
 	 * "Settled", 1, Drawn).
@@ -293,28 +325,8 @@ final class LockedFieldTest extends TestCase {
 				foreach ( SchemaTest::every_type() as $name => $field ) {
 					$fields[ $name ] = array_merge( $field, in_array( $name, $locked, true ) ? array_diff_key( $extra, $asks ) : $extra );
 				}
-				$plain = self::parts( Form::draw( SchemaTest::flat( $fields ), $given ) );
-				$parts = array();
-				$lines = 0;
-				foreach ( self::parts( Form::draw( $schema, $given + array( 'locked' => self::each( 'Why', $locked ) ) ) ) as $part ) {
-					if ( 'moodring-field__locked' === ( $part['attributes']['class'] ?? '' ) ) {
-						++$lines;
-						continue;
-					}
-					unset( $part['attributes']['disabled'] );
-					foreach ( array(
-						'class'            => '/(?<!\S)is-locked(?!\S)/',
-						'aria-describedby' => '/(?<!\S)\S+-locked(?!\S)/',
-					) as $name => $added ) {
-						if ( 1 === preg_match( $added, $part['attributes'][ $name ] ?? '' ) ) {
-							$part['attributes'][ $name ] = trim( (string) preg_replace( '/\s+/', ' ', (string) preg_replace( $added, '', $part['attributes'][ $name ] ) ) );
-							if ( '' === $part['attributes'][ $name ] ) {
-								unset( $part['attributes'][ $name ] );
-							}
-						}
-					}
-					$parts[] = $part;
-				}
+				$plain             = self::parts( Form::draw( SchemaTest::flat( $fields ), $given ) );
+				[ $parts, $lines ] = self::without_the_lock( Form::draw( $schema, $given + array( 'locked' => self::each( 'Why', $locked ) ) ) );
 				$this->assertSame( count( $locked ), $lines, 'One line for each locked field.' );
 				$this->assertSame( $plain, $parts, 'With ' . implode( ', ', $locked ) . ' locked.' );
 			}
@@ -453,6 +465,99 @@ final class LockedFieldTest extends TestCase {
 				}
 				$this->assertCount( 'inheritable' === $case ? 0 : count( $others ), $form->all( '//*[contains(@class, "is-inherited")]' ), "$case: only the others are shown as inherited." );
 				$this->assertCount( 'inherited' === $case ? 0 : count( $others ), $form->all( '//input[contains(@name, "[_inherit]")]' ), "$case: the others keep their boxes." );
+			}
+		}
+	}
+
+	/**
+	 * What a lock takes away stays away wherever a locked field's other settings meet: required or
+	 * not, with a placeholder or none, with an error or none, described or not, named in inheritable,
+	 * in inherited, in both or in neither, and with a value or an empty one. In each of the 128
+	 * crossings, for each field locked alone and for all nine, a locked row has no placeholder, no
+	 * "Required", no box to inherit, no inherited words and no inherited state, and its lines are the
+	 * description, the locked words and the error. The rest of the form is what is drawn when the
+	 * locked fields are given none of what the lock takes away (issue 22, "To test", 3, and "Settled
+	 * after the review", 1 and 2; decision 35).
+	 */
+	public function test_a_lock_takes_the_same_away_wherever_a_fields_states_meet(): void {
+		$empty = array(
+			'f_toggle'      => false,
+			'f_text'        => '',
+			'f_textarea'    => '',
+			'f_number'      => null,
+			// A locked select adds a row for an empty value ("Answers", 3), which has tests of its own.
+			'f_select'      => 'a',
+			'f_multiselect' => array(),
+			'f_checkbox'    => false,
+			'f_radio'       => '',
+			'f_pills'       => '',
+		);
+		$lists = array(
+			'neither'     => array(),
+			'inheritable' => array( 'inheritable' => self::each( 'Use the default for' ) ),
+			'inherited'   => array( 'inherited' => self::each( 'Inherited' ) ),
+			'both'        => array(
+				'inheritable' => self::each( 'Use the default for' ),
+				'inherited'   => self::each( 'Inherited' ),
+			),
+		);
+		$cases = array();
+		foreach ( array( true, false ) as $required ) {
+			foreach ( array( true, false ) as $hinted ) {
+				foreach ( array( true, false ) as $described ) {
+					foreach ( array( true, false ) as $wrong ) {
+						foreach ( array_keys( $lists ) as $list ) {
+							foreach ( array( true, false ) as $filled ) {
+								$cases[] = array( $required, $hinted, $described, $wrong, $list, $filled );
+							}
+						}
+					}
+				}
+			}
+		}
+		$this->assertCount( 128, $cases );
+
+		$locks = array( ...array_map( static fn( string $f ): array => array( $f ), self::names() ), self::names() );
+		foreach ( $cases as [ $required, $hinted, $described, $wrong, $list, $filled ] ) {
+			$stays = $described ? array( 'description' => 'About it' ) : array();
+			$goes  = ( $required ? array( 'required' => true ) : array() ) + ( $hinted ? array( 'placeholder' => 'Such as this' ) : array() );
+			$args  = array(
+				'values' => $filled ? self::VALUES : $empty,
+				'errors' => $wrong ? self::each( 'Fix' ) : array(),
+			);
+			$case  = implode( ', ', array_filter( array( $required ? 'required' : '', $hinted ? 'placeholder' : '', $described ? 'description' : '', $wrong ? 'error' : '', "inherit: $list", $filled ? 'a value' : 'empty' ) ) );
+			foreach ( $locks as $locked ) {
+				$what = "$case, with " . implode( ', ', $locked ) . ' locked';
+				$form = Form::draw( self::schema( $stays + $goes ), $args + $lists[ $list ] + array( 'locked' => self::each( 'Why', $locked ) ) );
+
+				foreach ( $locked as $field ) {
+					$owner = $this->described( $form, $field );
+					$rows  = $form->all( 'ancestor-or-self::*[contains(concat(" ", @class, " "), " moodring-field ")]', $owner );
+					$this->assertCount( 1, $rows, "$what: $field has one row." );
+					$row = (string) $form->document->saveHTML( $rows[0] );
+					foreach ( array( 'required', 'placeholder', 'Such as this', 'inherit', 'Use the default for' ) as $gone ) {
+						$this->assertStringNotContainsStringIgnoringCase( $gone, $row, "$what: $field." );
+					}
+					$this->assertSame(
+						array_merge( $described ? array( 'About it' ) : array(), array( "Why $field" ), $wrong ? array( "Fix $field" ) : array() ),
+						$form->descriptions_of( $owner ),
+						"$what: the lines of $field."
+					);
+					foreach ( $form->controls( $field ) as $control ) {
+						$this->assertTrue( $control->hasAttribute( 'disabled' ), "$what: $field is disabled." );
+					}
+				}
+
+				$fields = array();
+				foreach ( SchemaTest::every_type() as $name => $field ) {
+					$fields[ $name ] = array_merge( $field, $stays, in_array( $name, $locked, true ) ? array() : $goes );
+				}
+				$others = array_map( static fn( array $words ): array => array_diff_key( $words, array_flip( $locked ) ), $lists[ $list ] );
+				$plain  = self::parts( Form::draw( SchemaTest::flat( $fields ), $args + $others ) );
+
+				[ $parts, $lines ] = self::without_the_lock( $form );
+				$this->assertSame( count( $locked ), $lines, "$what: one line for each locked field." );
+				$this->assertSame( $plain, $parts, "$what: nothing else differs." );
 			}
 		}
 	}
