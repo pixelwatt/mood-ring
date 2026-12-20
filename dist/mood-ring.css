@@ -229,6 +229,7 @@
 }
 .moodring .moodring-field__description,
 .moodring .moodring-field__inherited,
+.moodring .moodring-field__locked,
 .moodring .moodring-field__error {
   margin: 0;
   margin-block-start: var(--moodring-space-2);
