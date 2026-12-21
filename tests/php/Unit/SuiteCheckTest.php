@@ -490,6 +490,50 @@ final class GammaTest extends Base {
 	}
 
 	/**
+	 * A method none of whose data sets ran did not run, so it is named once, in the words for a
+	 * missing method, `Class::method did not run.`, and not once for each data set. The words for a
+	 * data set say "Other data sets of the test did.", which is not so here. It holds for a method
+	 * found only in PHPUnit's list, a method marked `@test` that a `--filter` leaves out, and for one
+	 * found in the source, removed from the log (PR #40's account of what the check prints. Review
+	 * of #47, follow-up 4). With one data set of it run, the other is named in the words for a data
+	 * set.
+	 */
+	public function test_a_method_none_of_whose_data_sets_ran_is_named_once_as_a_whole_method(): void {
+		$folder         = $this->folder(
+			array(
+				'MarkTest.php' => self::head() . 'final class MarkTest extends TestCase {
+	public function test_named(): void { $this->assertTrue( true ); }
+	/**
+	 * @test
+	 * @dataProvider rows
+	 */
+	public function it_adds( int $n ): void { $this->assertGreaterThan( 0, $n ); }
+	public static function rows(): array { return array( "a" => array( 1 ), "b" => array( 2 ) ); }
+}
+',
+			)
+		);
+		[ $code, $out ] = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+		$this->assertSame( 0, $code, 'Every test ran: ' . $out );
+
+		$result = $this->check( array( $this->run_phpunit( $folder, array( '--filter', 'test_named' ) ), $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'MarkTest::it_adds did not run' ) );
+		$this->assertListsLine( $result, 'MarkTest::it_adds did not run.' );
+
+		$result = $this->check( array( $this->run_phpunit( $folder, array( '--filter', '/test_named|it_adds with data set "a"/' ) ), $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'MarkTest::it_adds "b" did not run' ) );
+		$this->assertListsLine( $result, 'MarkTest::it_adds "b" did not run. Other data sets of the test did.' );
+
+		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
+		$folder = $this->folder( self::passing() );
+		$log    = $this->run_phpunit( $folder );
+		$this->remove_from( $log, '//testsuite[contains(@name, "::test_words")]' );
+		$result = $this->check( array( $log, $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'AlphaTest::test_words did not run' ) );
+		$this->assertListsLine( $result, 'AlphaTest::test_words did not run.' );
+	}
+
+	/**
 	 * A test that is not public, which PHPUnit does not run, fails the check.
 	 */
 	public function test_a_test_that_is_not_public_fails(): void {

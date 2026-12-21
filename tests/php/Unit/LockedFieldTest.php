@@ -775,6 +775,101 @@ final class LockedFieldTest extends TestCase {
 	}
 
 	/**
+	 * A lock keeps each of a number field's limits as an open field has it, whichever of min, max
+	 * and step are given: none, each alone, each two and all three, with the values 1, 9 and 0.5 and
+	 * with 0, 0 and 1, where 0 is a value a careless test of emptiness drops. Each is crossed with
+	 * what a lock takes away (required and a placeholder), an error, the two inherit lists, and the
+	 * value: a number, a value that is not one, an empty one, and none with a default and without.
+	 * A locked number carries min and max when they are given and not otherwise, and, with what a
+	 * lock adds taken out, the form is the one drawn when the number is open and given none of what
+	 * a lock takes away (issue 22, "Settled after the review", 2; decision 35. Review of #47,
+	 * follow-up 5).
+	 */
+	public function test_a_lock_keeps_a_numbers_limits_whichever_of_them_are_given(): void {
+		$limits = array( array() );
+		foreach ( array( array( 1, 9, 0.5 ), array( 0, 0, 1 ) ) as [ $min, $max, $step ] ) {
+			foreach ( array( 1, 2, 3, 4, 5, 6, 7 ) as $mask ) {
+				$limits[] = ( $mask & 1 ? array( 'min' => $min ) : array() ) + ( $mask & 2 ? array( 'max' => $max ) : array() ) + ( $mask & 4 ? array( 'step' => $step ) : array() );
+			}
+		}
+		$values = array(
+			'a number'     => array( 'values' => array( 'f_number' => 7 ) ),
+			'not a number' => array( 'values' => array( 'f_number' => 'abc' ) ),
+			'empty'        => array( 'values' => array( 'f_number' => null ) ),
+			'no value'     => array(),
+			'a default'    => array(),
+		);
+		$flags  = array( true, false );
+		$count  = 0;
+		foreach ( $limits as $given ) {
+			foreach ( $flags as $required ) {
+				foreach ( $flags as $hinted ) {
+					foreach ( $flags as $wrong ) {
+						foreach ( $flags as $lists ) {
+							foreach ( $values as $value => $args ) {
+								$case  = ( array() === $given ? 'no limits' : implode( ' ', array_map( static fn( string $k, $v ): string => "$k $v", array_keys( $given ), $given ) ) ) . ', ' . implode( ', ', array_filter( array( $required ? 'required' : '', $hinted ? 'placeholder' : '', $wrong ? 'error' : '', $lists ? 'inherit lists' : '', $value ) ) );
+								$field = array(
+									'type'  => 'number',
+									'label' => 'Number',
+								) + $given + ( 'a default' === $value ? array( 'default' => 3 ) : array() );
+								$goes  = ( $required ? array( 'required' => true ) : array() ) + ( $hinted ? array( 'placeholder' => 'Such as 4' ) : array() );
+								$other = array(
+									'type'  => 'text',
+									'label' => 'Text',
+								) + $goes;
+								$args += ( $wrong ? array( 'errors' => array( 'f_number' => 'Fix f_number' ) ) : array() );
+								$list  = $lists ? array(
+									'inheritable' => array(
+										'f_number' => 'Use the default',
+										'f_text'   => 'Use the default',
+									),
+									'inherited'   => array(
+										'f_number' => 'Inherited',
+										'f_text'   => 'Inherited',
+									),
+								) : array();
+
+								$form    = Form::draw(
+									SchemaTest::flat(
+										array(
+											'f_number' => $field + $goes,
+											'f_text'   => $other,
+										)
+									),
+									$args + $list + array( 'locked' => array( 'f_number' => 'Why f_number' ) )
+								);
+								$control = $form->control( 'f_number' );
+								$this->assertTrue( $control->hasAttribute( 'disabled' ), "$case: the number is disabled." );
+								foreach ( array( 'min', 'max' ) as $limit ) {
+									$this->assertSame( array_key_exists( $limit, $given ), $control->hasAttribute( $limit ), "$case: the locked number carries $limit when it is given." );
+									if ( array_key_exists( $limit, $given ) ) {
+										$this->assertSame( (string) $given[ $limit ], $control->getAttribute( $limit ), "$case: $limit." );
+									}
+								}
+
+								$open              = Form::draw(
+									SchemaTest::flat(
+										array(
+											'f_number' => $field,
+											'f_text'   => $other,
+										)
+									),
+									$args + array_map( static fn( array $words ): array => array_diff_key( $words, array( 'f_number' => true ) ), $list )
+								);
+								[ $parts, $lines ] = self::without_the_lock( $form );
+								$this->assertSame( 1, $lines, "$case: one line of locked words." );
+								$this->assertSame( self::parts( $open ), $parts, "$case: nothing else differs from the open number." );
+								++$count;
+							}
+						}
+					}
+				}
+			}
+		}
+		$this->assertSame( 15 * 2 * 2 * 2 * 2 * 5, $count );
+	}
+
+	/**
 	 * An error on a locked field is drawn, tied to its control, which is marked as wrong and is
 	 * still disabled (issue 22, "Answers", 2).
 	 */
