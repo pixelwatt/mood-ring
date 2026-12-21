@@ -426,6 +426,83 @@ final class NativeRendererTest extends TestCase {
 	}
 
 	/**
+	 * Stored values for a toggle or a checkbox, each with whether PHP counts it as true: the seven
+	 * the brief names, and others at the edge of that line, such as the string '0', which PHP counts
+	 * as false, and 'on', which reads back as off but PHP counts as true (issue 25, "To test", 1).
+	 *
+	 * @return array<string, array{0: mixed, 1: bool}>
+	 */
+	public static function stored_box_values(): array {
+		$values = array(
+			'true'               => true,
+			'the integer 1'      => 1,
+			"the string '1'"     => '1',
+			'false'              => false,
+			'the integer 0'      => 0,
+			'an empty string'    => '',
+			'null'               => null,
+			"the string '0'"     => '0',
+			'the float 0.0'      => 0.0,
+			'the float -0.0'     => -0.0,
+			"the string '0.0'"   => '0.0',
+			'a space'            => ' ',
+			"the string 'on'"    => 'on',
+			"the string 'off'"   => 'off',
+			"the string 'false'" => 'false',
+			'the integer 2'      => 2,
+			'the integer -1'     => -1,
+			'the float 1.0'      => 1.0,
+			'the float 0.5'      => 0.5,
+			'an empty list'      => array(),
+			'a list holding 0'   => array( 0 ),
+			'an object'          => new \stdClass(),
+		);
+		$cases  = array();
+		foreach ( $values as $name => $value ) {
+			$cases[ $name ] = array( $value, (bool) $value );
+		}
+		return $cases;
+	}
+
+	/**
+	 * A toggle or a checkbox is drawn on for any stored value PHP counts as true, and off for any
+	 * other: a stored 1 or '1' from older data is drawn on, so the next save does not flip it. This
+	 * holds with a default of either kind, since a stored value is not a missing one, and when the
+	 * field is locked (issue 25, "Settled" and "To test", 1. Decision 25).
+	 *
+	 * @dataProvider stored_box_values
+	 *
+	 * @param mixed $value The stored value.
+	 * @param bool  $on    Whether it is drawn on.
+	 */
+	public function test_a_toggle_or_checkbox_is_drawn_on_for_any_stored_value_php_counts_as_true( $value, bool $on ): void {
+		foreach ( array( 'toggle', 'checkbox' ) as $type ) {
+			foreach ( array( array(), array( 'default' => true ), array( 'default' => false ) ) as $default ) {
+				$schema = SchemaTest::flat(
+					array(
+						'box'   => array(
+							'type'  => $type,
+							'label' => 'Box',
+						) + $default,
+						'other' => array(
+							'type'  => $type,
+							'label' => 'Other',
+						),
+					)
+				);
+				foreach ( array( array(), array( 'locked' => array( 'box' => 'Set in code.' ) ) ) as $locked ) {
+					$what = $type . ( array() === $default ? '' : ', default ' . ( $default['default'] ? 'true' : 'false' ) ) . ( array() === $locked ? '' : ', locked' );
+					$form = Form::draw( $schema, array( 'values' => array( 'box' => $value ) ) + $locked );
+					$box  = $form->control( 'box' );
+					$this->assertSame( $on, $box->hasAttribute( 'checked' ), "$what: drawn " . ( $on ? 'on' : 'off' ) . '.' );
+					$this->assertSame( '1', $box->getAttribute( 'value' ), "$what: sent as 1 when on." );
+					$this->assertFalse( $form->control( 'other' )->hasAttribute( 'checked' ), "$what: the box beside it is off." );
+				}
+			}
+		}
+	}
+
+	/**
 	 * Strings a product gives, each in its own place, one per place.
 	 *
 	 * @param string $mark     What makes a place's string its own: plain words, or markup.
@@ -937,14 +1014,27 @@ final class NativeRendererTest extends TestCase {
 	 * @param array<int, string>   $names  The forms' names.
 	 */
 	private function assert_one_screen( Schema $schema, array $args, array $names ): void {
-		$html = array();
-		foreach ( $names as $name ) {
-			$html[] = '<div data-form="' . $name . '">' . Form::draw( $schema, array( 'name' => $name ) + $args )->html . '</div>';
+		$this->assert_forms_share_no_id( array_map( static fn( string $name ): array => array( $name, $schema, $args ), $names ) );
+	}
+
+	/**
+	 * Draws each form on one screen, each with its own schema and arguments, and fails as
+	 * assert_one_screen() does.
+	 *
+	 * @param array<int, array{0: string, 1: Schema, 2: array<string, mixed>}> $forms Each form's name, schema and render() arguments without the name.
+	 * @param string                                                           $what  What the screen is, for a failure.
+	 */
+	private function assert_forms_share_no_id( array $forms, string $what = '' ): void {
+		$html  = array();
+		$names = array();
+		foreach ( $forms as [ $name, $schema, $args ] ) {
+			$names[] = $name;
+			$html[]  = '<div data-form="' . $name . '">' . Form::draw( $schema, array( 'name' => $name ) + $args )->html . '</div>';
 		}
 		$screen   = new Form( implode( '', $html ), $names[0] );
 		$ids      = array_map( static fn( DOMElement $e ): string => $e->getAttribute( 'id' ), $screen->all( '//*[@id]' ) );
 		$repeated = array_keys( array_filter( array_count_values( $ids ), static fn( int $n ): bool => $n > 1 ) );
-		$this->assertSame( array(), $repeated, 'No two elements on the screen share an id.' );
+		$this->assertSame( array(), $repeated, $what . 'No two elements on the screen share an id.' );
 		$this->assertGreaterThan( count( $names ), count( $ids ), 'The forms print ids, so the test reads some.' );
 
 		$refs = 0;
@@ -955,7 +1045,7 @@ final class NativeRendererTest extends TestCase {
 				$named = preg_split( '/[ \t\n\f\r]+/', $element->getAttribute( 'for' ) . ' ' . $element->getAttribute( 'aria-describedby' ) . ' ' . $element->getAttribute( 'aria-labelledby' ) );
 				foreach ( array_filter( false === $named ? array() : $named, static fn( string $id ): bool => '' !== $id ) as $id ) {
 					++$refs;
-					$this->assertSame( 1, $own_ids[ $id ] ?? 0, 'Form ' . $name . ' refers to ' . $id . ', which is in that form once.' );
+					$this->assertSame( 1, $own_ids[ $id ] ?? 0, $what . 'Form ' . $name . ' refers to ' . $id . ', which is in that form once.' );
 				}
 			}
 		}
@@ -1034,14 +1124,24 @@ final class NativeRendererTest extends TestCase {
 	}
 
 	/**
-	 * No word a form prints after its own name in an id can be taken by a field: each word that
-	 * starts an id after moodring-{name}., read from the form as drawn, is given to a field of its
-	 * own, and the form drawn again repeats no id. The words are read from what is printed, so a new
-	 * id named by a word, such as one on the hidden tab field, meets a field of its name (issue 3,
-	 * "Settled after the second round of tests": ids).
+	 * No word a form prints in an id can be taken by a field, and no join a form puts between its
+	 * name and a field's lets two forms run together, whatever the scheme of the ids. The test reads
+	 * the ids as drawn and assumes no separator, order or prefix (issue 25, "To test", 2):
+	 *
+	 * - Every word an id holds, a letter and then letters, digits or _, is given to a field of its
+	 *   own, and the form drawn again repeats no id. So a new id named by a word, such as one on
+	 *   the hidden tab field, meets a field of its name.
+	 * - Each join between the form's name and a field's name in an id, in either order, is read. Where
+	 *   a field's name can hold the join, two forms whose name and field would run together into
+	 *   the same id are drawn on one screen, and share none: for a name before a field, a form
+	 *   example with a field a{join}b beside a form example{join}a with a field b. A join no field
+	 *   name can hold, such as . or :, cannot run together this way.
+	 *
+	 * Each is drawn with every part of a row, and again with every field locked (issue 3, "Settled
+	 * after the second round of tests": ids. Third review of PR 23, follow-up 3).
 	 */
-	public function test_no_word_after_a_forms_name_in_an_id_can_be_taken_by_a_field(): void {
-		$build = static function ( array $words ): array {
+	public function test_no_word_or_join_in_a_forms_ids_can_be_taken_by_a_field_or_another_form(): void {
+		$build      = static function ( array $words ): array {
 			$fields = array();
 			$args   = array(
 				'errors'      => array(),
@@ -1076,22 +1176,385 @@ final class NativeRendererTest extends TestCase {
 			);
 			return array( $schema, $args );
 		};
+		$field_name = static fn( string $name ): bool => 1 === preg_match( '/^[a-z][a-z0-9_]*$/D', $name );
 
 		[ $schema, $args ] = $build( array() );
-		$words             = array();
-		foreach ( Form::draw( $schema, array( 'name' => 'example' ) + $args )->all( '//*[@id]' ) as $element ) {
-			$id = $element->getAttribute( 'id' );
-			if ( str_starts_with( $id, 'moodring-example.' ) && 1 === preg_match( '/^[a-z][a-z0-9_]*/', substr( $id, strlen( 'moodring-example.' ) ), $m ) ) {
-				$words[ $m[0] ] = $m[0];
+		$ids               = array();
+		foreach ( array( array(), array( 'locked' => $args['errors'] ) ) as $locked ) {
+			foreach ( Form::draw( $schema, array( 'name' => 'example' ) + $args + $locked )->all( '//*[@id]' ) as $element ) {
+				$ids[] = $element->getAttribute( 'id' );
 			}
 		}
-		$this->assertContains( 'f_text', $words, 'A field starts its ids.' );
-		$this->assertContains( 'section', $words, "A section's heading starts with a word." );
+		$this->assertGreaterThan( count( SchemaTest::every_type() ), count( $ids ), 'The form prints ids, so the test reads some.' );
+
+		$words = array();
+		$joins = array(
+			'after'  => array(),
+			'before' => array(),
+		);
+		foreach ( $ids as $id ) {
+			preg_match_all( '/[a-z][a-z0-9_]*/', $id, $found );
+			foreach ( $found[0] as $word ) {
+				$words[ $word ] = $word;
+			}
+			foreach ( array_keys( SchemaTest::every_type() ) as $field ) {
+				// A field's name ends where no letter or digit follows, so f_text is not read in f_textarea.
+				$whole = preg_quote( $field, '/' ) . '(?![a-z0-9])';
+				preg_match_all( '/example(.*?)' . $whole . '/', $id, $after );
+				preg_match_all( '/' . $whole . '(.*?)example/', $id, $before );
+				foreach ( $after[1] as $join ) {
+					$joins['after'][ $join ] = $join;
+				}
+				foreach ( $before[1] as $join ) {
+					$joins['before'][ $join ] = $join;
+				}
+			}
+		}
 
 		$taken             = array_values( array_diff( $words, array_keys( SchemaTest::every_type() ) ) );
-		[ $schema, $args ] = $build( $taken );
+		[ $schema, $args ] = $build( array_filter( $taken, $field_name ) );
 		$this->assert_one_screen( $schema, $args, array( 'example' ) );
 		$this->assert_one_screen( $schema, $args + array( 'locked' => $args['errors'] ), array( 'example' ) );
+
+		foreach ( $joins as $order => $read ) {
+			foreach ( $read as $join ) {
+				if ( 1 !== preg_match( '/^[a-z0-9_]*$/D', $join ) ) {
+					continue;
+				}
+				if ( 'after' === $order ) {
+					$names  = array( 'example', 'example' . $join . 'a' );
+					$fields = array( 'a' . $join . 'b', 'b' );
+				} else {
+					$names  = array( 'example', 'a' . $join . 'example' );
+					$fields = array( 'b' . $join . 'a', 'b' );
+				}
+				$this->assertSame( $fields, array_filter( $fields, $field_name ), "The fields for the join '$join' are field names." );
+				[ $schema, $args ] = $build( $fields );
+				$this->assert_one_screen( $schema, $args, $names );
+				$this->assert_one_screen( $schema, $args + array( 'locked' => $args['errors'] ), $names );
+			}
+		}
+	}
+
+	/**
+	 * A schema of one tab and one section whose fields each have every part of a row: a label, a
+	 * description, the word Required, an error, inherited words and a box to inherit. Locked, each
+	 * field also has its locked words, and the lock takes the rest away as it does.
+	 *
+	 * @param array<string, array<string, mixed>> $fields The fields, by name.
+	 * @param bool                                $locked Whether every field is locked.
+	 * @return array{0: Schema, 1: array<string, mixed>}
+	 */
+	private static function with_every_part( array $fields, bool $locked ): array {
+		$args = array(
+			'errors'      => array(),
+			'inherited'   => array(),
+			'inheritable' => array(),
+		);
+		$full = array();
+		foreach ( $fields as $name => $field ) {
+			$full[ $name ]                = array(
+				'label'       => 'Label of ' . $name,
+				'description' => 'Description of ' . $name,
+				'required'    => true,
+			) + $field;
+			$args['errors'][ $name ]      = 'Error of ' . $name;
+			$args['inherited'][ $name ]   = 'Inherited ' . $name;
+			$args['inheritable'][ $name ] = 'Use the default for ' . $name;
+		}
+		if ( $locked ) {
+			$args['locked'] = $args['errors'];
+		}
+		$schema = new Schema(
+			array(
+				'tabs' => array(
+					'main' => array(
+						'label'    => 'Main',
+						'sections' => array(
+							'one' => array(
+								'label'       => 'One',
+								'description' => 'About one',
+								'fields'      => $full,
+							),
+						),
+					),
+				),
+			)
+		);
+		return array( $schema, $args );
+	}
+
+	/**
+	 * An id as a template: what is known, and where the form's name (N) and a field's name (F)
+	 * stand. Every place a name stands is read, in any order, so no join, order or suffix is
+	 * assumed. Null when the id holds neither name, or the names of two fields.
+	 *
+	 * @param string $id     The id, as drawn.
+	 * @param string $form   The form's name.
+	 * @param array  $fields The fields' names.
+	 * @phpstan-param list<string> $fields
+	 * @return array{0: list<array{0: string, 1: string}>, 1: string|null}|null The template's parts, each [kind, known text], where kind is k, N or F; and the field whose name it holds.
+	 */
+	private static function id_template( string $id, string $form, array $fields ): ?array {
+		usort( $fields, static fn( string $a, string $b ): int => strlen( $b ) <=> strlen( $a ) );
+		$names = array_merge( array( $form ), $fields );
+		$found = preg_split( '/(' . implode( '|', array_map( static fn( string $n ): string => preg_quote( $n, '/' ), $names ) ) . ')/', $id, -1, PREG_SPLIT_DELIM_CAPTURE );
+		$parts = array();
+		$field = null;
+		foreach ( false === $found ? array() : $found as $i => $piece ) {
+			if ( 0 === $i % 2 ) {
+				if ( '' !== $piece ) {
+					$parts[] = array( 'k', $piece );
+				}
+			} elseif ( $piece === $form ) {
+				$parts[] = array( 'N', '' );
+			} else {
+				if ( null !== $field && $field !== $piece ) {
+					return null;
+				}
+				$field   = $piece;
+				$parts[] = array( 'F', '' );
+			}
+		}
+		if ( ! in_array( array( 'N', '' ), $parts, true ) && null === $field ) {
+			return null;
+		}
+		return array( $parts, $field );
+	}
+
+	/**
+	 * The names under which one form's id and another's are the same string, whatever the scheme.
+	 * The first form is named $form and its field f1, so its id is $left with those names in place.
+	 * The second form's name n2 differs from $form, its field is f2, and its id is $right. A form's
+	 * name holds letters, digits, hyphens and underscores, and a field's starts with a lowercase
+	 * letter and goes on in lowercase letters, digits and underscores (render()'s `name`, and the
+	 * schema's field names). Each length of f1 and of n2 up to the length of both templates' known
+	 * text is tried. Where a place is free on both sides, the letter a stands, which each name may
+	 * hold.
+	 *
+	 * @param list<array{0: string, 1: string}> $left  The first form's id, as id_template() reads it.
+	 * @param list<array{0: string, 1: string}> $right The second form's id.
+	 * @param string                            $form  The first form's name.
+	 * @return list<array{f1: string, n2: string, f2: string}> Each set of names that solves it.
+	 */
+	private static function meeting_names( array $left, array $right, string $form ): array {
+		$known = static function ( array $parts, string $n ): int {
+			$length = 0;
+			foreach ( $parts as [ $kind, $text ] ) {
+				$length += 'k' === $kind ? strlen( $text ) : ( 'N' === $kind ? strlen( $n ) : 0 );
+			}
+			return $length;
+		};
+		$count = static fn( array $parts, string $kind ): int => count( array_filter( $parts, static fn( array $p ): bool => $p[0] === $kind ) );
+		// Each place in an id: a known character, or the i-th character of a name still to be found.
+		$cells = static function ( array $parts, array $lengths, ?string $n ): array {
+			$out = array();
+			foreach ( $parts as [ $kind, $text ] ) {
+				if ( 'k' === $kind || ( 'N' === $kind && null !== $n ) ) {
+					// Below PHP 8.2, str_split() gives one empty string for an empty one, which is no character.
+					foreach ( array_filter( str_split( 'k' === $kind ? $text : (string) $n ), static fn( string $c ): bool => '' !== $c ) as $c ) {
+						$out[] = array( null, $c );
+					}
+					continue;
+				}
+				for ( $i = 0; $i < $lengths[ $kind ]; $i++ ) {
+					$out[] = array( $kind . ':' . $i, null );
+				}
+			}
+			return $out;
+		};
+
+		$c1f   = $count( $left, 'F' );
+		$c2n   = $count( $right, 'N' );
+		$c2f   = $count( $right, 'F' );
+		$k1    = $known( $left, $form );
+		$k2    = $known( $right, '' );
+		$bound = $k1 + $k2 + 1;
+		$found = array();
+		if ( 0 === $c2n ) {
+			return array();
+		}
+		foreach ( $c1f > 0 ? range( 1, $bound ) : array( 0 ) as $lf1 ) {
+			$total = $k1 + $c1f * $lf1;
+			for ( $ln2 = 1; $ln2 <= $bound; $ln2++ ) {
+				$rest = $total - $k2 - $c2n * $ln2;
+				if ( 0 === $c2f ? 0 !== $rest : ( $rest < $c2f || 0 !== $rest % $c2f ) ) {
+					continue;
+				}
+				$lf2 = 0 === $c2f ? 0 : intdiv( $rest, $c2f );
+				$a   = $cells( $left, array( 'F' => $lf1 ), $form );
+				$b   = $cells(
+					$right,
+					array(
+						'N' => $ln2,
+						'F' => $lf2,
+					),
+					null
+				);
+				// Name the first form's field f1, and the second's n2 and f2.
+				$a = array_map( static fn( array $c ): array => null === $c[0] ? $c : array( 'f1' . substr( $c[0], 1 ), null ), $a );
+				$b = array_map( static fn( array $c ): array => null === $c[0] ? $c : array( ( 'N' === $c[0][0] ? 'n2' : 'f2' ) . substr( $c[0], 1 ), null ), $b );
+
+				$joined = array();
+				$value  = array();
+				$ok     = true;
+				foreach ( $a as $p => [ $va, $ca ] ) {
+					[ $vb, $cb ] = $b[ $p ];
+					if ( null === $va && null === $vb ) {
+						$ok = $ca === $cb;
+					} elseif ( null === $va || null === $vb ) {
+						$r           = self::root_of( $joined, null === $va ? (string) $vb : $va );
+						$c           = null === $va ? (string) $ca : (string) $cb;
+						$ok          = ! isset( $value[ $r ] ) || $value[ $r ] === $c;
+						$value[ $r ] = $c;
+					} else {
+						$ra = self::root_of( $joined, $va );
+						$rb = self::root_of( $joined, $vb );
+						if ( $ra !== $rb ) {
+							$ok            = ! isset( $value[ $ra ], $value[ $rb ] ) || $value[ $ra ] === $value[ $rb ];
+							$value[ $rb ]  = $value[ $rb ] ?? $value[ $ra ] ?? null;
+							$joined[ $ra ] = $rb;
+						}
+					}
+					if ( ! $ok ) {
+						break;
+					}
+				}
+				if ( ! $ok ) {
+					continue;
+				}
+				$names = array(
+					'f1' => array_fill( 0, $lf1, '' ),
+					'n2' => array_fill( 0, $ln2, '' ),
+					'f2' => array_fill( 0, $lf2, '' ),
+				);
+				foreach ( $names as $var => $chars ) {
+					foreach ( array_keys( $chars ) as $i ) {
+						$c       = $value[ self::root_of( $joined, $var . ':' . $i ) ] ?? 'a';
+						$allowed = 'n2' === $var ? '/^[A-Za-z0-9_-]$/' : ( 0 === $i ? '/^[a-z]$/' : '/^[a-z0-9_]$/' );
+						if ( 1 !== preg_match( $allowed, $c ) ) {
+							continue 3;
+						}
+						$names[ $var ][ $i ] = $c;
+					}
+				}
+				$solution = array_map( static fn( array $chars ): string => implode( '', $chars ), $names );
+				if ( $solution['n2'] !== $form ) {
+					$found[ implode( ' ', $solution ) ] = $solution;
+				}
+			}
+		}
+		return array_values( $found );
+	}
+
+	/**
+	 * The place that stands for a set of places that must hold one character, in meeting_names().
+	 *
+	 * @param array<string, string> $joined Each place joined to another, and the one it is joined to.
+	 * @param string                $x      The place.
+	 */
+	private static function root_of( array $joined, string $x ): string {
+		while ( isset( $joined[ $x ] ) && $joined[ $x ] !== $x ) {
+			$x = $joined[ $x ];
+		}
+		return $x;
+	}
+
+	/**
+	 * Fills a template's places with names.
+	 *
+	 * @param list<array{0: string, 1: string}> $parts The template.
+	 * @param string                            $n     The form's name.
+	 * @param string                            $f     The field's name.
+	 */
+	private static function fill( array $parts, string $n, string $f ): string {
+		return implode( '', array_map( static fn( array $p ): string => 'k' === $p[0] ? $p[1] : ( 'N' === $p[0] ? $n : $f ), $parts ) );
+	}
+
+	/**
+	 * The solver the next test leans on finds two forms whose ids meet, in schemes where they can,
+	 * and finds none in schemes where they cannot: so that test cannot pass by finding nothing. Each
+	 * scheme is written as a form's id and its label's, `moodring-{name}{join}{field}` and the same
+	 * with -label, or the field first. The solutions it gives are checked by filling them in.
+	 */
+	public function test_the_id_solver_finds_forms_that_meet_and_none_where_none_can(): void {
+		$scheme = static function ( string $join, bool $field_first ): array {
+			$base = $field_first ? array( array( 'k', 'moodring-' ), array( 'F', '' ), array( 'k', $join ), array( 'N', '' ) ) : array( array( 'k', 'moodring-' ), array( 'N', '' ), array( 'k', $join ), array( 'F', '' ) );
+			return array( $base, array_merge( $base, array( array( 'k', '-label' ) ) ) );
+		};
+		$meets  = static function ( array $ids ): array {
+			$all = array();
+			foreach ( $ids as $left ) {
+				foreach ( $ids as $right ) {
+					foreach ( self::meeting_names( $left, $right, 'example' ) as $s ) {
+						$all[] = array( $left, $right, $s );
+					}
+				}
+			}
+			return $all;
+		};
+		foreach ( array( array( 'xy-', false ), array( '-l', false ), array( '-x-', false ), array( '_', false ), array( '', false ), array( '.', true ), array( '_', true ) ) as [ $join, $field_first ] ) {
+			$found = $meets( $scheme( $join, $field_first ) );
+			$this->assertNotSame( array(), $found, "Two forms meet under the join '$join'" . ( $field_first ? ', field first.' : '.' ) );
+			foreach ( $found as [ $left, $right, $s ] ) {
+				$this->assertSame( self::fill( $left, 'example', $s['f1'] ), self::fill( $right, $s['n2'], $s['f2'] ) );
+				$this->assertNotSame( 'example', $s['n2'] );
+				$this->assertMatchesRegularExpression( '/^[A-Za-z0-9_-]+$/D', $s['n2'] );
+				foreach ( array(
+					'f1' => $left,
+					'f2' => $right,
+				) as $f => $parts ) {
+					if ( in_array( array( 'F', '' ), $parts, true ) ) {
+						$this->assertMatchesRegularExpression( '/^[a-z][a-z0-9_]*$/D', $s[ $f ] );
+					}
+				}
+			}
+		}
+		$found = $meets( $scheme( 'xy-', false ) );
+		$this->assertContains( 'moodring-examplexy-axy-label', array_map( static fn( array $x ): string => self::fill( $x[0], 'example', $x[2]['f1'] ), $found ), 'The review\'s first pair: example with a field axy, which meets examplexy-a with a field label.' );
+		foreach ( array( array( '.', false ), array( ':', false ), array( '.field.', false ) ) as [ $join, $field_first ] ) {
+			$this->assertSame( array(), $meets( $scheme( $join, $field_first ) ), "No two forms meet under the join '$join'." );
+		}
+	}
+
+	/**
+	 * No two forms on one screen share an id, whatever names they take, whatever the scheme of the
+	 * ids. The form example is drawn with a field of each type and every part of a row, open and
+	 * locked. Each id it prints is read as a template, with its form's name and its field's name as
+	 * places to fill, and no join, order or suffix assumed. For each pair of templates, every name
+	 * for another form and for the two fields under which the two ids would be one string is found,
+	 * and the two forms are drawn on one screen with those fields, each open or locked as its id
+	 * was drawn. They share no id (spec, Classes and ids; decision 25. Review of #47, follow-up 1:
+	 * a join with a hyphen in it, such as xy- or -l, where what follows the hyphen starts a row's
+	 * suffix).
+	 */
+	public function test_no_names_a_form_and_its_fields_may_take_give_two_forms_one_id(): void {
+		$types     = SchemaTest::every_type();
+		$templates = array();
+		foreach ( array( false, true ) as $locked ) {
+			[ $schema, $args ] = self::with_every_part( $types, $locked );
+			foreach ( Form::draw( $schema, array( 'name' => 'example' ) + $args )->all( '//*[@id]' ) as $element ) {
+				$read = self::id_template( $element->getAttribute( 'id' ), 'example', array_keys( $types ) );
+				if ( null !== $read ) {
+					$templates[ implode( "\0", array_map( static fn( array $p ): string => $p[0] . $p[1], $read[0] ) ) ] ??= array( $read[0], $read[1], $locked );
+				}
+			}
+		}
+		$with_field = array_filter( $templates, static fn( array $t ): bool => null !== $t[1] );
+		$this->assertGreaterThanOrEqual( count( $types ), count( $with_field ), 'Each field\'s ids are read as templates.' );
+
+		foreach ( $templates as [ $left, $left_field, $left_locked ] ) {
+			foreach ( $templates as [ $right, $right_field, $right_locked ] ) {
+				foreach ( self::meeting_names( $left, $right, 'example' ) as $s ) {
+					$forms = array();
+					foreach ( array( array( 'example', $s['f1'], $left_field, $left_locked ), array( $s['n2'], $s['f2'], $right_field, $right_locked ) ) as [ $name, $field, $like, $locked ] ) {
+						[ $schema, $args ] = self::with_every_part( null === $like ? $types : array( $field => $types[ $like ] ), $locked );
+						$forms[]           = array( $name, $schema, $args );
+					}
+					$this->assert_forms_share_no_id( $forms, 'Form example with ' . $s['f1'] . ' beside form ' . $s['n2'] . ' with ' . $s['f2'] . ', which could meet at ' . self::fill( $left, 'example', $s['f1'] ) . '. ' );
+				}
+			}
+		}
 	}
 
 	/**

@@ -253,6 +253,19 @@ final class GammaTest extends Base {
 	}
 
 	/**
+	 * Asserts that the check lists the given words as one whole line, after the namespace of the
+	 * class, with nothing after them: so a whole method that did not run is not told "Other data sets
+	 * of the test did.", which is said of a data set alone (fourth review of #40, follow-up 1).
+	 *
+	 * @param array{0: int, 1: string} $result What the check returned.
+	 * @param string                   $line   The whole line, from the class's short name to its end.
+	 */
+	private function assertListsLine( array $result, string $line ): void {
+		preg_match_all( '/^- (?:[\w\\\\]*\\\\)?(.*)$/m', $result[1], $lines );
+		$this->assertContains( $line, $lines[1], "The check lists the line \"$line\", whole. It printed:\n" . $result[1] );
+	}
+
+	/**
 	 * A log in which every test in the folder ran and passed passes: a skipped test counts as
 	 * run, and a final class may extend an abstract class and use a trait that declare no tests
 	 * (PR #40, Choices. #18, Settled after the second review, 2).
@@ -271,7 +284,9 @@ final class GammaTest extends Base {
 		$folder = $this->folder( self::passing() );
 		$log    = $this->run_phpunit( $folder );
 		$this->remove_from( $log, '//testcase[@name="test_two"]' );
-		$this->assertFailsNaming( $this->check( array( $log, $folder ) ), array( 'AlphaTest::test_two did not run' ) );
+		$result = $this->check( array( $log, $folder ) );
+		$this->assertFailsNaming( $result, array( 'AlphaTest::test_two did not run' ) );
+		$this->assertListsLine( $result, 'AlphaTest::test_two did not run.' );
 	}
 
 	/**
@@ -282,7 +297,9 @@ final class GammaTest extends Base {
 		$folder = $this->folder( self::passing() );
 		$log    = $this->run_phpunit( $folder );
 		$this->remove_from( $log, '//testsuite[contains(@name, "BetaTest")]' );
-		$this->assertFailsNaming( $this->check( array( $log, $folder ) ), array( 'BetaTest::test_nested did not run' ) );
+		$result = $this->check( array( $log, $folder ) );
+		$this->assertFailsNaming( $result, array( 'BetaTest::test_nested did not run' ) );
+		$this->assertListsLine( $result, 'BetaTest::test_nested did not run.' );
 	}
 
 	/**
@@ -295,7 +312,7 @@ final class GammaTest extends Base {
 		$this->remove_from( $log, '//testcase[@name=\'test_words with data set "long"\']' );
 		$result = $this->check( array( $log, $folder ) );
 		$this->assertFailsNaming( $result, array( 'AlphaTest::test_words "long" did not run' ) );
-		$this->assertStringContainsString( 'AlphaTest::test_words "long" did not run. Other data sets of the test did.', $result[1] );
+		$this->assertListsLine( $result, 'AlphaTest::test_words "long" did not run. Other data sets of the test did.' );
 
 		$log = $this->run_phpunit( $folder );
 		$this->remove_from( $log, '//testcase[@name="test_numbers with data set #1"]' );
@@ -456,7 +473,7 @@ final class GammaTest extends Base {
 		$this->assertSame( 0, $code, 'Both ran: ' . $out );
 		$result = $this->check( array( $this->run_phpunit( $folder, array( '--filter', 'test_named' ) ), $folder ) );
 		$this->assertFailsWithExactly( $result, array( 'MarkTest::it_adds did not run' ) );
-		$this->assertStringContainsString( 'MarkTest::it_adds did not run.', $result[1] );
+		$this->assertListsLine( $result, 'MarkTest::it_adds did not run.' );
 
 		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
 		mkdir( $this->scratch . '/outside' );
@@ -469,7 +486,51 @@ final class GammaTest extends Base {
 		$this->assertStringContainsString( 'test_handed_down', (string) file_get_contents( $this->run_phpunit( $folder ) ), 'PHPUnit runs what OneTest takes.' );
 		$result = $this->check( array( $this->run_phpunit( $folder, array( '--filter', 'test_one_own' ) ), $folder ) );
 		$this->assertFailsWithExactly( $result, array( 'OneTest::test_handed_down did not run' ) );
-		$this->assertStringContainsString( 'OneTest::test_handed_down did not run.', $result[1] );
+		$this->assertListsLine( $result, 'OneTest::test_handed_down did not run.' );
+	}
+
+	/**
+	 * A method none of whose data sets ran did not run, so it is named once, in the words for a
+	 * missing method, `Class::method did not run.`, and not once for each data set. The words for a
+	 * data set say "Other data sets of the test did.", which is not so here. It holds for a method
+	 * found only in PHPUnit's list, a method marked `@test` that a `--filter` leaves out, and for one
+	 * found in the source, removed from the log (PR #40's account of what the check prints. Review
+	 * of #47, follow-up 4). With one data set of it run, the other is named in the words for a data
+	 * set.
+	 */
+	public function test_a_method_none_of_whose_data_sets_ran_is_named_once_as_a_whole_method(): void {
+		$folder         = $this->folder(
+			array(
+				'MarkTest.php' => self::head() . 'final class MarkTest extends TestCase {
+	public function test_named(): void { $this->assertTrue( true ); }
+	/**
+	 * @test
+	 * @dataProvider rows
+	 */
+	public function it_adds( int $n ): void { $this->assertGreaterThan( 0, $n ); }
+	public static function rows(): array { return array( "a" => array( 1 ), "b" => array( 2 ) ); }
+}
+',
+			)
+		);
+		[ $code, $out ] = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+		$this->assertSame( 0, $code, 'Every test ran: ' . $out );
+
+		$result = $this->check( array( $this->run_phpunit( $folder, array( '--filter', 'test_named' ) ), $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'MarkTest::it_adds did not run' ) );
+		$this->assertListsLine( $result, 'MarkTest::it_adds did not run.' );
+
+		$result = $this->check( array( $this->run_phpunit( $folder, array( '--filter', '/test_named|it_adds with data set "a"/' ) ), $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'MarkTest::it_adds "b" did not run' ) );
+		$this->assertListsLine( $result, 'MarkTest::it_adds "b" did not run. Other data sets of the test did.' );
+
+		exec( 'rm -rf ' . escapeshellarg( $this->scratch . '/tests' ) );
+		$folder = $this->folder( self::passing() );
+		$log    = $this->run_phpunit( $folder );
+		$this->remove_from( $log, '//testsuite[contains(@name, "::test_words")]' );
+		$result = $this->check( array( $log, $folder ) );
+		$this->assertFailsWithExactly( $result, array( 'AlphaTest::test_words did not run' ) );
+		$this->assertListsLine( $result, 'AlphaTest::test_words did not run.' );
 	}
 
 	/**
@@ -479,9 +540,9 @@ final class GammaTest extends Base {
 		$files                  = self::passing();
 		$files['AlphaTest.php'] = str_replace( 'public function test_two', 'protected function test_two', $files['AlphaTest.php'] );
 		$folder                 = $this->folder( $files );
-		[ $code, $out ]         = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
-		$this->assertSame( 1, $code, $out );
-		$this->assertStringContainsString( 'AlphaTest::test_two did not run.', $out );
+		$result                 = $this->check( array( $this->run_phpunit( $folder ), $folder ) );
+		$this->assertSame( 1, $result[0], $result[1] );
+		$this->assertListsLine( $result, 'AlphaTest::test_two did not run.' );
 	}
 
 	/**
@@ -732,7 +793,7 @@ final class GammaTest extends Base {
 			$this->remove_from( $this->scratch . '/one.xml', '//testcase[@name=\'test_names with data set "' . $name . '"\']' );
 			$result = $this->check( array( $this->scratch . '/one.xml', $folder ) );
 			$this->assertFailsWithExactly( $result, array( 'NamesTest::test_names "' . $as_listed[ $key ] . '" did not run' ) );
-			$this->assertStringContainsString( 'NamesTest::test_names "' . $as_listed[ $key ] . '" did not run. Other data sets of the test did.', $result[1] );
+			$this->assertListsLine( $result, 'NamesTest::test_names "' . $as_listed[ $key ] . '" did not run. Other data sets of the test did.' );
 		}
 	}
 
