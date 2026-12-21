@@ -133,13 +133,18 @@
 		}
 	}
 
-	// A link or a button in the body that carries WordPress's button classes is drawn as Mood
-	// Ring's button, as the bar's are, so that the body's links above do not turn a button's words
-	// to the lead on the button's own fill (settled on issue 6, "Answers to the two questions", 1).
-	// Clears .wp-core-ui .button and its states (0,2,0 and 0,3,0).
+	// A link or a button in the body that carries any of WordPress's button classes is drawn as Mood
+	// Ring's button, as the bar's are (settled on issue 6, "Answers to the two questions", 1), and
+	// takes the color of its words from the button's rules in every state (issue 6, "Found in the
+	// preview"). The body's links above set a color at 0,3,2, and on hover and focus at 0,4,2. The
+	// button's rules set it at 0,4,1, and on hover and focus at 0,5,1. WordPress draws
+	// button-primary, button-secondary, button-link and button-link-delete with no button class
+	// beside them too, so each of the five is the whole button here, its fill as well as its words.
+	// Clears .wp-core-ui .button and its states (0,2,0 and 0,3,0), and .widefat button.button-link
+	// (0,2,1).
 	@include components.button(
 		(
-			"button": ".wp-list-table tbody .button",
+			"button": ".wp-list-table tbody .button, .wp-list-table tbody .button-primary, .wp-list-table tbody .button-secondary, .wp-list-table tbody .button-link-delete, .wp-list-table tbody .button-link",
 			"primary": ".wp-list-table tbody .button-primary",
 			"secondary": ".wp-list-table tbody .button-secondary",
 			"destructive": ".wp-list-table tbody .button-link-delete",
