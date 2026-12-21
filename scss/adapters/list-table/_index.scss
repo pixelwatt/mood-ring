@@ -135,8 +135,8 @@
 
 	// A link or a button in the body that carries WordPress's button classes is drawn as Mood
 	// Ring's button, as the bar's are, so that the body's links above do not turn a button's words
-	// to the lead on the button's own fill. Clears .wp-core-ui .button and its states (0,2,0 and
-	// 0,3,0).
+	// to the lead on the button's own fill (settled on issue 6, "Answers to the two questions", 1).
+	// Clears .wp-core-ui .button and its states (0,2,0 and 0,3,0).
 	@include components.button(
 		(
 			"button": ".wp-list-table tbody .button",
@@ -207,7 +207,8 @@
 	}
 
 	// While a sorted column's header is hovered, or its link has the focus, wp-admin swaps the two
-	// arrows, so the dark one shows the order a click gives; the swap stays. These clear th.sorted.asc
+	// arrows, so the dark one shows the order a click gives; the swap stays (settled on issue 6,
+	// "Answers to the two questions", 2: the arrow in force is dark at rest). These clear th.sorted.asc
 	// a:focus .sorting-indicator.asc::before and its seven twins (0,5,2), so they weigh 0,6,1: past
 	// the adapter's limit of 0,5,2, which the sorting arrows alone may pass. The link is matched as
 	// :focus with no element name, to stay within 0,6,1.
