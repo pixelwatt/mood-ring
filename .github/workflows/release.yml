@@ -2,7 +2,8 @@ name: Release
 
 # A release is made from a tag: v and a version the loader accepts, equal to the Version header
 # of mood-ring.php at the tagged commit. This builds the release's zip and attaches it to a draft
-# release, which a person publishes by hand. It never publishes one itself.
+# release, marked as a pre-release for -alpha, -beta or -rc, which a person publishes by hand. It
+# never publishes one itself.
 on:
   push:
     tags: ['v*']
@@ -47,6 +48,12 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          gh release create "$TAG" --draft --verify-tag --title "Mood Ring $version" \
+          # A tag with -alpha, -beta or -rc makes a pre-release, so publishing it never makes it
+          # the latest release.
+          prerelease=""
+          case "$version" in
+            *-*) prerelease="--prerelease" ;;
+          esac
+          gh release create "$TAG" --draft $prerelease --verify-tag --title "Mood Ring $version" \
             --notes "Mood Ring $version. Copy it into a product with scripts/copy-release.mjs from a clean checkout of $TAG, or unzip mood-ring-$version.zip; check either with scripts/check-copy.mjs." \
             "$RUNNER_TEMP/release/mood-ring-$version.zip"

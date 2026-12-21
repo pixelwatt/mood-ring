@@ -44,19 +44,19 @@ The scheme is set by `data-moodring="example"`, either on the element that carri
 
 ## Releases, and a product's copy
 
-A release is made from a tag. A tag is `v` and a version the loader accepts, such as `v1.4.0` or `v1.4.0-beta.2`, and that version is the one the `Version:` header of `mood-ring.php` states at the tagged commit. The header is the one place the version is stated. To cut a release, change the header in a commit on `main`, then tag that commit. Pushing the tag runs `.github/workflows/release.yml`, which attaches `mood-ring-<version>.zip` to a draft release for a person to publish.
+A release is made from a tag. A tag is `v` and a version the loader accepts, such as `v1.4.0` or `v1.4.0-beta.2`, and that version is the one the `Version:` header of `mood-ring.php` states at the tagged commit. The header is the one place the version is stated. To cut a release, change the header in a commit on `main`, then tag that commit. Pushing the tag runs `.github/workflows/release.yml`, which attaches `mood-ring-<version>.zip` to a draft release for a person to publish. A tag with `-alpha`, `-beta` or `-rc` makes a draft marked as a pre-release.
 
-A release holds `mood-ring.php`, `src/`, `dist/`, `scss/`, `tokens/` and `LICENSE`. It holds no Composer file, and no product loads Mood Ring through Composer: a copy's `src/boot.php` registers its own autoloader.
+A release holds `mood-ring.php`, `src/`, `dist/`, `scss/`, `tokens/` and `LICENSE`, and the `MANIFEST.sha256` that lists them. It holds no Composer file, and no product loads Mood Ring through Composer: a copy's `src/boot.php` registers its own autoloader.
 
-A product takes a copy with Node 20 or newer, from a checkout of this repository that is a clean copy of the tag: `HEAD` is the tagged commit and `git status` shows nothing.
+A product takes a copy with Node 20 or newer and git, from a checkout of this repository that is a clean copy of the tag: `HEAD` is the tagged commit and `git status` shows nothing.
 
 ```sh
 node ../mood-ring/scripts/copy-release.mjs v1.4.0 mood-ring   # write the copy into ./mood-ring
 node ../mood-ring/scripts/check-copy.mjs mood-ring            # hold it to its manifest
 ```
 
-- `copy-release.mjs <tag> <folder>` copies only the files git tracks at the tag, then writes `MANIFEST.sha256` into the folder: one `<sha256>  <path>` line for each other file, sorted. The copy's version is the header of its own `mood-ring.php`, and no other file states it. It refuses before writing anything: a tag of another form, a checkout that is not a clean copy of the tag, a header that differs from the tag, and a folder that holds anything but an earlier copy, naming each file in the way. Over an earlier copy, the files this release lacks are removed.
-- `check-copy.mjs <folder>` fails when a file in the copy differs from the manifest, is missing, is not a plain file, or is not listed. Nothing is skipped, not even a `.DS_Store`.
+- `copy-release.mjs <tag> <folder>` copies only the files git tracks at the tag in those six parts, then writes `MANIFEST.sha256` into the folder: one `<sha256>  <path>` line for each other file, sorted. The copy's version is the header of its own `mood-ring.php`, and no other file states it. It refuses before writing anything: a tag of another form, a tag the checkout does not have, a checkout that is not a clean copy of the tag, a header that differs from the tag, a path that is not a folder, and a folder that holds a file that is not part of an earlier copy, naming each file in the way. An earlier copy is a `MANIFEST.sha256` and files it lists. A link counts as a file, and an empty folder is never in the way. Over an earlier copy, the files this release lacks are removed, and so is any folder that their removal leaves empty. Only what is found inside the folder is ever removed, and no link inside it is followed. The folder itself may be a link to a folder.
+- `check-copy.mjs <folder>` fails when the folder or its manifest is missing, when a line of the manifest is not `<sha256>  <path>` or lists a path twice, and when a file in the copy differs from the manifest, is missing, is not a plain file, or is not listed. Nothing is skipped, not even a `.DS_Store`. It holds the folder to its manifest and to nothing else.
 - Both exit with 0 when they succeed, 1 when they refuse or fail, and 2 when they are given the wrong number of arguments.
 - The zip of a release holds a `mood-ring/` folder that is exactly what `copy-release.mjs` writes, manifest included, so `check-copy.mjs` passes on it unzipped.
 
