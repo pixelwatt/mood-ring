@@ -39,7 +39,8 @@ export function versionOfTag( tag ) {
 /**
  * The Version header of an entry file, read as WordPress's get_file_data() reads it, and so as
  * the loader reads it: from the first 8192 bytes, not characters, the first line that names it,
- * cut at the end of a comment and trimmed.
+ * cut at the end of a comment and trimmed. A line with a bare 0 straight after the colon states
+ * no version, because get_file_data() tests what it matched for truth, and PHP takes "0" as false.
  *
  * The bytes are decoded as Latin-1, one character for each byte, so that the cut falls where
  * PHP's falls and the patterns see bytes as PCRE does without its u flag. For the same reason the
@@ -54,7 +55,7 @@ export function versionOfHeader( source ) {
 	const bytes = typeof source === 'string' ? Buffer.from( source, 'utf8' ) : source;
 	const head = bytes.subarray( 0, 8192 ).toString( 'latin1' ).replace( /\r/g, '\n' );
 	const match = head.match( /^(?:[ \t]*<\?php)?[ \t/*#@]*Version:(.*)$/im );
-	if ( ! match ) {
+	if ( ! match || match[ 1 ] === '0' ) {
 		return '';
 	}
 	const found = match[ 1 ]
@@ -144,4 +145,25 @@ export function walk( dir, base = '' ) {
 		}
 	}
 	return found;
+}
+
+/**
+ * Every folder inside a folder that holds nothing at all, as paths relative to it with forward
+ * slashes. A link is never followed.
+ *
+ * @param {string} dir  The folder.
+ * @param {string} base The path of dir relative to the folder walked first.
+ * @return {string[]} The empty folders.
+ */
+export function emptyFolders( dir, base = '' ) {
+	const empty = [];
+	for ( const name of readdirSync( dir ).sort() ) {
+		const inner = join( dir, name );
+		if ( ! lstatSync( inner ).isDirectory() ) {
+			continue;
+		}
+		const path = base ? `${ base }/${ name }` : name;
+		empty.push( ...( readdirSync( inner ).length === 0 ? [ path ] : emptyFolders( inner, path ) ) );
+	}
+	return empty;
 }

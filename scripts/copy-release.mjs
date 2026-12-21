@@ -4,7 +4,8 @@
 //   node <mood-ring checkout>/scripts/copy-release.mjs <tag> <folder of the copy>
 //
 // The checkout is the one this script sits in. It must be a clean copy of the tag: HEAD is the
-// tagged commit, and git status shows nothing, untracked files included. The tag is `v` and a
+// tagged commit, and git status shows nothing, untracked files included even where git's
+// configuration hides them. Files git ignores do not count. The tag is `v` and a
 // version the loader accepts, such as v1.4.0 or v1.4.0-beta.2, and that version must be the one
 // the Version header of mood-ring.php states at the tag.
 //
@@ -12,9 +13,10 @@
 // release-files.mjs). Then MANIFEST.sha256 is written beside them, and check-copy.mjs holds the
 // copy to it. The copy's version is the header of its own mood-ring.php: no other file states it.
 //
-// The folder may be missing, empty, or an earlier copy: every file in it listed in its manifest.
-// Files of an earlier copy that this release lacks are removed. Any other folder is refused, and
-// every refusal comes before anything is written.
+// The folder may be missing, hold no file, or be an earlier copy: its manifest lists every other
+// file in it, and lists mood-ring.php. Files of an earlier copy that this release lacks are
+// removed. Any other folder is refused, and so is one with an empty folder where the release has a
+// file. Every refusal comes before anything is written.
 //
 // Exit codes: 0 when the copy is written, 1 when it is refused, 2 for the wrong number of arguments.
 
@@ -22,7 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MANIFEST, PARTS, inRelease, manifest, readManifest, versionOfHeader, versionOfTag, walk } from './release-files.mjs';
+import { MANIFEST, PARTS, emptyFolders, inRelease, manifest, readManifest, versionOfHeader, versionOfTag, walk } from './release-files.mjs';
 
 const args = process.argv.slice( 2 );
 
@@ -46,20 +48,48 @@ function refuse( message ) {
 }
 
 /**
+ * Reads objects from git, all in one process.
+ *
+ * @param {string[]} objects The objects' names.
+ * @return {Array<Buffer|null>} Each object's bytes, in the same order, or null for one git cannot read.
+ */
+function readBlobs( objects ) {
+	const out = git( [ 'cat-file', '--batch' ], Buffer.from( objects.map( ( object ) => `${ object }\n` ).join( '' ) ) );
+	let at = 0;
+	return objects.map( ( object ) => {
+		// Each object is "<name> blob <size>", a newline, its bytes and a newline. For one git
+		// lacks there is one line that says so. When git stops early, nothing follows.
+		const end = out === null ? -1 : out.indexOf( '\n', at );
+		if ( end === -1 ) {
+			return null;
+		}
+		const [ name, type, size ] = out.toString( 'utf8', at, end ).split( ' ' );
+		at = end + 1;
+		if ( name !== object || type !== 'blob' ) {
+			return null;
+		}
+		const bytes = out.subarray( at, at + Number( size ) );
+		at += Number( size ) + 1;
+		return bytes;
+	} );
+}
+
+/**
  * Runs git in the checkout.
  *
- * @param {string[]} gitArgs  The arguments.
- * @param {boolean}  asBuffer Whether to return the output as bytes.
+ * @param {string[]} gitArgs The arguments.
+ * @param {Buffer}   [input] What git reads on its standard input. The output is then bytes.
  * @return {string|Buffer|null} The output, trimmed when it is text, or null when git fails.
  */
-function git( gitArgs, asBuffer = false ) {
+function git( gitArgs, input ) {
 	try {
 		const out = execFileSync( 'git', [ '-C', root, ...gitArgs ], {
-			encoding: asBuffer ? 'buffer' : 'utf8',
-			maxBuffer: 64 * 1024 * 1024,
-			stdio: [ 'ignore', 'pipe', 'ignore' ],
+			encoding: input === undefined ? 'utf8' : 'buffer',
+			input,
+			maxBuffer: Infinity,
+			stdio: [ input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore' ],
 		} );
-		return asBuffer ? out : out.trim();
+		return input === undefined ? out.trim() : out;
 	} catch {
 		return null;
 	}
@@ -84,7 +114,7 @@ if ( ! tagged ) {
 	refuse( `The checkout in ${ root } has no tag ${ tag }.` );
 }
 const head = git( [ 'rev-parse', '--verify', '--quiet', 'HEAD' ] );
-const status = git( [ 'status', '--porcelain' ] );
+const status = git( [ 'status', '--porcelain', '--untracked-files=normal' ] );
 if ( head !== tagged || status !== '' ) {
 	const where = head === tagged ? `at ${ tag }` : `at ${ head ? head.slice( 0, 12 ) : 'no commit' }, not at ${ tag }`;
 	const dirty = status === '' ? '' : ', and git status shows changes';
@@ -96,7 +126,7 @@ const listing = git( [ 'ls-tree', '-r', '-z', '--full-tree', tagged ] );
 if ( listing === null ) {
 	refuse( `git could not list the files of ${ tag }.` );
 }
-const files = new Map();
+const objects = new Map();
 for ( const entry of listing.split( '\0' ).filter( Boolean ) ) {
 	const tab = entry.indexOf( '\t' );
 	const meta = entry.slice( 0, tab );
@@ -108,7 +138,12 @@ for ( const entry of listing.split( '\0' ).filter( Boolean ) ) {
 	if ( mode !== '100644' && mode !== '100755' ) {
 		refuse( `${ path } at ${ tag } is not a plain file, so it cannot be copied.` );
 	}
-	const bytes = git( [ 'cat-file', 'blob', object ], true );
+	objects.set( path, object );
+}
+const blobs = readBlobs( [ ...objects.values() ] );
+const files = new Map();
+for ( const [ index, path ] of [ ...objects.keys() ].entries() ) {
+	const bytes = blobs[ index ];
 	if ( bytes === null ) {
 		refuse( `git could not read ${ path } at ${ tag }.` );
 	}
@@ -126,29 +161,42 @@ if ( stated !== version ) {
 	refuse( `The tag ${ tag } names ${ version }, but the Version header of mood-ring.php at that tag states "${ stated }".` );
 }
 
-// 5. The folder is missing, empty, or an earlier copy.
-let earlier = new Map();
+// 5. The folder is missing, holds no file, or is an earlier copy.
 let found = new Map();
 if ( existsSync( target ) ) {
 	if ( ! statSync( target ).isDirectory() ) {
 		refuse( `${ target } is not a folder.` );
 	}
 	found = walk( target );
+	const inTheWay = [];
 	if ( found.size > 0 ) {
-		if ( found.get( MANIFEST ) === true ) {
-			earlier = readManifest( readFileSync( join( target, MANIFEST ), 'utf8' ) ).hashes;
-		}
-		const inTheWay = [ ...found.keys() ].filter( ( path ) => path !== MANIFEST && ! earlier.has( path ) );
+		// A manifest that does not list mood-ring.php is some other tool's, and vouches for nothing.
+		let listed = new Map();
 		if ( found.get( MANIFEST ) !== true ) {
-			inTheWay.unshift( `${ MANIFEST } (missing, or not a plain file)` );
+			inTheWay.push( `${ MANIFEST } (missing, or not a plain file)` );
+		} else {
+			listed = readManifest( readFileSync( join( target, MANIFEST ), 'utf8' ) ).hashes;
+			if ( ! listed.has( 'mood-ring.php' ) ) {
+				inTheWay.push( `${ MANIFEST } (does not list mood-ring.php)` );
+				listed = new Map();
+			}
 		}
-		if ( inTheWay.length > 0 ) {
-			refuse(
-				`${ target } holds something other than an earlier copy of Mood Ring. ` +
-					`An earlier copy holds ${ MANIFEST }, and every other file in it is listed there. In the way:\n` +
-					inTheWay.map( ( path ) => `  - ${ path }` ).join( '\n' )
-			);
+		inTheWay.push( ...[ ...found.keys() ].filter( ( path ) => path !== MANIFEST && ! listed.has( path ) ) );
+	}
+	// An empty folder is never removed, so one at the path of a file this release writes, or
+	// inside a folder at that path, would stop the write half way.
+	const empty = emptyFolders( target );
+	for ( const path of [ ...files.keys(), MANIFEST ] ) {
+		if ( empty.some( ( folder ) => folder === path || folder.startsWith( path + '/' ) ) ) {
+			inTheWay.push( `${ path } (an empty folder, or one that holds an empty folder, where the release has a file)` );
 		}
+	}
+	if ( inTheWay.length > 0 ) {
+		refuse(
+			`${ target } cannot take the copy. It may be missing, hold no file, or be an earlier copy of Mood Ring: ` +
+				`one whose ${ MANIFEST } lists mood-ring.php and every other file in it. In the way:\n` +
+				inTheWay.map( ( path ) => `  - ${ path }` ).join( '\n' )
+		);
 	}
 }
 
