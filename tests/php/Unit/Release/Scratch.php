@@ -284,18 +284,24 @@ final class Scratch {
 	 * is "" or "0". Then what follows PHP's white space and a "*\/" or "?>" is cut, and PHP's trim()
 	 * takes the rest's ends.
 	 *
-	 * @param string $file The file's bytes.
+	 * The default characters of trim() changed in PHP 8.6, which added the form feed, so the loader reads
+	 * some headers otherwise on PHP 8.6 than on PHP 8.1 to 8.5. Both sets are written out here, so
+	 * that what this reads does not depend on the PHP that runs the tests.
+	 *
+	 * @param string $file  The file's bytes.
+	 * @param bool   $php86 Read as PHP 8.6 and later read it, or as PHP 8.1 to 8.5 do.
 	 */
-	public static function wordpress_version( string $file ): string {
+	public static function wordpress_version( string $file, bool $php86 = false ): string {
 		$data = str_replace( "\r", "\n", substr( $file, 0, 8192 ) );
 		if ( preg_match( '/^(?:[ \t]*<\?php)?[ \t\/*#@]*' . preg_quote( 'Version', '/' ) . ':(.*)$/mi', $data, $match ) && $match[1] ) {
-			return trim( (string) preg_replace( '/\s*(?:\*\/|\?>).*/', '', $match[1] ) );
+			return trim( (string) preg_replace( '/\s*(?:\*\/|\?>).*/', '', $match[1] ), $php86 ? " \f\n\r\t\v\0" : " \n\r\t\v\0" );
 		}
 		return '';
 	}
 
 	/**
-	 * Forms a Version header may take, each with the version WordPress reads from it. What each
+	 * Forms a Version header may take, each with the version WordPress reads from it on PHP 8.1 to
+	 * 8.5 and on PHP 8.6, whose trim() also takes a form feed (see wordpress_version()). What each
 	 * holds puts its lines in place of mood-ring.php's Version line, and the rest of the file stays.
 	 * Each is chosen where a reader that is not PHP's would read it otherwise: white space that
 	 * JavaScript's \s or trim() takes and PHP's do not, or the reverse; a character read as one
@@ -303,39 +309,40 @@ final class Scratch {
 	 * version; a header that is not the exact " * Version: " form. Each keeps mood-ring.php a file
 	 * PHP can read.
 	 *
-	 * @return array<string, array{0: string, 1: string}> The lines, and what WordPress reads.
+	 * @return array<string, array{0: string, 1: string, 2: string}> The lines, and what WordPress
+	 *                                                                reads below PHP 8.6 and from it.
 	 */
 	public static function header_forms(): array {
 		return array(
-			'the exact form'                           => array( ' * Version: 1.4.0', '1.4.0' ),
-			'tabs and spaces around it'                => array( " *\t Version:\t 1.4.0 \t", '1.4.0' ),
-			'no space after the colon'                 => array( ' * Version:1.4.0', '1.4.0' ),
-			'the name in capitals'                     => array( ' * VERSION: 1.4.0', '1.4.0' ),
-			'the name in small letters'                => array( ' * version: 1.4.0', '1.4.0' ),
-			'other marks before the name'              => array( ' #@/* Version: 1.4.0', '1.4.0' ),
-			'a NUL after it, which trim() takes'       => array( " * Version: 1.4.0\0", '1.4.0' ),
-			'a vertical tab after it'                  => array( " * Version: 1.4.0\x0B", '1.4.0' ),
-			'a CR, then more'                          => array( " * Version: 1.4.0\rmore", '1.4.0' ),
-			'a CR before the line break'               => array( " * Version: 1.4.0\r", '1.4.0' ),
-			'a form feed before ?>, which \s takes'    => array( " * Version: 1.4.0\f?> more", '1.4.0' ),
-			'a NUL before ?>, which trim() takes'      => array( " * Version: 1.4.0\0?>", '1.4.0' ),
-			'a form feed, then a NUL, before ?>'       => array( " * Version: 1.4.0\f\0?>", "1.4.0\f" ),
-			'the first of two lines in another form'   => array( " *\tVersion:\t1.4.0\n * Version: 1.3.0", '1.4.0' ),
-			'a form feed after it, which trim() keeps' => array( " * Version: 1.4.0\f", "1.4.0\f" ),
-			'a form feed before it'                    => array( " * Version:\f1.4.0", "\f1.4.0" ),
-			'a no-break space after it, in UTF-8'      => array( " * Version: 1.4.0\u{a0}", "1.4.0\u{a0}" ),
-			'a no-break space before it, in UTF-8'     => array( " * Version:\u{a0}1.4.0", "\u{a0}1.4.0" ),
-			'a no-break space byte after it'           => array( " * Version: 1.4.0\xA0", "1.4.0\xA0" ),
-			'a no-break space byte before ?>'          => array( " * Version: 1.4.0\xA0?>", "1.4.0\xA0" ),
-			'an ideographic space before it'           => array( " * Version:\u{3000}1.4.0", "\u{3000}1.4.0" ),
-			'a byte order mark after it'               => array( " * Version: 1.4.0\u{feff}", "1.4.0\u{feff}" ),
-			'a line separator, then more'              => array( " * Version: 1.4.0\u{2028}more", "1.4.0\u{2028}more" ),
-			'a first line with nothing after it'       => array( " * Version:\n * Version: 1.4.0", '' ),
-			'a first line with a 0 after it'           => array( " * Version:0\n * Version: 1.4.0", '' ),
-			'a first line with a space after it'       => array( " * Version: \n * Version: 1.4.0", '' ),
-			'a mark WordPress does not allow'          => array( ' - Version: 1.4.0', '' ),
-			'a longer name'                            => array( ' * Plugin Version: 1.4.0', '' ),
-			'a space before the colon'                 => array( ' * Version : 1.4.0', '' ),
+			'the exact form'                         => array( ' * Version: 1.4.0', '1.4.0', '1.4.0' ),
+			'tabs and spaces around it'              => array( " *\t Version:\t 1.4.0 \t", '1.4.0', '1.4.0' ),
+			'no space after the colon'               => array( ' * Version:1.4.0', '1.4.0', '1.4.0' ),
+			'the name in capitals'                   => array( ' * VERSION: 1.4.0', '1.4.0', '1.4.0' ),
+			'the name in small letters'              => array( ' * version: 1.4.0', '1.4.0', '1.4.0' ),
+			'other marks before the name'            => array( ' #@/* Version: 1.4.0', '1.4.0', '1.4.0' ),
+			'a NUL after it, which trim() takes'     => array( " * Version: 1.4.0\0", '1.4.0', '1.4.0' ),
+			'a vertical tab after it'                => array( " * Version: 1.4.0\x0B", '1.4.0', '1.4.0' ),
+			'a CR, then more'                        => array( " * Version: 1.4.0\rmore", '1.4.0', '1.4.0' ),
+			'a CR before the line break'             => array( " * Version: 1.4.0\r", '1.4.0', '1.4.0' ),
+			'a form feed before ?>, which \s takes'  => array( " * Version: 1.4.0\f?> more", '1.4.0', '1.4.0' ),
+			'a NUL before ?>, which trim() takes'    => array( " * Version: 1.4.0\0?>", '1.4.0', '1.4.0' ),
+			'a form feed, then a NUL, before ?>'     => array( " * Version: 1.4.0\f\0?>", "1.4.0\f", '1.4.0' ),
+			'the first of two lines in another form' => array( " *\tVersion:\t1.4.0\n * Version: 1.3.0", '1.4.0', '1.4.0' ),
+			'a form feed after it, which trim() kept before PHP 8.6' => array( " * Version: 1.4.0\f", "1.4.0\f", '1.4.0' ),
+			'a form feed before it'                  => array( " * Version:\f1.4.0", "\f1.4.0", '1.4.0' ),
+			'a no-break space after it, in UTF-8'    => array( " * Version: 1.4.0\u{a0}", "1.4.0\u{a0}", "1.4.0\u{a0}" ),
+			'a no-break space before it, in UTF-8'   => array( " * Version:\u{a0}1.4.0", "\u{a0}1.4.0", "\u{a0}1.4.0" ),
+			'a no-break space byte after it'         => array( " * Version: 1.4.0\xA0", "1.4.0\xA0", "1.4.0\xA0" ),
+			'a no-break space byte before ?>'        => array( " * Version: 1.4.0\xA0?>", "1.4.0\xA0", "1.4.0\xA0" ),
+			'an ideographic space before it'         => array( " * Version:\u{3000}1.4.0", "\u{3000}1.4.0", "\u{3000}1.4.0" ),
+			'a byte order mark after it'             => array( " * Version: 1.4.0\u{feff}", "1.4.0\u{feff}", "1.4.0\u{feff}" ),
+			'a line separator, then more'            => array( " * Version: 1.4.0\u{2028}more", "1.4.0\u{2028}more", "1.4.0\u{2028}more" ),
+			'a first line with nothing after it'     => array( " * Version:\n * Version: 1.4.0", '', '' ),
+			'a first line with a 0 after it'         => array( " * Version:0\n * Version: 1.4.0", '', '' ),
+			'a first line with a space after it'     => array( " * Version: \n * Version: 1.4.0", '', '' ),
+			'a mark WordPress does not allow'        => array( ' - Version: 1.4.0', '', '' ),
+			'a longer name'                          => array( ' * Plugin Version: 1.4.0', '', '' ),
+			'a space before the colon'               => array( ' * Version : 1.4.0', '', '' ),
 		);
 	}
 

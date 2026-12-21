@@ -554,27 +554,31 @@ final class CopyReleaseTest extends TestCase {
 	}
 
 	/**
-	 * The script takes tag v1.4.0 when WordPress's get_file_data() reads 1.4.0 from the header, and
-	 * refuses it whenever WordPress reads anything else: the white space around the version is PHP's,
-	 * the file is matched byte by byte, and a CR is a line break (pull request 46, "Defect found by
-	 * the tests" and refusal 7. Spec, How it loads, step 1. The rule carried from #17). Where the copy
-	 * is written, the loader runs it at 1.4.0.
+	 * The script takes tag v1.4.0 when WordPress's get_file_data() reads 1.4.0 from the header on
+	 * every PHP the loader runs on, and refuses it whenever WordPress reads anything else on any of
+	 * them: the white space around the version is PHP's, the file is matched byte by byte, and a CR
+	 * is a line break (pull request 46, "Defect found by the tests" and refusal 7. Spec, How it
+	 * loads, step 1. The rule carried from #17: a copy carries only a version the loader accepts,
+	 * and PHP 8.1 is the floor). Where the copy is written, the loader runs it at 1.4.0.
 	 *
 	 * @dataProvider header_forms
 	 *
 	 * @param string $lines What takes the Version line's place.
-	 * @param string $reads What WordPress reads from it.
+	 * @param string $reads What WordPress reads from it on PHP 8.1 to 8.5.
+	 * @param string $php86 What it reads on PHP 8.6, whose trim() also takes a form feed.
 	 */
-	public function test_the_tag_is_taken_exactly_when_wordpress_reads_its_version_from_the_header( string $lines, string $reads ): void {
+	public function test_the_tag_is_taken_exactly_when_wordpress_reads_its_version_from_the_header_on_every_php( string $lines, string $reads, string $php86 ): void {
 		Scratch::set_header_lines( $this->repo, $lines );
-		$this->assertSame( $reads, Scratch::wordpress_version( (string) file_get_contents( $this->repo . '/mood-ring.php' ) ), 'What WordPress reads from this form.' );
+		$file = (string) file_get_contents( $this->repo . '/mood-ring.php' );
+		$this->assertSame( $reads, Scratch::wordpress_version( $file ), 'What WordPress reads from this form on PHP 8.1 to 8.5.' );
+		$this->assertSame( $php86, Scratch::wordpress_version( $file, true ), 'What WordPress reads from this form on PHP 8.6.' );
 		Scratch::commit( $this->repo );
 		Scratch::git( $this->repo, array( 'tag', '-a', '-m', 'v1.4.0', 'v1.4.0' ) );
 
 		$result = $this->copy( array( 'v1.4.0', 'mood-ring' ) );
 
-		if ( '1.4.0' !== $reads ) {
-			$this->assertRefused( $result, 'a tag whose version WordPress does not read from the header' );
+		if ( '1.4.0' !== $reads || '1.4.0' !== $php86 ) {
+			$this->assertRefused( $result, 'a tag whose version WordPress does not read from the header on every PHP' );
 			$this->assertSame( array(), Scratch::tree( $this->product ) );
 			return;
 		}

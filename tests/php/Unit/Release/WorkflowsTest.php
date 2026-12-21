@@ -498,7 +498,7 @@ final class WorkflowsTest extends TestCase {
 			'a NUL after it, which trim() takes',
 			'a form feed before ?>, which \s takes',
 			'the first of two lines in another form',
-			'a form feed after it, which trim() keeps',
+			'a form feed after it, which trim() kept before PHP 8.6',
 			'a no-break space byte before ?>',
 			'a no-break space before it, in UTF-8',
 			'a first line with a 0 after it',
@@ -509,23 +509,27 @@ final class WorkflowsTest extends TestCase {
 	/**
 	 * CI's "Release scripts" job tags the commit with the version WordPress's get_file_data() reads
 	 * from its header, so the release it builds is named for the version the loader reads, and it
-	 * fails whenever WordPress reads no version the loader accepts (pull request 46, "Defect found by
-	 * the tests": the job and the scripts read the same version).
+	 * fails whenever WordPress reads another version on any PHP from 8.1, such as on PHP 8.6, whose
+	 * trim() also takes a form feed (pull request 46, "Defect found by the tests": the job and the
+	 * scripts read the same version).
 	 *
 	 * @dataProvider job_header_forms
 	 *
 	 * @param string $lines What takes the Version line's place.
-	 * @param string $reads What WordPress reads from it.
+	 * @param string $reads What WordPress reads from it on PHP 8.1 to 8.5.
+	 * @param string $php86 What it reads on PHP 8.6.
 	 */
-	public function test_the_release_scripts_job_builds_the_version_wordpress_reads( string $lines, string $reads ): void {
+	public function test_the_release_scripts_job_builds_the_version_wordpress_reads( string $lines, string $reads, string $php86 ): void {
 		Scratch::set_header_lines( $this->repo, $lines );
-		$this->assertSame( $reads, Scratch::wordpress_version( (string) file_get_contents( $this->repo . '/mood-ring.php' ) ) );
+		$file = (string) file_get_contents( $this->repo . '/mood-ring.php' );
+		$this->assertSame( $reads, Scratch::wordpress_version( $file ) );
+		$this->assertSame( $php86, Scratch::wordpress_version( $file, true ) );
 		Scratch::commit( $this->repo );
 		$ci = self::workflow( 'ci.yml' );
 
 		$run = $this->run_job( $ci, $this->ci_job( $ci, 'Release scripts' ), 'refs/heads/main' );
 
-		if ( '1.4.0' !== $reads ) {
+		if ( '1.4.0' !== $reads || '1.4.0' !== $php86 ) {
 			$this->assertNotSame( 0, $run['code'], $run['log'] );
 			return;
 		}
