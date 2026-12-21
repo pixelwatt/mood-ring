@@ -219,7 +219,7 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 						_doing_it_wrong(
 							'mood_ring_1_announce',
 							sprintf(
-								'Mood Ring 1 did not load. It chose the copy in %1$s, whose version is "%2$s", and that copy\'s src/boot.php did not return a function. No other copy was tried, because one copy\'s src/boot.php had already run.',
+								'Mood Ring 1 did not load. It chose the copy in %1$s, whose version is "%2$s", and that copy\'s src/boot.php did not return anything PHP can call. No other copy was tried, because one copy\'s src/boot.php had already run.',
 								esc_html( $chosen['folder'] ),
 								esc_html( $chosen['version'] )
 							),
