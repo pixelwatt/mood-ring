@@ -73,5 +73,5 @@ if ( problems.length > 0 ) {
 }
 
 const entry = join( folder, 'mood-ring.php' );
-const version = found.get( 'mood-ring.php' ) ? versionOfHeader( readFileSync( entry, 'utf8' ) ) : '';
+const version = found.get( 'mood-ring.php' ) ? versionOfHeader( readFileSync( entry ) ) : '';
 console.log( `The copy in ${ folder }${ version ? `, Mood Ring ${ version },` : '' } matches its ${ MANIFEST }: ${ hashes.size } files.` );

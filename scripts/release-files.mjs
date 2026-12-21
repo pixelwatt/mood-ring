@@ -37,16 +37,30 @@ export function versionOfTag( tag ) {
 }
 
 /**
- * The Version header of an entry file, read as WordPress's get_file_data() reads it: from the
- * first 8 KB, the first line that names it, trimmed, and cut at the end of a comment.
+ * The Version header of an entry file, read as WordPress's get_file_data() reads it, and so as
+ * the loader reads it: from the first 8192 bytes, not characters, the first line that names it,
+ * cut at the end of a comment and trimmed.
  *
- * @param {string} source The entry file.
+ * The bytes are decoded as Latin-1, one character for each byte, so that the cut falls where
+ * PHP's falls and the patterns see bytes as PCRE does without its u flag. For the same reason the
+ * white space is written out: \s in PCRE without u is [ \t\n\x0B\f\r], and PHP's trim() takes
+ * [ \t\n\r\0\x0B], where JavaScript's \s and trim() take more. What is found is given back
+ * as UTF-8, so a message shows it as it was written.
+ *
+ * @param {Buffer|string} source The entry file's bytes, or its text, which is read as UTF-8.
  * @return {string} The version, or an empty string when the file states none.
  */
 export function versionOfHeader( source ) {
-	const head = source.slice( 0, 8192 ).replace( /\r/g, '\n' );
+	const bytes = typeof source === 'string' ? Buffer.from( source, 'utf8' ) : source;
+	const head = bytes.subarray( 0, 8192 ).toString( 'latin1' ).replace( /\r/g, '\n' );
 	const match = head.match( /^(?:[ \t]*<\?php)?[ \t/*#@]*Version:(.*)$/im );
-	return match ? match[ 1 ].replace( /\s*(?:\*\/|\?>).*/, '' ).trim() : '';
+	if ( ! match ) {
+		return '';
+	}
+	const found = match[ 1 ]
+		.replace( /[ \t\n\x0B\f\r]*(?:\*\/|\?>).*/, '' )
+		.replace( /^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '' );
+	return Buffer.from( found, 'latin1' ).toString( 'utf8' );
 }
 
 /**

@@ -121,7 +121,7 @@ for ( const part of PARTS ) {
 }
 
 // 4. The version the tag names is the one the release states.
-const stated = versionOfHeader( files.get( 'mood-ring.php' ).toString( 'utf8' ) );
+const stated = versionOfHeader( files.get( 'mood-ring.php' ) );
 if ( stated !== version ) {
 	refuse( `The tag ${ tag } names ${ version }, but the Version header of mood-ring.php at that tag states "${ stated }".` );
 }

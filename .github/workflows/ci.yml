@@ -126,7 +126,8 @@ jobs:
           git init -q
           git -c user.name=CI -c user.email=ci@example.invalid add -A
           git -c user.name=CI -c user.email=ci@example.invalid commit -q -m "Scratch release"
-          version=$(sed -n 's/^ \* Version: //p' mood-ring.php)
+          # The header is read as the loader reads it, by the function copy-release.mjs uses.
+          version=$(node --input-type=module -e "import { readFileSync } from 'node:fs'; import { versionOfHeader } from './scripts/release-files.mjs'; process.stdout.write( versionOfHeader( readFileSync( 'mood-ring.php' ) ) );")
           git tag "v$version"
           sh scripts/release-zip.sh "v$version" "$RUNNER_TEMP/release"
 
