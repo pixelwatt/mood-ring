@@ -1,0 +1,456 @@
+<?php
+/**
+ * Scratch repositories, copies and commands for the tests of brief MR-09 (issue 9).
+ *
+ * The release scripts read the git checkout they sit in, so each test builds one: a repository
+ * made from this working tree's tracked files, committed and tagged, as CI's "Release scripts" job
+ * does with `git archive HEAD` (pull request 46's description). It is built from the working tree,
+ * not from HEAD, so that a change not yet committed is what the tests run.
+ *
+ * Every command runs without the machine's own git configuration, as on a CI runner, so that a
+ * signing key or a default branch set here can neither help nor hinder a script.
+ *
+ * @package MoodRing
+ */
+
+declare( strict_types=1 );
+
+namespace MoodRing\Tests\Unit\Release;
+
+use PHPUnit\Framework\TestCase;
+
+// phpcs:disable WordPress.PHP.DiscouragedPHPFunctions -- Each command runs in its own process.
+
+/**
+ * Builds the repositories, runs the scripts and reads what they wrote.
+ */
+final class Scratch {
+
+	/**
+	 * Set in CI's Styles job, where Node is installed: a test that needs Node fails there instead
+	 * of skipping (the same variable StylesheetTest reads).
+	 */
+	public const NODE_REQUIRED = 'MOODRING_NODE_TESTS';
+
+	/**
+	 * The parts a release holds, written out here from Rob's answer 4 on issue 9, not read from the
+	 * scripts: files at the top, and folders whose tracked files are all taken.
+	 */
+	public const TOP_FILES = array( 'mood-ring.php', 'LICENSE' );
+
+	/**
+	 * See TOP_FILES.
+	 */
+	public const FOLDERS = array( 'src', 'dist', 'scss', 'tokens' );
+
+	/**
+	 * The manifest's name, inside the copy (Rob's answer 3).
+	 */
+	public const MANIFEST = 'MANIFEST.sha256';
+
+	/**
+	 * The repository every test clones, built once in a process.
+	 *
+	 * @var string|null
+	 */
+	private static ?string $base = null;
+
+	/**
+	 * An empty file that stands in for the machine's git configuration.
+	 *
+	 * @var string|null
+	 */
+	private static ?string $no_config = null;
+
+	/**
+	 * The repository's root.
+	 */
+	public static function root(): string {
+		return dirname( __DIR__, 4 );
+	}
+
+	/**
+	 * Skips the test when git, Node 20 or zip is missing, unless CI requires the Node tests.
+	 *
+	 * @param bool $zip Whether the test needs zip and unzip too.
+	 */
+	public static function require_tools( bool $zip = false ): void {
+		$missing = array();
+		foreach ( $zip ? array( 'git', 'node', 'zip', 'unzip', 'sh' ) : array( 'git', 'node' ) as $tool ) {
+			if ( '' === trim( (string) shell_exec( 'command -v ' . escapeshellarg( $tool ) . ' 2>/dev/null' ) ) ) {
+				$missing[] = $tool;
+			}
+		}
+		if ( array() === $missing ) {
+			$major = (int) trim( (string) shell_exec( 'node -p "process.versions.node.split(\'.\')[0]" 2>/dev/null' ) );
+			if ( $major < 20 ) {
+				$missing[] = 'Node 20 or newer';
+			}
+		}
+		if ( array() === $missing ) {
+			return;
+		}
+		$why = 'The release scripts need ' . implode( ', ', $missing ) . '.';
+		if ( 'required' === getenv( self::NODE_REQUIRED ) ) {
+			TestCase::fail( $why . ' ' . self::NODE_REQUIRED . ' is required, so this test may not skip.' );
+		}
+		TestCase::markTestSkipped( $why );
+	}
+
+	/**
+	 * A new empty folder for one test.
+	 *
+	 * @param string $name What it is for.
+	 */
+	public static function folder( string $name ): string {
+		$dir = sys_get_temp_dir() . '/moodring-' . $name . '-' . bin2hex( random_bytes( 6 ) );
+		mkdir( $dir, 0777, true );
+		return (string) realpath( $dir );
+	}
+
+	/**
+	 * Removes a folder and everything in it, never following a link.
+	 *
+	 * @param string $path The folder.
+	 */
+	public static function remove( string $path ): void {
+		if ( '' === $path || ( ! is_dir( $path ) && ! is_link( $path ) ) ) {
+			return;
+		}
+		exec( 'chmod -R u+w ' . escapeshellarg( $path ) . ' 2>/dev/null; rm -rf ' . escapeshellarg( $path ) );
+	}
+
+	/**
+	 * The environment every command runs in: the machine's, without its git configuration.
+	 *
+	 * @param array<string, string> $more Variables to add or replace.
+	 * @return array<string, string>
+	 */
+	public static function env( array $more = array() ): array {
+		if ( null === self::$no_config ) {
+			self::$no_config = (string) tempnam( sys_get_temp_dir(), 'moodring-gitconfig-' );
+			register_shutdown_function( static fn () => @unlink( (string) self::$no_config ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
+		$env = array();
+		foreach ( getenv() as $key => $value ) {
+			if ( ! str_starts_with( (string) $key, 'GIT_' ) && ! str_starts_with( (string) $key, 'GITHUB_' ) && ! str_starts_with( (string) $key, 'RUNNER_' ) ) {
+				$env[ (string) $key ] = (string) $value;
+			}
+		}
+		$env['GIT_CONFIG_GLOBAL']   = self::$no_config;
+		$env['GIT_CONFIG_NOSYSTEM'] = '1';
+		$env['GIT_TERMINAL_PROMPT'] = '0';
+		return array_merge( $env, $more );
+	}
+
+	/**
+	 * Runs a command, without a shell.
+	 *
+	 * @param array<int, string>    $command The program and its arguments.
+	 * @param string                $cwd     Where it runs.
+	 * @param array<string, string> $env     Variables to add to self::env().
+	 * @return array{code: int, out: string, err: string}
+	 */
+	public static function run( array $command, string $cwd, array $env = array() ): array {
+		$out  = (string) tempnam( sys_get_temp_dir(), 'moodring-out-' );
+		$err  = (string) tempnam( sys_get_temp_dir(), 'moodring-err-' );
+		$proc = proc_open(
+			array_values( $command ),
+			array(
+				0 => array( 'file', '/dev/null', 'r' ),
+				1 => array( 'file', $out, 'w' ),
+				2 => array( 'file', $err, 'w' ),
+			),
+			$pipes,
+			$cwd,
+			self::env( $env )
+		);
+		TestCase::assertIsResource( $proc, 'Could not run ' . implode( ' ', $command ) );
+		$code   = proc_close( $proc );
+		$result = array(
+			'code' => $code,
+			'out'  => (string) file_get_contents( $out ),
+			'err'  => (string) file_get_contents( $err ),
+		);
+		unlink( $out );
+		unlink( $err );
+		return $result;
+	}
+
+	/**
+	 * Runs git with an identity and no signing, and fails the test if git fails.
+	 *
+	 * @param string             $repo Where it runs.
+	 * @param array<int, string> $args git's arguments.
+	 * @return string What it printed.
+	 */
+	public static function git( string $repo, array $args ): string {
+		$result = self::run(
+			array_merge(
+				array( 'git', '-c', 'user.name=Mood Ring Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'init.defaultBranch=main', '-c', 'core.hooksPath=/dev/null' ),
+				$args
+			),
+			$repo
+		);
+		TestCase::assertSame( 0, $result['code'], 'git ' . implode( ' ', $args ) . " failed:\n" . $result['out'] . $result['err'] );
+		return $result['out'];
+	}
+
+	/**
+	 * A repository made from this working tree's tracked files, with one commit on main.
+	 */
+	private static function base(): string {
+		if ( null !== self::$base && is_dir( self::$base ) ) {
+			return self::$base;
+		}
+		$base  = self::folder( 'release-base' );
+		$root  = self::root();
+		$files = array_filter( explode( "\0", self::git( $root, array( 'ls-files', '-z', '--cached' ) ) ) );
+		foreach ( $files as $file ) {
+			if ( ! is_file( $root . '/' . $file ) || is_link( $root . '/' . $file ) ) {
+				continue;
+			}
+			if ( ! is_dir( dirname( $base . '/' . $file ) ) ) {
+				mkdir( dirname( $base . '/' . $file ), 0777, true );
+			}
+			copy( $root . '/' . $file, $base . '/' . $file );
+			chmod( $base . '/' . $file, fileperms( $root . '/' . $file ) & 0777 );
+		}
+		self::git( $base, array( 'init', '-q' ) );
+		self::git( $base, array( 'add', '-A' ) );
+		self::git( $base, array( 'commit', '-q', '-m', 'This working tree' ) );
+		self::$base = $base;
+		register_shutdown_function( static fn () => self::remove( $base ) );
+		return $base;
+	}
+
+	/**
+	 * A clone of the base repository, on main, with nothing tagged.
+	 *
+	 * @param string $dest Where it goes. Its parent must exist and it must not.
+	 */
+	public static function checkout( string $dest ): string {
+		self::git( dirname( $dest ), array( 'clone', '-q', self::base(), basename( $dest ) ) );
+		return (string) realpath( $dest );
+	}
+
+	/**
+	 * Sets the Version header of a checkout's mood-ring.php, in the working tree only.
+	 *
+	 * @param string      $repo    The checkout.
+	 * @param string|null $version The version, or null to remove the header.
+	 */
+	public static function set_header( string $repo, ?string $version ): void {
+		$entry   = $repo . '/mood-ring.php';
+		$replace = null === $version ? '' : '${1}' . $version;
+		$pattern = null === $version ? '/^\s*\*\s*Version:.*\n/m' : '/^(\s*\*\s*Version:[ \t]*).*$/m';
+		$text    = (string) preg_replace( $pattern, $replace, (string) file_get_contents( $entry ), 1, $count );
+		TestCase::assertSame( 1, $count, 'mood-ring.php states its version in a "Version:" header.' );
+		file_put_contents( $entry, $text );
+	}
+
+	/**
+	 * Commits everything in a checkout's working tree.
+	 *
+	 * @param string $repo    The checkout.
+	 * @param string $message The message.
+	 */
+	public static function commit( string $repo, string $message = 'Change' ): void {
+		self::git( $repo, array( 'add', '-A' ) );
+		self::git( $repo, array( 'commit', '-q', '--allow-empty', '-m', $message ) );
+	}
+
+	/**
+	 * Cuts a release as the README says: the header changed in a commit, and that commit tagged.
+	 *
+	 * @param string      $repo      The checkout.
+	 * @param string      $tag       The tag's name.
+	 * @param string|null $header    The header the commit states. Null takes the tag's name without
+	 *                               its leading v.
+	 * @param bool        $annotated An annotated tag, as `git tag -a` makes, or a lightweight one.
+	 */
+	public static function release( string $repo, string $tag, ?string $header = null, bool $annotated = true ): void {
+		self::set_header( $repo, $header ?? (string) preg_replace( '/^v/', '', $tag ) );
+		self::commit( $repo, 'Release ' . $tag );
+		self::git( $repo, $annotated ? array( 'tag', '-a', '-m', $tag, $tag ) : array( 'tag', $tag ) );
+	}
+
+	/**
+	 * Runs copy-release.mjs from a checkout, as a product runs it.
+	 *
+	 * @param string             $repo The checkout the script sits in.
+	 * @param array<int, string> $args Its arguments.
+	 * @param string             $cwd  Where it runs: the product's folder.
+	 * @return array{code: int, out: string, err: string}
+	 */
+	public static function copy_release( string $repo, array $args, string $cwd ): array {
+		return self::run( array_merge( array( 'node', $repo . '/scripts/copy-release.mjs' ), $args ), $cwd );
+	}
+
+	/**
+	 * Runs check-copy.mjs from a checkout.
+	 *
+	 * @param string             $repo The checkout the script sits in.
+	 * @param array<int, string> $args Its arguments.
+	 * @param string             $cwd  Where it runs.
+	 * @return array{code: int, out: string, err: string}
+	 */
+	public static function check_copy( string $repo, array $args, string $cwd ): array {
+		return self::run( array_merge( array( 'node', $repo . '/scripts/check-copy.mjs' ), $args ), $cwd );
+	}
+
+	/**
+	 * Everything inside a folder, never following a link: each file by its SHA-256, each link by
+	 * its target and each folder as a folder, so that an empty folder shows.
+	 *
+	 * @param string $dir The folder.
+	 * @return array<string, string> Path inside the folder => "file <hash>", "link <target>" or "dir".
+	 */
+	public static function tree( string $dir ): array {
+		$found = array();
+		$walk  = static function ( string $path, string $rel ) use ( &$walk, &$found ): void {
+			foreach ( (array) scandir( $path ) as $name ) {
+				$name = (string) $name;
+				if ( '.' === $name || '..' === $name ) {
+					continue;
+				}
+				$full = $path . '/' . $name;
+				$key  = '' === $rel ? $name : $rel . '/' . $name;
+				if ( is_link( $full ) ) {
+					$found[ $key ] = 'link ' . readlink( $full );
+				} elseif ( is_dir( $full ) ) {
+					$found[ $key ] = 'dir';
+					$walk( $full, $key );
+				} else {
+					$found[ $key ] = 'file ' . hash_file( 'sha256', $full );
+				}
+			}
+		};
+		$walk( $dir, '' );
+		ksort( $found, SORT_STRING );
+		return $found;
+	}
+
+	/**
+	 * Whether a path is in a release, by Rob's answer 4.
+	 *
+	 * @param string $path A path inside the repository.
+	 */
+	public static function in_release( string $path ): bool {
+		if ( in_array( $path, self::TOP_FILES, true ) ) {
+			return true;
+		}
+		foreach ( self::FOLDERS as $folder ) {
+			if ( str_starts_with( $path, $folder . '/' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What a copy of a tag must hold, read from git's objects at the tag: every tracked file in a
+	 * release part, by its SHA-256, and no other.
+	 *
+	 * @param string $repo The checkout.
+	 * @param string $tag  The tag.
+	 * @return array<string, string> Path => SHA-256.
+	 */
+	public static function release_files( string $repo, string $tag ): array {
+		$files = array();
+		foreach ( array_filter( explode( "\0", self::git( $repo, array( 'ls-tree', '-r', '-z', '--name-only', $tag . '^{commit}' ) ) ) ) as $path ) {
+			if ( self::in_release( $path ) ) {
+				$files[ $path ] = hash( 'sha256', self::git( $repo, array( 'cat-file', 'blob', $tag . '^{commit}:' . $path ) ) );
+			}
+		}
+		ksort( $files, SORT_STRING );
+		return $files;
+	}
+
+	/**
+	 * A manifest's text, in sha256sum's format: one "<hash>  <path>" line for each file, in byte order
+	 * of the path, each ended by a newline.
+	 *
+	 * @param array<string, string> $files Path => SHA-256.
+	 */
+	public static function manifest( array $files ): string {
+		ksort( $files, SORT_STRING );
+		$text = '';
+		foreach ( $files as $path => $hash ) {
+			$text .= $hash . '  ' . $path . "\n";
+		}
+		return $text;
+	}
+
+	/**
+	 * The tree a copy of a tag must be, exactly: the release's files, the folders that hold them,
+	 * and the manifest.
+	 *
+	 * @param array<string, string> $files Path => SHA-256, as self::release_files() gives them.
+	 * @return array<string, string> As self::tree() gives it.
+	 */
+	public static function copy_tree( array $files ): array {
+		$tree = array();
+		foreach ( $files as $path => $hash ) {
+			$tree[ $path ] = 'file ' . $hash;
+			for ( $dir = dirname( $path ); '.' !== $dir; $dir = dirname( $dir ) ) {
+				$tree[ $dir ] = 'dir';
+			}
+		}
+		$tree[ self::MANIFEST ] = 'file ' . hash( 'sha256', self::manifest( $files ) );
+		ksort( $tree, SORT_STRING );
+		return $tree;
+	}
+
+	/**
+	 * Writes a copy by hand, with a manifest made here, so that check-copy.mjs can be tested
+	 * without copy-release.mjs.
+	 *
+	 * @param string                $dir   The folder, which must not exist.
+	 * @param array<string, string> $files Path => contents.
+	 */
+	public static function hand_copy( string $dir, array $files ): void {
+		mkdir( $dir, 0777, true );
+		$hashes = array();
+		foreach ( $files as $path => $text ) {
+			if ( ! is_dir( dirname( $dir . '/' . $path ) ) ) {
+				mkdir( dirname( $dir . '/' . $path ), 0777, true );
+			}
+			file_put_contents( $dir . '/' . $path, $text );
+			$hashes[ $path ] = hash( 'sha256', $text );
+		}
+		file_put_contents( $dir . '/' . self::MANIFEST, self::manifest( $hashes ) );
+	}
+
+	/**
+	 * Runs one request on the stand-in site of tests/php/Loader/site.php, with one copy announced
+	 * from a plugin and a product that marks the current screen.
+	 *
+	 * @param string $folder The copy.
+	 * @return array<string, mixed> What happened.
+	 */
+	public static function load( string $folder ): array {
+		$scenario = array(
+			'copies'   => array(
+				array(
+					'folder'   => $folder,
+					'address'  => 'https://example.test/plugin/mood-ring',
+					'position' => 'plugin',
+					'major'    => 1,
+				),
+			),
+			'products' => array(
+				array(
+					'screen' => 'toplevel_page_example',
+					'scheme' => 'example',
+					'major'  => 1,
+				),
+			),
+			'screen'   => 'toplevel_page_example',
+		);
+		$result   = self::run( array( PHP_BINARY, dirname( __DIR__, 2 ) . '/Loader/site.php', (string) json_encode( $scenario ) ), $folder );
+		$decoded  = json_decode( $result['out'], true );
+		TestCase::assertIsArray( $decoded, "The request did not finish:\n" . $result['out'] . $result['err'] );
+		return $decoded;
+	}
+}
