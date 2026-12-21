@@ -2193,31 +2193,106 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * What src/boot.php may return that is not a function.
+	 * What src/boot.php may return that PHP cannot call.
 	 *
 	 * @return array<string, array{0: string}>
 	 */
-	public static function boots_that_return_no_function(): array {
+	public static function boots_that_return_nothing_php_can_call(): array {
+		$class = "final class MoodRingTestNoBoot {\n"
+			. "\tpublic static function run() { return null; }\n"
+			. "\tprivate static function hidden() { return null; }\n"
+			. "}\n";
 		return array(
-			'no return at all'               => array( '// It returns nothing, so require gives 1.' ),
-			'null'                           => array( 'return null;' ),
-			'the name of no function'        => array( "return 'mood_ring_no_such_function_anywhere';" ),
-			'an empty list'                  => array( 'return array();' ),
-			'an object that is not callable' => array( 'return new \stdClass();' ),
-			'false'                          => array( 'return false;' ),
+			'no return at all'                      => array( '// It returns nothing, so require gives 1.' ),
+			'null'                                  => array( 'return null;' ),
+			'the name of no function'               => array( "return 'mood_ring_no_such_function_anywhere';" ),
+			'an empty list'                         => array( 'return array();' ),
+			'an object that is not callable'        => array( 'return new \stdClass();' ),
+			'false'                                 => array( 'return false;' ),
+			'true'                                  => array( 'return true;' ),
+			'zero'                                  => array( 'return 0;' ),
+			'an empty string'                       => array( "return '';" ),
+			'a class and a misspelt method'         => array( $class . "return array( 'MoodRingTestNoBoot', 'rnu' );" ),
+			'a class and a private method'          => array( $class . "return array( 'MoodRingTestNoBoot', 'hidden' );" ),
+			'a class::method string with no method' => array( $class . "return 'MoodRingTestNoBoot::rnu';" ),
+			'a list of three'                       => array( $class . "return array( 'MoodRingTestNoBoot', 'run', 'run' );" ),
 		);
 	}
 
 	/**
-	 * A chosen copy whose src/boot.php returns no function is reported once, while after_setup_theme
-	 * fires, with its folder and its version. Mood Ring does not load: no signal, no stylesheet, and
-	 * no product draws (Rob on #13, "Settled after the review of #17").
+	 * The boot report as #31 settled its words, with the folder and the version as they are printed.
 	 *
-	 * @dataProvider boots_that_return_no_function
+	 * @param string $folder  The copy's folder, less the slashes at its end.
+	 * @param string $version The version its entry file states.
+	 */
+	private static function boot_report( string $folder, string $version ): string {
+		return 'Mood Ring 1 did not load. It chose the copy in ' . self::esc( $folder ) . ', whose version is ' . self::quoted( $version )
+			. ', and that copy\'s src/boot.php did not return anything PHP can call. No other copy was tried, because one copy\'s src/boot.php had already run.';
+	}
+
+	/**
+	 * Written as what is allowed: the boot report reads, in full, "Mood Ring 1 did not load. It chose
+	 * the copy in <folder>, whose version is "<version>", and that copy's src/boot.php did not return
+	 * anything PHP can call. No other copy was tried, because one copy's src/boot.php had already
+	 * run.", with the folder less the slashes at its end and the version each passed through
+	 * esc_html(). A report of any other words fails, whatever the boot file returned, whatever the
+	 * folder ends in, and with or without a sound copy beside it (#31, "Settled": "did not return
+	 * anything PHP can call". Decision 29. Review of #29, follow-up 1. Pull request #45, "For the test
+	 * writer").
+	 *
+	 * @dataProvider boots_that_return_nothing_php_can_call
 	 *
 	 * @param string $php What src/boot.php does.
 	 */
-	public function test_a_chosen_copy_whose_boot_returns_no_function_is_reported_and_mood_ring_does_not_load( string $php ): void {
+	public function test_the_boot_report_says_the_boot_did_not_return_anything_php_can_call( string $php ): void {
+		$sound = $this->copy( 'sound', '0.1.0' );
+		$cases = array(
+			array( 'chosen', '1.9.0', '' ),
+			array( 'a<i>&"q\' &amp;', '1.5.0-rc.2', '/' ),
+			array( 'zero', '0.4.0-alpha1', '\\//' ),
+		);
+		foreach ( $cases as [ $name, $version, $ending ] ) {
+			$copy = $this->copy( $name, $version );
+			self::boot( $copy, $php );
+			foreach ( array( array(), array( self::placed( $sound, 'plugin' ) ) ) as $others ) {
+				$result = $this->request(
+					array(
+						'copies'   => array_merge(
+							$others,
+							array(
+								array(
+									'folder'   => $copy['folder'] . $ending,
+									'entry'    => $copy['folder'],
+									'position' => 'theme',
+									'address'  => $copy['address'],
+									'major'    => 1,
+								),
+							)
+						),
+						'products' => array( self::product() ),
+						'screen'   => self::MARKED,
+					)
+				);
+				$this->assertNothingLoaded( $result );
+				$this->assertReports( $result, array( array() ) );
+				$this->assertSame( self::boot_report( $copy['folder'], $version ), $result['reports'][0]['message'], 'The boot report reads as #31 settled it.' );
+				$this->assertSame( 'after_setup_theme', $result['reports'][0]['during'] );
+				$this->assertContains( $copy['folder'], $result['escaped'], 'esc_html() was given the folder less its slashes.' );
+				$this->assertContains( $version, $result['escaped'], 'esc_html() was given the version.' );
+			}
+		}
+	}
+
+	/**
+	 * A chosen copy whose src/boot.php returns nothing PHP can call is reported once, while after_setup_theme
+	 * fires, with its folder and its version. Mood Ring does not load: no signal, no stylesheet, and
+	 * no product draws (Rob on #13, "Settled after the review of #17").
+	 *
+	 * @dataProvider boots_that_return_nothing_php_can_call
+	 *
+	 * @param string $php What src/boot.php does.
+	 */
+	public function test_a_chosen_copy_whose_boot_returns_nothing_php_can_call_is_reported_and_mood_ring_does_not_load( string $php ): void {
 		$copy = $this->copy( 'chosen', '1.9.0' );
 		self::boot( $copy, $php );
 
@@ -2238,11 +2313,11 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * When the chosen copy's src/boot.php returns no function, no other copy is tried: an older,
+	 * When the chosen copy's src/boot.php returns nothing PHP can call, no other copy is tried: an older,
 	 * sound copy's src/boot.php is never included, wherever either sits and whichever comes first
 	 * (Rob on #13, "Settled after the review of #17").
 	 */
-	public function test_when_the_chosen_copys_boot_returns_no_function_no_other_copy_is_tried(): void {
+	public function test_when_the_chosen_copys_boot_returns_nothing_php_can_call_no_other_copy_is_tried(): void {
 		$broken = $this->copy( 'broken', '1.9.0' );
 		$sound  = $this->copy( 'sound', '1.1.0' );
 		self::boot( $broken, 'return null;' );
@@ -2270,10 +2345,10 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * With after_setup_theme fired twice, a chosen copy whose src/boot.php returns no function is
+	 * With after_setup_theme fired twice, a chosen copy whose src/boot.php returns nothing PHP can call is
 	 * still reported once, and its src/boot.php runs once (Rob on #13: each is reported once).
 	 */
-	public function test_a_chosen_copy_whose_boot_returns_no_function_is_reported_once(): void {
+	public function test_a_chosen_copy_whose_boot_returns_nothing_php_can_call_is_reported_once(): void {
 		$copy = $this->copy( 'chosen', '1.9.0' );
 		self::boot( $copy, "\$GLOBALS['moodring_site']['saw']['boot'] = ( \$GLOBALS['moodring_site']['saw']['boot'] ?? 0 ) + 1;\nreturn null;" );
 
@@ -2291,10 +2366,10 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * The report for a src/boot.php that returns no function escapes the folder through esc_html(),
+	 * The report for a src/boot.php that returns nothing PHP can call escapes the folder through esc_html(),
 	 * as every report does (AGENTS.md rule 11).
 	 */
-	public function test_the_report_for_a_boot_that_returns_no_function_escapes_the_folder(): void {
+	public function test_the_report_for_a_boot_that_returns_nothing_php_can_call_escapes_the_folder(): void {
 		$copy = $this->copy( 'a<i>&"q\'', '1.9.0' );
 		self::boot( $copy, 'return array();' );
 
@@ -2312,10 +2387,10 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * A sound copy's src/boot.php returns a function, and nothing is reported (Rob on #13, "Settled
-	 * after the review of #17": only a boot file that returns no function is reported).
+	 * A sound copy's src/boot.php returns something PHP can call, and nothing is reported (Rob on #13, "Settled
+	 * after the review of #17": only a boot file that returns nothing PHP can call is reported).
 	 */
-	public function test_a_chosen_copy_whose_boot_returns_a_function_is_not_reported(): void {
+	public function test_a_chosen_copy_whose_boot_returns_something_php_can_call_is_not_reported(): void {
 		$copy = $this->copy( 'sound', '1.9.0' );
 		$code = (string) file_get_contents( $copy['folder'] . '/src/boot.php' );
 		file_put_contents( $copy['folder'] . '/src/boot.php', $code . "\n" );
@@ -2333,7 +2408,7 @@ final class LoaderTest extends TestCase {
 
 	/**
 	 * Every kind of report on one site, with after_setup_theme fired twice: each ignored copy, and
-	 * the chosen copy whose src/boot.php returns no function, is reported once, and nothing else is
+	 * the chosen copy whose src/boot.php returns nothing PHP can call, is reported once, and nothing else is
 	 * (Rob on #13, "Settled after the review of #17": each ignored copy is reported once).
 	 */
 	public function test_with_every_kind_of_report_on_one_site_each_is_made_once(): void {
@@ -2431,7 +2506,7 @@ final class LoaderTest extends TestCase {
 
 	/**
 	 * A copy recorded with a trailing slash on its folder is reported as one without it, when its
-	 * folder lacks a file, its version is refused, or its src/boot.php returns no function (Rob on
+	 * folder lacks a file, its version is refused, or its src/boot.php returns nothing PHP can call (Rob on
 	 * #13, "Settled after the review of #17"). The late and bad-argument reports are left out: see
 	 * the pull request.
 	 */
@@ -2721,7 +2796,7 @@ final class LoaderTest extends TestCase {
 			$this->assertStringNotContainsString( self::esc( $late['folder'] ), (string) $report['message'] );
 		}
 
-		// A chosen copy whose src/boot.php returns no function is reported there too.
+		// A chosen copy whose src/boot.php returns nothing PHP can call is reported there too.
 		$chosen = $this->copy( 'chosen', '1.9.0' );
 		self::boot( $chosen, 'return null;' );
 		$boot = $this->request(
@@ -2792,7 +2867,7 @@ final class LoaderTest extends TestCase {
 	/**
 	 * Every report that names a copy's folder, of each kind, is the same whatever slashes and
 	 * backslashes the folder ends in: a refused version, a folder that lacks src/boot.php, a folder
-	 * that lacks mood-ring.php, a chosen copy whose src/boot.php returns no function, and a late copy
+	 * that lacks mood-ring.php, a chosen copy whose src/boot.php returns nothing PHP can call, and a late copy
 	 * (#19, (2) and (6). Decision 19: "a report names the copy's folder without a trailing slash").
 	 */
 	public function test_every_report_that_names_a_folder_names_it_without_what_it_ends_in(): void {
@@ -3170,7 +3245,7 @@ final class LoaderTest extends TestCase {
 	 *
 	 * @return array<string, array{0: string}>
 	 */
-	public static function boots_that_return_a_function(): array {
+	public static function boots_that_return_anything_php_can_call(): array {
 		$real  = "\$GLOBALS['moodring_real_boot'] = require __DIR__ . '/real-boot.php';\n";
 		$class = "final class MoodRingTestBoot {\n"
 			. "\tpublic static function run( ...\$args ) { \$GLOBALS['moodring_site']['saw']['boot'] = 'called'; return ( \$GLOBALS['moodring_real_boot'] )( ...\$args ); }\n"
@@ -3192,7 +3267,7 @@ final class LoaderTest extends TestCase {
 	 * Mood Ring loads, the product draws, and nothing is reported (#19, "Settled", What src/boot.php
 	 * may return (3). Spec, "Ignored copies are reported": "returns nothing PHP can call").
 	 *
-	 * @dataProvider boots_that_return_a_function
+	 * @dataProvider boots_that_return_anything_php_can_call
 	 *
 	 * @param string $php What src/boot.php does.
 	 */
@@ -3216,7 +3291,7 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
-	 * A chosen copy whose src/boot.php returns no function is reported whatever WP_SANDBOX_SCRAPING
+	 * A chosen copy whose src/boot.php returns nothing PHP can call is reported whatever WP_SANDBOX_SCRAPING
 	 * says, and whether or not pre_uninstall_plugin has fired: neither constant nor hook silences any
 	 * report but the late one (#19, To test, item 3. Review of #17, (4)).
 	 *
@@ -3224,7 +3299,7 @@ final class LoaderTest extends TestCase {
 	 *
 	 * @param array<string, mixed> $sandbox How the constant stands, from the start of the request.
 	 */
-	public function test_the_report_for_a_boot_that_returns_no_function_is_made_whatever_the_constant_says( array $sandbox ): void {
+	public function test_the_report_for_a_boot_that_returns_nothing_php_can_call_is_made_whatever_the_constant_says( array $sandbox ): void {
 		$copy = $this->copy( 'chosen', '1.9.0' );
 		self::boot( $copy, 'return null;' );
 		foreach ( array( array(), array( self::UNINSTALL ) ) as $fire ) {
@@ -3455,6 +3530,233 @@ final class LoaderTest extends TestCase {
 			$this->assertNewerRan( $result, $older, $newer );
 			$this->assertReports( $result, array( array( 'the copy in ' . self::esc( $named ) . ', because', 'mood-ring.php' ) ) );
 			$this->assertSame( 'after_setup_theme', $result['reports'][0]['during'], json_encode( $folder ) . ' is reported at the choice.' );
+		}
+	}
+
+	/**
+	 * Every byte from 0 to 127, less those given.
+	 *
+	 * @param string ...$except The bytes to leave out.
+	 * @return array<int, string> Each byte, keyed by its number.
+	 */
+	private static function bytes_but( string ...$except ): array {
+		$bytes = array();
+		for ( $i = 0; $i < 128; $i++ ) {
+			if ( ! in_array( chr( $i ), $except, true ) ) {
+				$bytes[ $i ] = chr( $i );
+			}
+		}
+		return $bytes;
+	}
+
+	/**
+	 * Asserts that a request made one report for each folder named, and no other: each names its
+	 * folder as given less its slashes, followed by the words given, and esc_html() was given it.
+	 *
+	 * @param array<string, mixed> $result What happened.
+	 * @param array<int, string>   $named  The folders, as each report must name it.
+	 * @param string               $after  What follows the folder's name in each report.
+	 * @param string               $scenario What the case is, for a failure's message.
+	 */
+	private function assertNamedOnce( array $result, array $named, string $after, string $scenario ): void {
+		$this->assertCount( count( $named ), $result['reports'], $scenario . ': one report for each folder, and no other.' );
+		foreach ( $named as $i => $folder ) {
+			$found = array_filter(
+				$result['reports'],
+				static fn ( array $report ): bool => str_contains( (string) $report['message'], 'the copy in ' . self::esc( $folder ) . $after )
+			);
+			$this->assertCount( 1, $found, $scenario . ': the folder that ends in byte ' . $i . ' is named as given, less its slashes.' );
+			$this->assertContains( $folder, $result['escaped'], $scenario . ': esc_html() was given the folder that ends in byte ' . $i . ' less its slashes.' );
+		}
+	}
+
+	/**
+	 * Written as what is allowed, over every byte from 0 to 127: only slashes and backslashes are
+	 * trimmed from a folder's end. A folder given with any other byte at its end, beneath any slashes,
+	 * is not the folder without it, though only that one exists: at the choice it is reported as
+	 * lacking mood-ring.php under the name it was given, the copy without it is not read beyond its
+	 * entry file, and an older copy runs. A late copy is reported under that name too (#31, To test,
+	 * item 3: "a form feed or a NUL at the end of a folder". Decision 29: "A folder may end in a slash
+	 * or a backslash". Review of #29, follow-up 2).
+	 */
+	public function test_every_byte_but_a_slash_or_a_backslash_stays_at_the_end_of_a_folder(): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$newer = $this->copy( 'newer', '1.9.0' );
+		$late  = $this->copy( 'late', '1.8.0' );
+		$bytes = self::bytes_but( '/', '\\' );
+		$this->assertCount( 126, $bytes );
+
+		foreach ( array( '', '/', '\\/' ) as $slashes ) {
+			$scenario = 'at the choice, with ' . json_encode( $slashes ) . ' after the byte';
+			$copies   = array( self::placed( $older, 'plugin' ) );
+			$named    = array();
+			foreach ( $bytes as $i => $byte ) {
+				$named[ $i ] = $newer['folder'] . $byte;
+				$copies[]    = array(
+					'folder'   => $newer['folder'] . $byte . $slashes,
+					'address'  => 'https://example.test/byte-' . $i . '/mood-ring',
+					'entry'    => $newer['folder'],
+					'position' => 'theme',
+					'major'    => 1,
+				);
+			}
+			$result = $this->request(
+				array(
+					'copies'   => $copies,
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertNewerRan( $result, $older, $newer );
+			$this->assertNamedOnce( $result, $named, ', because', $scenario );
+			foreach ( $result['reports'] as $report ) {
+				$this->assertStringContainsString( 'mood-ring.php', (string) $report['message'], $scenario . ': reported as lacking its files.' );
+				$this->assertSame( 'after_setup_theme', $report['during'], $scenario . ': reported at the choice.' );
+			}
+
+			$scenario = 'a late copy, with ' . json_encode( $slashes ) . ' after the byte';
+			$copies   = array( self::placed( $older, 'plugin' ) );
+			$named    = array();
+			foreach ( $bytes as $i => $byte ) {
+				$named[ $i ] = $late['folder'] . $byte;
+				$copies[]    = array(
+					'folder' => $late['folder'] . $byte . $slashes,
+					'entry'  => $late['folder'],
+				) + self::late( $late );
+			}
+			$result = $this->request(
+				array(
+					'copies'   => $copies,
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertNewerRan( $result, $older, $late );
+			$this->assertNamedOnce( $result, $named, ', because', $scenario );
+			foreach ( $result['reports'] as $report ) {
+				$this->assertStringContainsString( 'after_setup_theme', (string) $report['message'], $scenario . ': reported as late.' );
+			}
+		}
+	}
+
+	/**
+	 * Written as what is allowed, over every byte from 0 to 127: only slashes are trimmed from an
+	 * address's end. An address given with any other byte at its end, a backslash and a form feed
+	 * included, beneath any slashes, is served with that byte (#31, To test, item 3: "a form feed at
+	 * the end of an address". Decision 29: "an address in a slash. An address is used as it was given
+	 * apart from those slashes". Review of #29, follow-up 2).
+	 */
+	public function test_every_byte_but_a_slash_stays_at_the_end_of_an_address(): void {
+		$copy  = $this->copy( 'only', '1.9.0' );
+		$bytes = self::bytes_but( '/' );
+		$this->assertCount( 127, $bytes );
+		foreach ( $bytes as $i => $byte ) {
+			foreach ( array( '', '/', '//' ) as $slashes ) {
+				$result = $this->request(
+					array(
+						'copies'   => array( array( 'address' => $copy['address'] . $byte . $slashes ) + self::placed( $copy, 'plugin' ) ),
+						'products' => array( self::product() ),
+						'screen'   => self::MARKED,
+					)
+				);
+				$this->assertRan( $result, $copy );
+				$this->assertReports( $result, array() );
+				$this->assertSame(
+					array( array( 'mood-ring-1', $copy['address'] . $byte . '/dist/mood-ring.css', '1.9.0' ) ),
+					$result['registered'],
+					'The address that ends in byte ' . $i . ' and ' . json_encode( $slashes ) . ' keeps the byte.'
+				);
+			}
+		}
+	}
+
+	/**
+	 * A copy whose folder exists, and whose name ends in a byte that is not a slash or a backslash.
+	 *
+	 * @param string $name    The copy's name.
+	 * @param string $version The version its entry file states.
+	 * @param string $byte    The byte its folder's name ends in.
+	 * @return array{folder: string, address: string}
+	 */
+	private function copy_ending_in( string $name, string $version, string $byte ): array {
+		$copy   = $this->copy( $name, $version );
+		$folder = $copy['folder'] . $byte;
+		rename( $copy['folder'], $folder );
+		$this->assertDirectoryExists( $folder );
+		$this->assertDirectoryDoesNotExist( $copy['folder'] );
+		return array(
+			'folder'  => $folder,
+			'address' => $copy['address'],
+		);
+	}
+
+	/**
+	 * A folder that exists, and whose name ends in whitespace or any other byte a name may end in but
+	 * a slash or a backslash, is named so by the refused-version report and by the boot report. A
+	 * copy at the name without that byte, which sits beside it, is not named (#31, To test, item 3:
+	 * "the folder named in the refused-version report and in the boot report". Decision 19: "a report
+	 * names the copy's folder without a trailing slash". Decision 29. Review of #29, follow-up 2).
+	 */
+	public function test_a_folder_that_ends_in_whitespace_is_named_so_by_the_refused_and_the_boot_report(): void {
+		$bytes = self::bytes_but( "\0", '/', '\\' );
+		$this->assertCount( 125, $bytes );
+
+		// The refused version: every byte in one request, with a sound copy at each name without it.
+		$copies = array();
+		$named  = array();
+		foreach ( $bytes as $i => $byte ) {
+			$refused     = $this->copy_ending_in( 'refused-' . $i, '1.5', $byte );
+			$sound       = $this->copy( 'refused-' . $i, '1.1.0' );
+			$named[ $i ] = $refused['folder'];
+			$copies[]    = self::placed( $refused, 'plugin' );
+			$copies[]    = self::placed( $sound, 'plugin' );
+		}
+		$result = $this->request(
+			array(
+				'copies'   => $copies,
+				'products' => array( self::product() ),
+				'screen'   => self::MARKED,
+			)
+		);
+		$this->assertSame( 1, $result['did']['mood_ring_1_loaded'] ?? 0, 'A sound copy ran.' );
+		$this->assertNamedOnce( $result, $named, ', whose version is ' . self::quoted( '1.5' ), 'the refused version' );
+
+		// The boot report: one chosen copy, its folder renamed for each byte, beside an older sound
+		// copy at the name without the byte.
+		$older  = $this->copy( 'boot', '0.1.0' );
+		$chosen = $this->copy( 'chosen', '1.9.0' );
+		self::boot( $chosen, 'return null;' );
+		rename( $older['folder'], $chosen['folder'] . '-older' );
+		foreach ( $bytes as $i => $byte ) {
+			$folder = $chosen['folder'] . $byte;
+			rename( $chosen['folder'], $folder );
+			rename( $chosen['folder'] . '-older', $chosen['folder'] );
+			$result = $this->request(
+				array(
+					'copies'   => array(
+						array(
+							'folder'   => $chosen['folder'],
+							'address'  => $older['address'],
+							'position' => 'plugin',
+							'major'    => 1,
+						),
+						array(
+							'folder'   => $folder . '/',
+							'address'  => $chosen['address'],
+							'position' => 'theme',
+							'major'    => 1,
+						),
+					),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			rename( $chosen['folder'], $chosen['folder'] . '-older' );
+			rename( $folder, $chosen['folder'] );
+			$this->assertNothingLoaded( $result );
+			$this->assertReports( $result, array( array() ) );
+			$this->assertSame( self::boot_report( $folder, '1.9.0' ), $result['reports'][0]['message'], 'The boot report names the folder that ends in byte ' . $i . '.' );
+			$this->assertContains( $folder, $result['escaped'], 'esc_html() was given the folder that ends in byte ' . $i . '.' );
 		}
 	}
 
