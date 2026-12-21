@@ -1351,7 +1351,8 @@ final class NativeRendererTest extends TestCase {
 			$out = array();
 			foreach ( $parts as [ $kind, $text ] ) {
 				if ( 'k' === $kind || ( 'N' === $kind && null !== $n ) ) {
-					foreach ( str_split( 'k' === $kind ? $text : (string) $n ) as $c ) {
+					// Below PHP 8.2, str_split() gives one empty string for an empty one, which is no character.
+					foreach ( array_filter( str_split( 'k' === $kind ? $text : (string) $n ), static fn( string $c ): bool => '' !== $c ) as $c ) {
 						$out[] = array( null, $c );
 					}
 					continue;
