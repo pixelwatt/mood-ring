@@ -2102,12 +2102,16 @@ final class StylesheetTest extends TestCase {
 	 * of COLOR_NAMES, save background where a property names properties. calc() adds and
 	 * subtracts tokens and percentages, and multiplies one token by -1, and takes no other number
 	 * or factor. A product is that token and that -1 and nothing more, so a * -1 * b is refused.
-	 * min(), max() and clamp() choose among the same, separated by commas. Anything else is
+	 * min(), max() and clamp() choose among the same, separated by commas. Inside a math function
+	 * values and operators alternate, so two values always have an operator between them, and no
+	 * function or bracket is empty or ends in an operator. A value there is a token, a percentage,
+	 * a bracketed group, a nested function or a product, and never a string. Anything else is
 	 * refused, such as a dimension in any unit, a hex color, any other function, a var() with a
 	 * fallback, an operator outside a math function and a keyword inside one (AGENTS.md rule 4.
 	 * Third review of pull request 16, follow-up 3. Rob Clark on issue 20, "Settled after the
 	 * tests: percentages" and "Settled after the first review". Review of pull request 24,
-	 * follow-ups 3 to 5. Second review of pull request 24, finding 1 and follow-up 3).
+	 * follow-ups 3 to 5. Second review of pull request 24, finding 1 and follow-up 3. Third review
+	 * of pull request 24, follow-up 1, carried as issue 25, "To test", 3).
 	 *
 	 * @param string $name  The property, in any case.
 	 * @param string $value Its value.
@@ -2147,14 +2151,34 @@ final class StylesheetTest extends TestCase {
 		$minus_one = static fn ( ?array $piece ): bool => null !== $piece && 'number' === $piece[0] && -1.0 === (float) $piece[1];
 		$is_var    = static fn ( ?array $piece ): bool => null !== $piece && 'var' === $piece[0];
 		$open      = array();
+		// For each open function or bracket, whether a value comes next, or an operator or its end.
+		// Inside one, values and operators alternate, it opens with a value and it ends after one.
+		$wants = array();
 		foreach ( $pieces as $index => [ $kind, $text ] ) {
 			$math   = array() !== $open;
 			$inner  = $math ? $open[ count( $open ) - 1 ] : null;
 			$before = $pieces[ $index - 1 ] ?? null;
 			$after  = $pieces[ $index + 1 ] ?? null;
+			if ( $math ) {
+				$top  = count( $wants ) - 1;
+				$step = in_array( $kind, array( '+', '-', '*', '/', ',' ), true ) ? 'operator' : ( ')' === $kind ? 'end' : 'value' );
+				if ( ( 'value' === $step ) !== ( 'value' === $wants[ $top ] ) ) {
+					return 'end' === $step ? 'nothing after its last operator, or an empty function' : $text;
+				}
+				$wants[ $top ] = 'value' === $step ? 'operator' : 'value';
+			}
+			if ( in_array( $kind, array( 'calc', 'choose', '(' ), true ) ) {
+				$wants[] = 'value';
+			} elseif ( ')' === $kind && $math ) {
+				array_pop( $wants );
+			}
 			switch ( $kind ) {
 				case 'var':
+					break;
 				case 'string':
+					if ( $math ) {
+						return $text;
+					}
 					break;
 				case 'calc':
 				case 'choose':
@@ -2253,6 +2277,10 @@ final class StylesheetTest extends TestCase {
 			array( 'row-gap', 'min(var(--moodring-space-1), var(--moodring-space-2))' ),
 			array( 'inline-size', 'clamp(var(--moodring-space-7), 50%, var(--moodring-control-height))' ),
 			array( 'block-size', 'max(var(--moodring-target-min), calc(var(--moodring-space-1) + var(--moodring-space-5)))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-2) - -1 * var(--moodring-space-1))' ),
+			array( 'row-gap', 'max(var(--moodring-space-1), (var(--moodring-space-2) + var(--moodring-space-3)))' ),
+			array( 'padding-block', 'calc(var(--moodring-space-1) + (var(--moodring-space-2)) - var(--moodring-space-1))' ),
+			array( 'row-gap', 'min(calc(var(--moodring-space-1)), var(--moodring-space-2))' ),
 			array( 'color', 'var(--moodring-on-surface)' ),
 			array( 'Color', 'CurrentColor' ),
 			array( 'background-color', 'transparent' ),
@@ -2339,6 +2367,44 @@ final class StylesheetTest extends TestCase {
 			array( 'row-gap', 'clamp(var(--moodring-space-1), var(--moodring-space-2) / 3, var(--moodring-space-3))' ),
 			array( 'row-gap', 'calc(var(--moodring-space-1)' ),
 			array( 'row-gap', 'var(--moodring-space-1))' ),
+			// Inside a math function, two values have an operator between them, and a function or a
+			// bracket is not empty and does not end or start with an operator (third review of pull
+			// request 24, follow-up 1).
+			array( 'min-block-size', 'calc(var(--moodring-target-min) var(--moodring-space-1))' ),
+			array( 'padding-block', 'calc(var(--moodring-space-2) var(--moodring-space-1))' ),
+			array( 'padding-block', 'calc()' ),
+			array( 'padding-block', 'calc( )' ),
+			array( 'padding-block', 'calc(var(--moodring-space-2) +)' ),
+			array( 'padding-block', 'calc(var(--moodring-space-2) + + var(--moodring-space-1))' ),
+			array( 'padding-block', 'calc(+ var(--moodring-space-2))' ),
+			array( 'padding-block', 'calc(- var(--moodring-space-2))' ),
+			array( 'padding-block', 'max(var(--moodring-space-2) var(--moodring-space-1), var(--moodring-space-3))' ),
+			array( 'padding-block', 'max(var(--moodring-space-2), var(--moodring-space-1) var(--moodring-space-3))' ),
+			array( 'inline-size', 'calc(100% var(--moodring-space-1))' ),
+			array( 'inline-size', 'calc(var(--moodring-space-1) 100%)' ),
+			array( 'inline-size', 'calc(100% 100%)' ),
+			array( 'row-gap', 'max()' ),
+			array( 'row-gap', 'min(, var(--moodring-space-1))' ),
+			array( 'row-gap', 'min(var(--moodring-space-1),)' ),
+			array( 'row-gap', 'min(var(--moodring-space-1),, var(--moodring-space-2))' ),
+			array( 'row-gap', 'clamp(var(--moodring-space-1), var(--moodring-space-2) var(--moodring-space-3), var(--moodring-space-4))' ),
+			array( 'row-gap', 'calc(var(--moodring-space-1) (var(--moodring-space-2)))' ),
+			array( 'row-gap', 'calc((var(--moodring-space-1)) var(--moodring-space-2))' ),
+			array( 'row-gap', 'calc((var(--moodring-space-1)) (var(--moodring-space-2)))' ),
+			array( 'row-gap', 'calc(var(--moodring-space-1) calc(var(--moodring-space-2)))' ),
+			array( 'row-gap', 'calc(calc(var(--moodring-space-1)) var(--moodring-space-2))' ),
+			array( 'row-gap', 'max(var(--moodring-space-1) min(var(--moodring-space-2), var(--moodring-space-3)))' ),
+			array( 'row-gap', 'calc(())' ),
+			array( 'row-gap', 'calc(var(--moodring-space-1) + ())' ),
+			array( 'row-gap', 'calc(var(--moodring-space-1) - (var(--moodring-space-2) var(--moodring-space-3)))' ),
+			array( 'row-gap', 'calc(var(--moodring-space-1) + (var(--moodring-space-2) +))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) -1)' ),
+			array( 'margin-block', 'calc(-1 var(--moodring-space-1))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-1) * -1 var(--moodring-space-2))' ),
+			array( 'margin-block', 'calc(var(--moodring-space-2) var(--moodring-space-1) * -1)' ),
+			array( 'row-gap', 'calc(var(--moodring-space-1) + "a")' ),
+			array( 'row-gap', 'calc("a")' ),
+			array( 'row-gap', 'max(var(--moodring-space-1), "a")' ),
 			// An operator or a bracket outside a math function.
 			array( 'margin', 'var(--moodring-space-1) * -1' ),
 			array( 'margin', '-1 * var(--moodring-space-1)' ),
