@@ -1,0 +1,88 @@
+// A row's actions in a list table's cell: a link for each, in the lead at the fill's step, the
+// color links take, and underlined, so a link is told from the words beside it by more than its
+// color. A destructive action takes the error red (spec, Schemes: status). They are always shown,
+// so the keyboard reaches and sees each one with no hover (settled on issue 6 of the mood-ring
+// repository). WordPress hides its own row actions until a row is hovered; these carry none of
+// its classes, so nothing hides them. Each link is at least 24 by 24 pixels, and the links wrap
+// onto more lines where they do not fit. A label longer than its whole line breaks.
+
+@use "sass:map";
+@use "../base";
+
+$-selectors: (
+	"row-actions": ".moodring-row-actions",
+	"item": ".moodring-row-actions__item",
+	"link": ".moodring-row-actions__link",
+	"destructive": ".moodring-row-actions__link--destructive",
+);
+
+// $selectors: "row-actions", "item", "link" and "destructive": a destructive action's link.
+@mixin row-actions($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	// wp-admin sets a list's margin and its words' size and color inside a list table's cell, at
+	// 0,1,1 and 0,1,2 (.widefat ul, .widefat td ul).
+	#{map.get($s, "row-actions")} {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--moodring-space-1) var(--moodring-space-3);
+		margin: 0;
+		margin-block-start: var(--moodring-space-1);
+		padding: 0;
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+		list-style: none;
+	}
+
+	// wp-admin spaces every li.
+	#{map.get($s, "item")} {
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0;
+	}
+
+	// The link sits on the surface, and draws it, so its words pass 4.5:1 wherever a product puts
+	// the actions: the lead at step 600 passes on white and may not on wp-admin's page gray. In a
+	// skinned list table's cell the surface is the cell's own. wp-admin colors a link and takes its
+	// underline away in a list table, and colors it and gives it a shadow on hover and focus, at
+	// 0,1,1: each state sets them again here.
+	#{map.get($s, "link")} {
+		--moodring-row-action: var(--moodring-surface);
+		--moodring-on-row-action: var(--moodring-lead-600);
+		display: inline-flex;
+		align-items: center;
+		box-sizing: border-box;
+		min-inline-size: var(--moodring-target-min);
+		min-block-size: var(--moodring-target-min);
+		background-color: var(--moodring-row-action);
+		box-shadow: none;
+		color: var(--moodring-on-row-action);
+		overflow-wrap: break-word;
+		text-decoration-line: underline;
+
+		&:hover {
+			--moodring-on-row-action: var(--moodring-lead-700);
+			color: var(--moodring-on-row-action);
+			text-decoration-line: underline;
+		}
+
+		&:focus {
+			box-shadow: none;
+			color: var(--moodring-on-row-action);
+		}
+
+		&:focus-visible {
+			@include base.focus-ring;
+		}
+	}
+
+	// The error red has no darker step to turn on hover; its underline stays.
+	#{map.get($s, "destructive")} {
+		--moodring-on-row-action: var(--moodring-status-error);
+
+		&:hover {
+			--moodring-on-row-action: var(--moodring-status-error);
+		}
+	}
+}

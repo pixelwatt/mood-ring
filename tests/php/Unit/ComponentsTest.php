@@ -162,6 +162,23 @@ final class ComponentsTest extends TestCase {
 			'value'     => 'moodring-status-table__value',
 			'note'      => 'moodring-status-table__note',
 		),
+		'list-table'   => array( 'list-table' => 'moodring-list-table' ),
+		'row-actions'  => array(
+			'row-actions' => 'moodring-row-actions',
+			'item'        => 'moodring-row-actions__item',
+			'link'        => 'moodring-row-actions__link',
+			'destructive' => 'moodring-row-actions__link--destructive',
+		),
+		'steps'        => array(
+			'steps'   => 'moodring-steps',
+			'step'    => 'moodring-steps__step',
+			'current' => 'is-current',
+			'done'    => 'is-done',
+			'marker'  => 'moodring-steps__marker',
+			'check'   => 'moodring-steps__check',
+			'label'   => 'moodring-steps__label',
+			'status'  => 'moodring-steps__status',
+		),
 	);
 
 	/**
@@ -991,6 +1008,18 @@ final class ComponentsTest extends TestCase {
 	}
 
 	/**
+	 * Whether a selector is the list table adapter's: the scope, the list table's wrapper, then
+	 * WordPress's own markup inside it. Decision 26's second exception allows it WordPress's classes
+	 * and element names there, so the rules for Mood Ring's own selectors do not read it (issue 6,
+	 * "Answers", 1).
+	 *
+	 * @param string $selector One complex selector.
+	 */
+	private static function is_the_list_table_adapters( string $selector ): bool {
+		return str_starts_with( $selector, '.moodring .moodring-list-table ' );
+	}
+
+	/**
 	 * Elements one selector matches, inside a scope in each context. Each compound gives its
 	 * element its tag, classes, attributes and states, and a modifier brings its block's class,
 	 * as the markup does. A compound before + or ~ is a sibling before the next one, and a
@@ -1146,7 +1175,8 @@ final class ComponentsTest extends TestCase {
 		}
 		$in_dist = array();
 		foreach ( self::lines( self::dist() ) as $index => $line ) {
-			if ( ! self::is_the_scopes( self::dist()->rules[ $index ] ) ) {
+			$adapters = array() !== self::dist()->rules[ $index ]['selectors'] && array() === array_filter( self::dist()->rules[ $index ]['selectors'], static fn ( string $selector ): bool => ! self::is_the_list_table_adapters( $selector ) );
+			if ( ! $adapters && ! self::is_the_scopes( self::dist()->rules[ $index ] ) ) {
 				$in_dist[] = $line;
 			}
 		}
@@ -1167,6 +1197,9 @@ final class ComponentsTest extends TestCase {
 		$checked = 0;
 		foreach ( self::dist()->rules as $rule ) {
 			foreach ( $rule['selectors'] as $selector ) {
+				if ( self::is_the_list_table_adapters( $selector ) ) {
+					continue;
+				}
 				$why = self::selector_refusal( $selector );
 				$this->assertNull( $why, "\"$selector\": $why." );
 				++$checked;
@@ -3024,6 +3057,9 @@ final class ComponentsTest extends TestCase {
 					continue;
 				}
 				foreach ( $rule['selectors'] as $selector ) {
+					if ( self::is_the_list_table_adapters( $selector ) ) {
+						continue;
+					}
 					$steps = Stylesheet::parse_selector( $selector );
 					$held  = array_values( array_intersect( $steps[ count( $steps ) - 1 ]['compound']['classes'], $ours ) );
 					$this->assertCount( 1, $held, "\"$selector\" sets $name under the condition, and only a text control, a textarea and a select may." );

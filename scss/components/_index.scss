@@ -22,6 +22,9 @@
 @use "notice" as -notice;
 @use "badge" as -badge;
 @use "status-table" as -status-table;
+@use "list-table" as -list-table;
+@use "row-actions" as -row-actions;
+@use "steps" as -steps;
 @forward "field";
 @forward "input";
 @forward "textarea";
@@ -39,6 +42,9 @@
 @forward "notice";
 @forward "badge";
 @forward "status-table";
+@forward "list-table";
+@forward "row-actions";
+@forward "steps";
 
 // Every component, under Mood Ring's own classes. Include it in the scope's rule.
 @mixin all {
@@ -59,4 +65,7 @@
 	@include -notice.notice;
 	@include -badge.badge;
 	@include -status-table.status-table;
+	@include -list-table.list-table;
+	@include -row-actions.row-actions;
+	@include -steps.steps;
 }
