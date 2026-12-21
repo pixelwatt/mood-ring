@@ -27,6 +27,11 @@ final class LoaderTest extends TestCase {
 	private const MARKED = 'toplevel_page_example';
 
 	/**
+	 * The settings PHP needs to run tests/php/Loader/nul-throws.php first. That file's path follows.
+	 */
+	private const NUL_THROWS = ' -d disable_functions=is_file,is_readable -d auto_prepend_file=';
+
+	/**
 	 * Where this test's copies are built.
 	 *
 	 * @var string
@@ -69,7 +74,8 @@ final class LoaderTest extends TestCase {
 			\RecursiveIteratorIterator::CHILD_FIRST
 		);
 		foreach ( $items as $item ) {
-			$item->isDir() ? rmdir( $item->getPathname() ) : unlink( $item->getPathname() );
+			// A link to a folder is a link, and unlink() is what removes one.
+			$item->isDir() && ! $item->isLink() ? rmdir( $item->getPathname() ) : unlink( $item->getPathname() );
 		}
 		rmdir( $path );
 	}
@@ -124,11 +130,15 @@ final class LoaderTest extends TestCase {
 	/**
 	 * Runs one request on the stand-in site.
 	 *
-	 * @param array<string, mixed> $scenario See tests/php/Loader/site.php.
+	 * @param array<string, mixed> $scenario   See tests/php/Loader/site.php.
+	 * @param bool                 $nul_throws Whether is_file() and is_readable() throw for a NUL, as
+	 *                                         on PHP 8.6: see tests/php/Loader/nul-throws.php.
 	 * @return array<string, mixed> What happened.
 	 */
-	private function request( array $scenario ): array {
-		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( dirname( __DIR__ ) . '/Loader/site.php' )
+	private function request( array $scenario, bool $nul_throws = false ): array {
+		$command = escapeshellarg( PHP_BINARY )
+			. ( $nul_throws ? self::NUL_THROWS . escapeshellarg( dirname( __DIR__ ) . '/Loader/nul-throws.php' ) : '' )
+			. ' ' . escapeshellarg( dirname( __DIR__ ) . '/Loader/site.php' )
 			. ' ' . escapeshellarg( (string) json_encode( $scenario ) ) . ' 2>&1';
 		$output  = (string) shell_exec( $command );
 		$result  = json_decode( $output, true );
@@ -3915,5 +3925,283 @@ final class LoaderTest extends TestCase {
 		foreach ( $strings as $i => [ $folder, $address ] ) {
 			$this->assertSame( $reason . ' It was given ' . self::quoted( $folder ) . ' as the folder and ' . self::quoted( $address ) . ' as the address.', $messages[ $i ] );
 		}
+	}
+
+	/**
+	 * The whole report for a copy that lacks its files (pull request #45, "For the test writer". #31,
+	 * "Settled: a src/boot.php that is a directory": "the message that exists today").
+	 *
+	 * @param string $folder The folder, as the report must name it.
+	 */
+	private static function missing_report( string $folder ): string {
+		return 'Mood Ring 1 ignored the copy in ' . self::esc( $folder ) . ', because mood-ring.php or src/boot.php is missing from that folder or cannot be read.';
+	}
+
+	/**
+	 * Asserts that a request made the missing-files report once for each folder given, in that order,
+	 * at the choice, and no other report. Each message is compared whole.
+	 *
+	 * @param array<string, mixed> $result  What happened.
+	 * @param array<int, string>   $folders The folders, as each report must name them.
+	 * @param string               $scenario What the case is, for a failure's message.
+	 */
+	private function assertMissing( array $result, array $folders, string $scenario ): void {
+		$this->assertSame(
+			array_map(
+				static fn ( string $folder ): array => array(
+					'function' => 'mood_ring_1_announce',
+					'message'  => self::missing_report( $folder ),
+					'version'  => '',
+					'during'   => 'after_setup_theme',
+				),
+				array_values( $folders )
+			),
+			$result['reports'],
+			$scenario . ': reported once as lacking its files, at the choice, and nothing else is.'
+		);
+	}
+
+	/**
+	 * How is_file() and is_readable() treat a NUL.
+	 *
+	 * @return array<string, array{0: bool}>
+	 */
+	public static function nul_answers(): array {
+		return array(
+			'as this PHP has them' => array( false ),
+			'as PHP 8.6 has them'  => array( true ),
+		);
+	}
+
+	/**
+	 * A folder that holds a NUL is caught before a file is asked for, wherever in it the NUL is: at
+	 * its start, before each of its characters, at its end, twice, and alone. The copy is ignored and
+	 * reported as lacking its files, at the choice, under the folder as given less its slashes. It is
+	 * not a bad argument. The folder without the NUL holds a sound newer copy that nobody announced,
+	 * so a NUL that is dropped, or that cuts the name short, would load it (#31, "Settled after the
+	 * tests", and To test, item 7. Decision 29).
+	 *
+	 * @dataProvider nul_answers
+	 *
+	 * @param bool $nul_throws Whether is_file() and is_readable() throw for a NUL.
+	 */
+	public function test_a_folder_that_holds_a_nul_anywhere_is_ignored_and_reported_as_lacking_its_files( bool $nul_throws ): void {
+		$older  = $this->copy( 'older', '1.1.0' );
+		$newer  = $this->copy( 'newer', '1.9.0' );
+		$whole  = $newer['folder'];
+		$given  = array(
+			"\0"                       => "\0",
+			"\0/"                      => "\0",
+			"\0\0"                     => "\0\0",
+			"\0" . $whole . '/'        => "\0" . $whole,
+			$whole . "\0/"             => $whole . "\0",
+			$whole . "\0\0"            => $whole . "\0\0",
+			$whole . "/\0"             => $whole . "/\0",
+			$whole . "\0/../mood-ring" => $whole . "\0/../mood-ring",
+			$whole . "\0.bak"          => $whole . "\0.bak",
+			"\0" . $whole . "\0"       => "\0" . $whole . "\0",
+		);
+		$length = strlen( $whole );
+		for ( $at = 0; $at <= $length; $at++ ) {
+			$folder           = substr( $whole, 0, $at ) . "\0" . substr( $whole, $at );
+			$given[ $folder ] = $folder;
+		}
+
+		$copies = array();
+		foreach ( array_keys( $given ) as $i => $folder ) {
+			$copies[] = array(
+				'folder'   => $folder,
+				'address'  => 'https://example.test/nul-' . $i . '/mood-ring',
+				'entry'    => $newer['folder'],
+				'position' => 'plugin',
+				'major'    => 1,
+			);
+		}
+		$site = array(
+			'products' => array( self::product() ),
+			'screen'   => self::MARKED,
+		);
+
+		foreach ( array(
+			'after'  => 'plugin',
+			'before' => 'theme',
+		) as $when => $position ) {
+			$sound  = array( self::placed( $older, $position ) );
+			$beside = $this->request( array( 'copies' => 'plugin' === $position ? array_merge( $sound, $copies ) : array_merge( $copies, $sound ) ) + $site, $nul_throws );
+			$this->assertNewerRan( $beside, $older, $newer );
+			$this->assertSame( array( 0 ), $beside['drew'], 'The product draws.' );
+			$this->assertMissing( $beside, array_values( $given ), 'announced ' . $when . ' a sound older copy' );
+		}
+
+		// Each alone on a site, for the first ten shapes: nothing loads, and the request goes on.
+		foreach ( array_slice( $copies, 0, 10 ) as $copy ) {
+			$alone = $this->request( array( 'copies' => array( $copy ) ) + $site, $nul_throws );
+			$this->assertNothingLoaded( $alone );
+			$this->assertSame( 1, $alone['did']['admin_head'] ?? 0, 'The request goes on.' );
+			$this->assertMissing( $alone, array( $given[ $copy['folder'] ] ), 'alone, as ' . json_encode( $copy['folder'] ) );
+		}
+	}
+
+	/**
+	 * The stand-in for PHP 8.6's is_file() and is_readable() throws for a NUL, and for any other name
+	 * answers as PHP's own two do, so a test that uses it can fail for the NUL and for nothing else.
+	 */
+	public function test_the_stand_in_for_php_8_6_throws_for_a_nul_and_otherwise_answers_as_php_does(): void {
+		$sound = $this->copy( 'sound', '1.1.0' );
+		symlink( $sound['folder'], self::$sandbox . '/link' );
+		symlink( self::$sandbox . '/nowhere', self::$sandbox . '/broken' );
+		$names  = array( $sound['folder'] . '/mood-ring.php', $sound['folder'], self::$sandbox . '/link', self::$sandbox . '/broken', '/dev/null', self::$sandbox . '/none', '' );
+		$script = self::$sandbox . '/ask.php';
+		file_put_contents(
+			$script,
+			'<?php $out = array(); foreach ( array( "is_file", "is_readable" ) as $ask ) { foreach ( json_decode( $argv[1] ) as $name ) {'
+			. ' try { $out[] = $ask( $name ); } catch ( ValueError $e ) { $out[] = $e->getMessage(); } } } echo json_encode( $out );'
+		);
+		$names[] = $sound['folder'] . "\0";
+		$output  = (string) shell_exec(
+			escapeshellarg( PHP_BINARY ) . self::NUL_THROWS . escapeshellarg( dirname( __DIR__ ) . '/Loader/nul-throws.php' )
+			. ' ' . escapeshellarg( $script ) . ' ' . escapeshellarg( (string) json_encode( $names ) ) . ' 2>&1'
+		);
+		array_pop( $names );
+		$this->assertSame(
+			array_merge(
+				array_map( 'is_file', $names ),
+				array( 'is_file(): Argument #1 ($filename) must not contain any null bytes' ),
+				array_map( 'is_readable', $names ),
+				array( 'is_readable(): Argument #1 ($filename) must not contain any null bytes' )
+			),
+			json_decode( $output, true ),
+			$output
+		);
+	}
+
+	/**
+	 * What may stand in the place of mood-ring.php, of src/boot.php or of both, that is not a file.
+	 *
+	 * @return array<string, array{0: array<int, string>, 1: string}>
+	 */
+	public static function not_files(): array {
+		$sets = array();
+		foreach ( array( array( 'mood-ring.php' ), array( 'src/boot.php' ), array( 'mood-ring.php', 'src/boot.php' ) ) as $places ) {
+			foreach ( array( 'a directory', 'a link to a directory', 'a broken link', 'a link to a device' ) as $what ) {
+				$sets[ implode( ' and ', $places ) . ': ' . $what ] = array( $places, $what );
+			}
+		}
+		return $sets;
+	}
+
+	/**
+	 * Each of a copy's two files is tested as a file, as well as readable. A copy with a directory in
+	 * the place of either, or anything else that is not a file, lacks its files: it is ignored and
+	 * reported once, with the whole message for that and no PHP warning, nothing in it is read, and the
+	 * highest sound copy runs, wherever the broken one is announced. The device is one that can be read
+	 * and is no directory, so a test for directories alone does not pass here (#31, "Settled: a
+	 * src/boot.php that is a directory", and To test, item 8. Spec, "Ignored copies are reported").
+	 *
+	 * @dataProvider not_files
+	 *
+	 * @param array<int, string> $places The files that are not files.
+	 * @param string             $what   What stands in their place.
+	 */
+	public function test_a_copy_with_something_that_is_not_a_file_in_a_files_place_is_ignored_and_an_older_copy_runs( array $places, string $what ): void {
+		$oldest = $this->copy( 'oldest', '1.1.0' );
+		$older  = $this->copy( 'older', '1.5.0' );
+		$newest = $this->copy( 'newest', '1.9.5' );
+		foreach ( $places as $place ) {
+			$path = $newest['folder'] . '/' . $place;
+			unlink( $path );
+			if ( 'a directory' === $what ) {
+				mkdir( $path );
+				$this->assertDirectoryIsReadable( $path );
+			} else {
+				$targets = array(
+					'a link to a directory' => $oldest['folder'],
+					'a broken link'         => $newest['folder'] . '/nowhere',
+					'a link to a device'    => '/dev/null',
+				);
+				symlink( $targets[ $what ], $path );
+				$this->assertTrue( is_link( $path ) );
+			}
+			$this->assertFalse( is_file( $path ) );
+		}
+
+		// Its own mood-ring.php may be no file, so the announcing code comes from the oldest copy's.
+		$broken = array( 'entry' => $oldest['folder'] ) + $newest;
+		$site   = array(
+			'products' => array( self::product() ),
+			'screen'   => self::MARKED,
+		);
+		$orders = array(
+			'announced last, by the theme' => array( self::placed( $oldest, 'plugin' ), self::placed( $older, 'plugin' ), self::placed( $broken, 'theme' ) ),
+			'announced first'              => array( self::placed( $broken, 'plugin' ), self::placed( $older, 'plugin' ), self::placed( $oldest, 'theme' ) ),
+			'announced between'            => array( self::placed( $oldest, 'plugin' ), self::placed( $broken, 'plugin' ), self::placed( $older, 'plugin' ) ),
+		);
+		foreach ( $orders as $order => $copies ) {
+			$beside = $this->request( array( 'copies' => $copies ) + $site );
+			$this->assertNewerRan( $beside, $older, $oldest );
+			$this->assertSame( array( 0 ), $beside['drew'], 'The product draws.' );
+			$this->assertSame( array(), self::included_from( $beside, $newest['folder'] ), 'Nothing in the broken copy is included.' );
+			$this->assertMissing( $beside, array( $newest['folder'] ), $order );
+		}
+
+		$alone = $this->request( array( 'copies' => array( self::placed( $broken, 'plugin' ) ) ) + $site );
+		$this->assertNothingLoaded( $alone );
+		$this->assertSame( 1, $alone['did']['admin_head'] ?? 0, 'The request goes on.' );
+		$this->assertMissing( $alone, array( $newest['folder'] ), 'alone' );
+	}
+
+	/**
+	 * A link to a sound file is a file, and a folder that is a link to a sound copy holds both, so
+	 * such a copy still runs and is not reported (#31, "Question from the build of item 5", choice 1,
+	 * which Rob took: "It changes nothing for a copy that holds both files").
+	 */
+	public function test_a_copy_whose_files_or_folder_are_links_to_sound_ones_still_runs(): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		foreach ( array( 'mood-ring.php', 'src/boot.php', 'the folder' ) as $i => $linked ) {
+			$newest = $this->copy( 'newest-' . $i, '1.9.5' );
+			$path   = 'the folder' === $linked ? $newest['folder'] : $newest['folder'] . '/' . $linked;
+			rename( $path, $path . '.real' );
+			symlink( $path . '.real', $path );
+			$result = $this->request(
+				array(
+					'copies'   => array( self::placed( $older, 'plugin' ), self::placed( $newest, 'theme' ) ),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			$this->assertReports( $result, array() );
+			$this->assertSame( array( array( 'mood-ring-1', $newest['address'] . '/dist/mood-ring.css', '1.9.5' ) ), $result['registered'], $linked . ' is a link, and the copy runs.' );
+			$this->assertSame( 1, $result['did']['mood_ring_1_loaded'] ?? 0 );
+		}
+	}
+
+	/**
+	 * A mood-ring.php that is a file and cannot be read makes its copy one that lacks its files, as a
+	 * src/boot.php does: each of the two is tested as readable, as well as a file (#31, "Settled: a
+	 * src/boot.php that is a directory").
+	 */
+	public function test_a_copy_whose_mood_ring_php_cannot_be_read_is_ignored_and_reported(): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$entry = $this->copy( 'locked', '1.9.5' );
+		$path  = $entry['folder'] . '/mood-ring.php';
+		chmod( $path, 0000 );
+		clearstatcache();
+		if ( is_readable( $path ) ) {
+			chmod( $path, 0644 );
+			$this->markTestSkipped( 'This user can read a file with no permissions, as root can.' );
+		}
+		try {
+			$result = $this->request(
+				array(
+					'copies'   => array( self::placed( $older, 'plugin' ), self::placed( array( 'entry' => $older['folder'] ) + $entry, 'plugin' ) ),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+		} finally {
+			chmod( $path, 0644 );
+		}
+		$this->assertRan( $result, $older );
+		$this->assertMissing( $result, array( $entry['folder'] ), 'mood-ring.php cannot be read' );
 	}
 }
