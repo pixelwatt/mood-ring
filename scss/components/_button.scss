@@ -1,7 +1,9 @@
 // The four buttons: primary, secondary, destructive and link. Each is at least 40 pixels tall
 // with a 2px corner. A modifier sets the button's own fill, the text on it and its border, and
 // the primary and secondary buttons take the lead. The destructive button takes the error red
-// (spec, Schemes), and has no darker red to turn on hover, so its words are underlined instead.
+// (spec, Schemes), and has no darker red to turn on hover, so it looks the same there: a filled
+// button has no underline in any state (settled on issue 6 of the mood-ring repository, "Answer:
+// button-link and button-link-delete in a cell").
 // A button with no modifier looks like the secondary one.
 
 @use "sass:map";
@@ -95,13 +97,15 @@ $-selectors: (
 	}
 
 	// It comes after the link button, at the same specificity, so a button with both modifiers, as
-	// WordPress's button-link and button-link-delete are used together, takes the error red.
+	// WordPress's button-link and button-link-delete are used together, takes the error red and has
+	// no underline. Hover says so again, because a link's own rule for hover may underline it.
 	#{map.get($s, "destructive")} {
 		@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
+		text-decoration-line: none;
 
 		&:hover {
 			@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
-			text-decoration-line: underline;
+			text-decoration-line: none;
 		}
 	}
 
@@ -114,9 +118,5 @@ $-selectors: (
 			@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
 			cursor: default;
 		}
-	}
-
-	#{map.get($s, "destructive")}:disabled {
-		text-decoration-line: none;
 	}
 }

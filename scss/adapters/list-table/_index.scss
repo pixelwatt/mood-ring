@@ -133,21 +133,74 @@
 		}
 	}
 
-	// A link or a button in the body that carries any of WordPress's button classes is drawn as Mood
-	// Ring's button, as the bar's are (settled on issue 6, "Answers to the two questions", 1), and
-	// takes the color of its words from the button's rules in every state (issue 6, "Found in the
-	// preview"). The body's links above set a color at 0,3,2, and on hover and focus at 0,4,2. The
-	// button's rules set it at 0,4,1, and on hover and focus at 0,5,1. WordPress draws
-	// button-primary, button-secondary, button-link and button-link-delete with no button class
-	// beside them too, so each of the five is the whole button here, its fill as well as its words.
-	// Clears .wp-core-ui .button and its states (0,2,0 and 0,3,0), and .widefat button.button-link
-	// (0,2,1).
+	// A link or a button in the body that carries WordPress's button classes comes in two forms
+	// (settled on issue 6, "Answers to the two questions", 1, and "Answer: button-link and
+	// button-link-delete in a cell"). With button, button-primary or button-secondary it is Mood
+	// Ring's button. With button-link or button-link-delete and no button beside them it is text,
+	// drawn as a row action is. In both it takes the color of its words from its own rules in every
+	// state: the body's links above set a color at 0,3,2, and on hover and focus at 0,4,2, and the
+	// rules here set it at 0,4,1, and on hover and focus at 0,5,1. The three blocks below weigh the
+	// same, so their order decides: text outweighs button-primary and button-secondary, and button
+	// outweighs text. They clear .wp-core-ui .button and its states (0,2,0 and 0,3,0), and .widefat
+	// button.button-link (0,2,1).
+
+	// 1. button-primary and button-secondary, which WordPress also draws with no button class
+	// beside them: each is the whole button. The placeholder stands for the parts that are not
+	// output here.
 	@include components.button(
 		(
-			"button": ".wp-list-table tbody .button, .wp-list-table tbody .button-primary, .wp-list-table tbody .button-secondary, .wp-list-table tbody .button-link-delete, .wp-list-table tbody .button-link",
+			"button": ".wp-list-table tbody .button-primary, .wp-list-table tbody .button-secondary",
 			"primary": ".wp-list-table tbody .button-primary",
 			"secondary": ".wp-list-table tbody .button-secondary",
+			"destructive": "%not-output",
+			"link": "%not-output",
+		)
+	);
+
+	// 2. button-link and button-link-delete: text, in the lead and in the error red, underlined and
+	// at least 24 pixels tall. The first rule takes away the box the browser draws for a button
+	// element, and block 1's, and sets the words as the cell's other words are.
+	.wp-list-table tbody .button-link,
+	.wp-list-table tbody .button-link-delete {
+		appearance: none;
+		justify-content: flex-start;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		font-family: inherit;
+		font-size: var(--moodring-font-size-body);
+		font-weight: var(--moodring-font-weight-400);
+		line-height: 1.5;
+		text-align: start;
+		vertical-align: baseline;
+		cursor: pointer;
+	}
+
+	@include components.row-action(
+		(
+			"link": ".wp-list-table tbody .button-link, .wp-list-table tbody .button-link-delete",
 			"destructive": ".wp-list-table tbody .button-link-delete",
+		)
+	);
+
+	// Disabled, its words are gray and hovering changes nothing, as with every button (decision 28).
+	// It comes after both hovers, at the same specificity.
+	.wp-list-table tbody .button-link:disabled,
+	.wp-list-table tbody .button-link-delete:disabled {
+		--moodring-on-row-action: var(--moodring-on-disabled);
+		cursor: default;
+	}
+
+	// 3. button, alone or with any of the other four: the whole button. The destructive part names
+	// button as well, because it takes the underline away, which the text form keeps. It leaves out
+	// .wp-list-table to stay at 0,4,1; tbody holds it to a table's body.
+	@include components.button(
+		(
+			"button": ".wp-list-table tbody .button",
+			"primary": ".wp-list-table tbody .button-primary",
+			"secondary": ".wp-list-table tbody .button-secondary",
+			"destructive": "tbody .button.button-link-delete",
 			"link": ".wp-list-table tbody .button-link",
 		)
 	);

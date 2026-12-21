@@ -16,31 +16,12 @@ $-selectors: (
 	"destructive": ".moodring-row-actions__link--destructive",
 );
 
-// $selectors: "row-actions", "item", "link" and "destructive": a destructive action's link.
-@mixin row-actions($selectors: ()) {
+// One action's link: the part of the mixin below that the list table adapter also outputs, under
+// WordPress's button-link and button-link-delete, so a button that looks like a link and a row
+// action cannot drift.
+// $selectors: "link" and "destructive".
+@mixin row-action($selectors: ()) {
 	$s: map.merge($-selectors, $selectors);
-
-	// wp-admin sets a list's margin and its words' size and color inside a list table's cell, at
-	// 0,1,1 and 0,1,2 (.widefat ul, .widefat td ul).
-	#{map.get($s, "row-actions")} {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--moodring-space-1) var(--moodring-space-3);
-		margin: 0;
-		margin-block-start: var(--moodring-space-1);
-		padding: 0;
-		color: var(--moodring-on-surface);
-		font-size: var(--moodring-font-size-body);
-		line-height: 1.5;
-		list-style: none;
-	}
-
-	// wp-admin spaces every li.
-	#{map.get($s, "item")} {
-		min-inline-size: 0;
-		margin: 0;
-		padding: 0;
-	}
 
 	// The link sits on the surface, and draws it, so its words pass 4.5:1 wherever a product puts
 	// the actions: the lead at step 600 passes on white and may not on wp-admin's page gray. In a
@@ -85,4 +66,33 @@ $-selectors: (
 			--moodring-on-row-action: var(--moodring-status-error);
 		}
 	}
+}
+
+// $selectors: "row-actions", "item", "link" and "destructive": a destructive action's link.
+@mixin row-actions($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	// wp-admin sets a list's margin and its words' size and color inside a list table's cell, at
+	// 0,1,1 and 0,1,2 (.widefat ul, .widefat td ul).
+	#{map.get($s, "row-actions")} {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--moodring-space-1) var(--moodring-space-3);
+		margin: 0;
+		margin-block-start: var(--moodring-space-1);
+		padding: 0;
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+		list-style: none;
+	}
+
+	// wp-admin spaces every li.
+	#{map.get($s, "item")} {
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0;
+	}
+
+	@include row-action($selectors);
 }
