@@ -108,7 +108,11 @@ for ( const entry of listing.split( '\0' ).filter( Boolean ) ) {
 	if ( mode !== '100644' && mode !== '100755' ) {
 		refuse( `${ path } at ${ tag } is not a plain file, so it cannot be copied.` );
 	}
-	files.set( path, git( [ 'cat-file', 'blob', object ], true ) );
+	const bytes = git( [ 'cat-file', 'blob', object ], true );
+	if ( bytes === null ) {
+		refuse( `git could not read ${ path } at ${ tag }.` );
+	}
+	files.set( path, bytes );
 }
 for ( const part of PARTS ) {
 	if ( ! [ ...files.keys() ].some( ( path ) => path === part || path.startsWith( part + '/' ) ) ) {
