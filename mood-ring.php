@@ -50,7 +50,8 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 * Call it before `after_setup_theme` fires. A copy announced later is ignored. So is a folder
 	 * that does not hold a whole copy, which is this file and `src/boot.php`, and so is a copy
 	 * whose version is not one that major 1 accepts. A folder whose name holds a NUL byte holds no
-	 * copy, and no file is read to find that out.
+	 * copy, and no file is read to find that out. Neither does a folder in which either of the two
+	 * is a directory, or anything else that is not a file.
 	 *
 	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
 	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
@@ -166,10 +167,13 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 
 					foreach ( $announced as $copy ) {
 						$entry = $copy['folder'] . '/mood-ring.php';
+						$start = $copy['folder'] . '/src/boot.php';
 
 						// A folder whose name holds a NUL byte holds no file. It is tested first, so that
-						// no file is asked for under such a name: from PHP 8.6, is_readable() throws there.
-						if ( false !== strpos( $copy['folder'], "\0" ) || ! is_readable( $entry ) || ! is_readable( $copy['folder'] . '/src/boot.php' ) ) {
+						// no file is asked for under such a name: from PHP 8.6, is_file() and is_readable()
+						// throw there. Each of the two is then tested as a file as well as readable,
+						// because is_readable() says yes to a directory, and including one stops the request.
+						if ( false !== strpos( $copy['folder'], "\0" ) || ! is_file( $entry ) || ! is_readable( $entry ) || ! is_file( $start ) || ! is_readable( $start ) ) {
 							_doing_it_wrong(
 								'mood_ring_1_announce',
 								sprintf(
