@@ -482,4 +482,130 @@ final class WorkflowsTest extends TestCase {
 
 		$this->assertNotSame( 0, $run['code'], $run['log'] );
 	}
+
+	/**
+	 * The forms of Scratch::header_forms() that tell one reader of a header from another most
+	 * sharply, each with what WordPress reads from it.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function job_header_forms(): array {
+		$forms = Scratch::header_forms();
+		$pick  = array(
+			'the exact form',
+			'tabs and spaces around it',
+			'the name in small letters',
+			'a NUL after it, which trim() takes',
+			'a form feed before ?>, which \s takes',
+			'the first of two lines in another form',
+			'a form feed after it, which trim() keeps',
+			'a no-break space byte before ?>',
+			'a no-break space before it, in UTF-8',
+			'a first line with a 0 after it',
+		);
+		return array_intersect_key( $forms, array_flip( $pick ) );
+	}
+
+	/**
+	 * CI's "Release scripts" job tags the commit with the version WordPress's get_file_data() reads
+	 * from its header, so the release it builds is named for the version the loader reads, and it
+	 * fails whenever WordPress reads no version the loader accepts (pull request 46, "Defect found by
+	 * the tests": the job and the scripts read the same version).
+	 *
+	 * @dataProvider job_header_forms
+	 *
+	 * @param string $lines What takes the Version line's place.
+	 * @param string $reads What WordPress reads from it.
+	 */
+	public function test_the_release_scripts_job_builds_the_version_wordpress_reads( string $lines, string $reads ): void {
+		Scratch::set_header_lines( $this->repo, $lines );
+		$this->assertSame( $reads, Scratch::wordpress_version( (string) file_get_contents( $this->repo . '/mood-ring.php' ) ) );
+		Scratch::commit( $this->repo );
+		$ci = self::workflow( 'ci.yml' );
+
+		$run = $this->run_job( $ci, $this->ci_job( $ci, 'Release scripts' ), 'refs/heads/main' );
+
+		if ( '1.4.0' !== $reads ) {
+			$this->assertNotSame( 0, $run['code'], $run['log'] );
+			return;
+		}
+		$this->assertSame( 0, $run['code'], $run['log'] );
+		$this->assertMatchesRegularExpression( '#/mood-ring-1\.4\.0\.zip\s*$#', $run['log'], 'The zip is named for the version WordPress reads.' );
+	}
+
+	/**
+	 * A Version line in the exact form, after a header filled with characters of two bytes or with
+	 * bytes that are not UTF-8, ending at byte 8192 or at byte 8193; and what WordPress reads.
+	 *
+	 * @return array<string, array{0: string, 1: int, 2: string}>
+	 */
+	public static function cut_headers(): array {
+		return array(
+			'two-byte characters, the line ends at byte 8192'      => array( "\u{e9}", 8192, '1.4.0' ),
+			'two-byte characters, the line ends at byte 8193'      => array( "\u{e9}", 8193, '1.4.' ),
+			'bytes that are not UTF-8, the line ends at byte 8192' => array( "\xff", 8192, '1.4.0' ),
+			'bytes that are not UTF-8, the line ends at byte 8193' => array( "\xff", 8193, '1.4.' ),
+		);
+	}
+
+	/**
+	 * CI's "Release scripts" job reads the header from the first 8192 bytes of the file as it is,
+	 * as the loader does: a Version line that ends at byte 8192 is built, and one that ends a byte
+	 * later, which the loader reads cut short, fails the job, whatever bytes come before it (pull
+	 * request 46, "Defect found by the tests").
+	 *
+	 * @dataProvider cut_headers
+	 *
+	 * @param string $filling What fills the header before the Version line.
+	 * @param int    $end     The byte the Version line ends at.
+	 * @param string $reads   What WordPress reads.
+	 */
+	public function test_the_release_scripts_job_reads_the_header_from_8192_bytes( string $filling, int $end, string $reads ): void {
+		$entry              = $this->repo . '/mood-ring.php';
+		$text               = (string) file_get_contents( $entry );
+		[ $start, $length ] = Scratch::version_line( $text );
+		$line               = ' * Version: 1.4.0';
+		$before             = substr( $text, 0, $start );
+		$need               = $end - strlen( $before ) - strlen( $line ) - 3;
+		$header             = $before . ' *' . str_repeat( $filling, intdiv( $need, strlen( $filling ) ) ) . str_repeat( '-', $need % strlen( $filling ) ) . "\n" . $line;
+		$this->assertSame( $end, strlen( $header ) );
+		$this->assertSame( $reads, Scratch::wordpress_version( $header . substr( $text, $start + $length ) ) );
+		file_put_contents( $entry, $header . substr( $text, $start + $length ) );
+		Scratch::commit( $this->repo );
+		$ci = self::workflow( 'ci.yml' );
+
+		$run = $this->run_job( $ci, $this->ci_job( $ci, 'Release scripts' ), 'refs/heads/main' );
+
+		if ( '1.4.0' !== $reads ) {
+			$this->assertNotSame( 0, $run['code'], $run['log'] );
+			return;
+		}
+		$this->assertSame( 0, $run['code'], $run['log'] );
+		$this->assertMatchesRegularExpression( '#/mood-ring-1\.4\.0\.zip\s*$#', $run['log'] );
+	}
+
+	/**
+	 * CI's "Release scripts" job reads the header through versionOfHeader() in
+	 * scripts/release-files.mjs, the function copy-release.mjs reads it through, and through no
+	 * reader of its own: when that function, at the commit, reads another version than the header
+	 * states, the job builds that version (pull request 46, "Defect found by the tests" and "The CI
+	 * job Release scripts", step 2).
+	 */
+	public function test_the_release_scripts_job_reads_the_header_through_the_scripts_function(): void {
+		Scratch::set_header( $this->repo, '1.2.0' );
+		$shared = $this->repo . '/scripts/release-files.mjs';
+		$source = (string) file_get_contents( $shared );
+		$this->assertMatchesRegularExpression( '/\bversionOfHeader\b/', $source, 'release-files.mjs holds versionOfHeader().' );
+		// The function as it is, renamed, and in its place one that reads 1.5.0 wherever it reads 1.2.0.
+		$source  = (string) preg_replace( '/\bversionOfHeader\b/', 'versionOfHeaderAsWritten', $source );
+		$source .= "\nexport function versionOfHeader( ...args ) {\n\tconst read = versionOfHeaderAsWritten( ...args );\n\treturn '1.2.0' === read ? '1.5.0' : read;\n}\n";
+		file_put_contents( $shared, $source );
+		Scratch::commit( $this->repo );
+		$ci = self::workflow( 'ci.yml' );
+
+		$run = $this->run_job( $ci, $this->ci_job( $ci, 'Release scripts' ), 'refs/heads/main' );
+
+		$this->assertSame( 0, $run['code'], $run['log'] );
+		$this->assertMatchesRegularExpression( '#/mood-ring-1\.5\.0\.zip\s*$#', $run['log'], 'The job builds the version the scripts\' function reads.' );
+	}
 }

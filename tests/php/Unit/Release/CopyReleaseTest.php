@@ -545,6 +545,97 @@ final class CopyReleaseTest extends TestCase {
 	}
 
 	/**
+	 * See Scratch::header_forms().
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function header_forms(): array {
+		return Scratch::header_forms();
+	}
+
+	/**
+	 * The script takes tag v1.4.0 when WordPress's get_file_data() reads 1.4.0 from the header, and
+	 * refuses it whenever WordPress reads anything else: the white space around the version is PHP's,
+	 * the file is matched byte by byte, and a CR is a line break (pull request 46, "Defect found by
+	 * the tests" and refusal 7. Spec, How it loads, step 1. The rule carried from #17). Where the copy
+	 * is written, the loader runs it at 1.4.0.
+	 *
+	 * @dataProvider header_forms
+	 *
+	 * @param string $lines What takes the Version line's place.
+	 * @param string $reads What WordPress reads from it.
+	 */
+	public function test_the_tag_is_taken_exactly_when_wordpress_reads_its_version_from_the_header( string $lines, string $reads ): void {
+		Scratch::set_header_lines( $this->repo, $lines );
+		$this->assertSame( $reads, Scratch::wordpress_version( (string) file_get_contents( $this->repo . '/mood-ring.php' ) ), 'What WordPress reads from this form.' );
+		Scratch::commit( $this->repo );
+		Scratch::git( $this->repo, array( 'tag', '-a', '-m', 'v1.4.0', 'v1.4.0' ) );
+
+		$result = $this->copy( array( 'v1.4.0', 'mood-ring' ) );
+
+		if ( '1.4.0' !== $reads ) {
+			$this->assertRefused( $result, 'a tag whose version WordPress does not read from the header' );
+			$this->assertSame( array(), Scratch::tree( $this->product ) );
+			return;
+		}
+		$this->assertCopied( $result );
+		$this->assertCopyOf( $this->product . '/mood-ring', 'v1.4.0' );
+		$this->assertSame( '1.4.0', Scratch::load( (string) realpath( $this->product . '/mood-ring' ) )['registered'][0][2] ?? null, 'The loader reads the same version.' );
+	}
+
+	/**
+	 * The header is cut at byte 8192 even inside a character: a Version line whose last byte is the
+	 * first of a two-byte character is read with that byte, and refused; one that ends at byte
+	 * 8192 just before a no-break space is read without it, and taken (pull request 46, "Defect
+	 * found by the tests").
+	 */
+	public function test_the_header_is_cut_between_bytes_not_between_characters(): void {
+		$entry              = $this->repo . '/mood-ring.php';
+		$text               = (string) file_get_contents( $entry );
+		[ $start, $length ] = Scratch::version_line( $text );
+		$rest               = substr( $text, $start + $length );
+		// The header filled with two-byte characters, so that the line holding $value starts where $end puts it.
+		$fill = static function ( string $value, int $end ) use ( $text, $start, $rest ): string {
+			$before = substr( $text, 0, $start );
+			$line   = ' * Version: ' . $value;
+			$need   = $end - strlen( $before ) - strlen( $line ) - 3;
+			return $before . ' *' . str_repeat( "\u{e9}", intdiv( $need, 2 ) ) . str_repeat( '-', $need % 2 ) . "\n" . $line . $rest;
+		};
+
+		$split = $fill( "1.4.0\u{e9}", 8193 );
+		$this->assertSame( "1.4.0\u{e9}\n", substr( $split, 8186, 8 ), 'The character takes bytes 8192 and 8193.' );
+		$this->assertSame( "1.4.0\xC3", Scratch::wordpress_version( $split ), 'WordPress reads the first byte of the character.' );
+		file_put_contents( $entry, $split );
+		Scratch::commit( $this->repo );
+		Scratch::git( $this->repo, array( 'tag', '-a', '-m', 'v1.4.0', 'v1.4.0' ) );
+		$this->assertRefused( $this->copy( array( 'v1.4.0', 'split' ) ), 'a version WordPress reads with half a character' );
+		$this->assertSame( array(), Scratch::tree( $this->product ) );
+
+		$cut = $fill( "1.4.0\u{a0}", 8194 );
+		$this->assertSame( '1.4.0', Scratch::wordpress_version( $cut ), 'WordPress reads the version without the space.' );
+		$this->assertSame( "1.4.0\u{a0}\n", substr( $cut, 8187, 8 ), 'The version ends at byte 8192, and the space takes bytes 8193 and 8194.' );
+		file_put_contents( $entry, $cut );
+		Scratch::commit( $this->repo );
+		Scratch::git( $this->repo, array( 'tag', '-a', '-f', '-m', 'v1.4.0', 'v1.4.0' ) );
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+		$this->assertCopyOf( $this->product . '/mood-ring', 'v1.4.0' );
+	}
+
+	/**
+	 * A refusal shows the version the header states as it is written, in UTF-8, though the header is
+	 * matched byte by byte (pull request 46, "Defect found by the tests": what it finds is given back
+	 * as UTF-8, so a message shows it as written).
+	 */
+	public function test_a_refusal_shows_the_headers_version_as_written(): void {
+		Scratch::release( $this->repo, 'v1.4.0', "1.4.0-b\u{ea}ta" );
+
+		$result = $this->copy( array( 'v1.4.0', 'mood-ring' ) );
+
+		$this->assertRefused( $result, 'a header that differs' );
+		$this->assertStringContainsString( "1.4.0-b\u{ea}ta", $result['out'] . $result['err'] );
+	}
+
+	/**
 	 * A tracked link or submodule in a release part cannot be copied as a plain file, and the script
 	 * refuses it before writing anything (pull request 46, refusal 5).
 	 *

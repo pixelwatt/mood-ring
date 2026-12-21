@@ -104,6 +104,52 @@ final class CheckCopyTest extends TestCase {
 	}
 
 	/**
+	 * The version the check prints is read from the copy's header as the loader reads it, from the
+	 * file's bytes: cut at byte 8192, not at a character, and shown as it is written, in UTF-8 (pull
+	 * request 46, "Defect found by the tests": copy-release.mjs and check-copy.mjs both pass the
+	 * bytes).
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public static function printed_versions(): array {
+		$head = "<?php\n/**\n * Plugin Name: Mood Ring\n";
+		$line = ' * Version: 1.4.0';
+		// Two-byte characters, so that the Version line ends at byte 8193 and character 4100 or so.
+		$need = 8193 - strlen( $head ) - strlen( $line ) - 3;
+		$past = $head . ' *' . str_repeat( "\u{e9}", intdiv( $need, 2 ) ) . str_repeat( '-', $need % 2 ) . "\n" . $line . "\n */\n";
+		// Bytes that are not UTF-8, so that a reader of text would read more bytes than the file holds.
+		$whole = $head . ' *' . str_repeat( "\xff", $need - 1 ) . "\n" . $line . "\n */\n";
+		return array(
+			'a version with an accent'           => array( $head . " * Version: 1.4.0-b\u{ea}ta\n */\n", "1.4.0-b\u{ea}ta", '' ),
+			'a Version line that ends past 8 KB' => array( $past, '1.4.', '1.4.0' ),
+			'a Version line that ends at byte 8192 after bytes that are not UTF-8' => array( $whole, '1.4.0', '' ),
+		);
+	}
+
+	/**
+	 * See printed_versions().
+	 *
+	 * @dataProvider printed_versions
+	 *
+	 * @param string $entry  The copy's mood-ring.php.
+	 * @param string $prints What WordPress reads, and the check prints.
+	 * @param string $not    What it must not print, or "".
+	 */
+	public function test_the_check_prints_the_version_the_loader_reads( string $entry, string $prints, string $not ): void {
+		$this->assertSame( $prints, Scratch::wordpress_version( $entry ) );
+		Scratch::remove( $this->copy );
+		Scratch::hand_copy( $this->copy, array( 'mood-ring.php' => $entry ) + self::FILES );
+
+		$result = $this->check();
+
+		$this->assertSame( 0, $result['code'], $result['out'] . $result['err'] );
+		$this->assertStringContainsString( $prints, $result['out'] );
+		if ( '' !== $not ) {
+			$this->assertStringNotContainsString( $not, $result['out'] );
+		}
+	}
+
+	/**
 	 * The copy copy-release.mjs writes passes the check, run by an absolute path from anywhere.
 	 */
 	public function test_the_copy_the_script_writes_passes(): void {
