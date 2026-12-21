@@ -51,7 +51,7 @@ $-selectors: (
 		line-height: 1.5;
 	}
 
-	// A step still to come: its number in gray-50 on the surface, 5.33:1.
+	// A step still to come: its number in gray-50 on the surface, 5.53:1.
 	#{map.get($s, "marker")} {
 		--moodring-steps-marker: var(--moodring-surface);
 		--moodring-on-steps-marker: var(--moodring-gray-50);
