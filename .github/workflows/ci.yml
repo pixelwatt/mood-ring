@@ -106,13 +106,37 @@ jobs:
       # Every test in tests/php/Unit ran, each data set included, and the script ran some at all.
       - run: composer suite
 
+  release:
+    name: Release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # What a release of this commit would be: the commit's files in a scratch repository, tagged
+      # with v and the version its mood-ring.php states. The zip is built as release.yml builds it,
+      # by copy-release.mjs, and check-copy.mjs passes on the copy and on the zip unzipped.
+      - name: Build a release in a scratch repository
+        run: |
+          scratch="$RUNNER_TEMP/scratch"
+          mkdir "$scratch"
+          git archive HEAD | tar -x -C "$scratch"
+          cd "$scratch"
+          git init -q
+          git -c user.name=CI -c user.email=ci@example.invalid add -A
+          git -c user.name=CI -c user.email=ci@example.invalid commit -q -m "Scratch release"
+          version=$(sed -n 's/^ \* Version: //p' mood-ring.php)
+          git tag "v$version"
+          sh scripts/release-zip.sh "v$version" "$RUNNER_TEMP/release"
+
   passed:
     # The one check the branch ruleset requires, so that the ruleset never lists job names.
     # It runs even when a job above fails or is cancelled: GitHub counts a skipped check as
     # passed. Add every new job to `needs`, or the ruleset will not wait for it.
     name: CI passed
     if: always()
-    needs: [styles, static, entry, unit]
+    needs: [styles, static, entry, unit, release]
     runs-on: ubuntu-latest
     steps:
       - name: Every job above succeeded
