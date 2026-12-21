@@ -1020,6 +1020,18 @@ final class ComponentsTest extends TestCase {
 	}
 
 	/**
+	 * Whether a selector is the list table adapter's, on one of wp-admin's sorting arrows. An
+	 * arrow is a glyph of wp-admin's icon font, an icon and not words, so its pair is held to the
+	 * 3:1 the spec asks of an icon, where words are held to 4.5:1. The arrow that is not in force
+	 * is gray-40, 4.20:1 on white (issue 6, "Answers after the build", 5).
+	 *
+	 * @param string $selector A selector from dist/.
+	 */
+	private static function is_wordpress_icon( string $selector ): bool {
+		return self::is_the_list_table_adapters( $selector ) && str_ends_with( $selector, '::before' ) && str_contains( $selector, '.sort' );
+	}
+
+	/**
 	 * Elements one selector matches, inside a scope in each context. Each compound gives its
 	 * element its tag, classes, attributes and states, and a modifier brings its block's class,
 	 * as the markup does. A compound before + or ~ is a sibling before the next one, and a
@@ -1983,10 +1995,11 @@ final class ComponentsTest extends TestCase {
 				foreach ( self::witnesses( $selector ) as $where => [ $path ] ) {
 					$what  = "\"$selector\" in $where";
 					$props = self::dist()->custom_properties( $path );
+					$least = self::is_wordpress_icon( $selector ) ? 3.0 : 4.5;
 					foreach ( array_keys( $pairs ) as $background ) {
 						if ( isset( $props[ "--moodring-on-$background" ], $props[ "--moodring-$background" ] ) ) {
 							$ratio = self::contrast( self::hexes( $props[ "--moodring-on-$background" ] )[0], self::hexes( $props[ "--moodring-$background" ] )[0] );
-							$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s: --moodring-on-%s on --moodring-%s is %.2f:1.', $what, $background, $background, $ratio ) );
+							$this->assertGreaterThanOrEqual( $least, $ratio, sprintf( '%s: --moodring-on-%s on --moodring-%s is %.2f:1.', $what, $background, $background, $ratio ) );
 							++$checked;
 						}
 					}

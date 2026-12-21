@@ -377,7 +377,9 @@ final class Page {
 	 * Each action is an array:
 	 *
 	 * - `label` (string): required. The link's words.
-	 * - `url` (string): required. Where the link goes.
+	 * - `url` (string): required. Where the link goes. An address that `esc_url()` empties,
+	 *   such as one whose scheme WordPress does not allow, throws as a missing one does. An
+	 *   address that comes from data is the product's to check before it hands it over.
 	 * - `destructive` (bool): whether the action destroys something, such as Delete or Trash. It
 	 *   is then drawn in the error red.
 	 * - `name` (string): the link's accessible name, where the label alone does not say which
@@ -390,7 +392,8 @@ final class Page {
 	 *
 	 * @param array<array-key,mixed> $actions The actions, in order.
 	 * @throws InvalidArgumentException When an action is not an array, or its `label` or `url` is
-	 *                                  missing, blank or not a string.
+	 *                                  missing, blank or not a string, or its `url` is one that
+	 *                                  `esc_url()` empties.
 	 */
 	public static function get_row_actions( array $actions ): string {
 		$items = '';
@@ -411,9 +414,15 @@ final class Page {
 				throw new InvalidArgumentException( sprintf( 'Row action "%s" needs a "url".', esc_html( (string) $key ) ) );
 			}
 
+			$href = esc_url( $url );
+
+			if ( '' === $href ) {
+				throw new InvalidArgumentException( sprintf( 'Row action "%s" has a "url" that WordPress does not allow.', esc_html( (string) $key ) ) );
+			}
+
 			$name   = self::words( $action, 'name' );
 			$items .= '<li class="moodring-row-actions__item">'
-				. '<a class="moodring-row-actions__link' . ( ! empty( $action['destructive'] ) ? ' moodring-row-actions__link--destructive' : '' ) . '" href="' . esc_url( $url ) . '"' . ( '' !== $name ? ' aria-label="' . esc_attr( $name ) . '"' : '' ) . '>'
+				. '<a class="moodring-row-actions__link' . ( ! empty( $action['destructive'] ) ? ' moodring-row-actions__link--destructive' : '' ) . '" href="' . $href . '"' . ( '' !== $name ? ' aria-label="' . esc_attr( $name ) . '"' : '' ) . '>'
 				. esc_html( $label )
 				. '</a></li>';
 		}

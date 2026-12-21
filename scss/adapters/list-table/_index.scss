@@ -15,13 +15,14 @@
 // `.wp-core-ui .button:hover` and `.tablenav .tablenav-pages .button`, and 0,4,1 on a check column's
 // checkbox, `.check-column .label-covers-full-cell:hover + input:not(:disabled)`. So a button's
 // rule here weighs 0,4,0 and its states 0,5,0, and the checkbox's hover 0,4,2. Beside each rule is
-// the wp-admin rule it clears.
+// the wp-admin rule it clears. The sorting arrows' rules alone may weigh up to 0,6,1, because
+// wp-admin colors them in rules of 0,5,2 (settled on issue 6, "Answers after the build", 5); each
+// of those says so beside it.
 
 // What the skin leaves as WordPress draws it:
 // - A disabled button, such as a page link with nowhere to go: wp-admin sets its gray with
 //   !important, which no rule of Mood Ring's may outweigh.
-// - The sorting indicators in a sortable column's header. wp-admin colors them in rules up to
-//   0,5,2, through the header's sorted and hover states, and they are glyphs of its icon font.
+// - The sorting arrows' shape and place: glyphs of wp-admin's icon font. The skin colors them.
 // - Where things are on a small screen: which columns hide, the button that shows them, and where
 //   the bulk actions, the count and the page links go. The skin keeps room for that button.
 // - Whether a part is shown at all: the skin never sets display on a part WordPress hides, such as
@@ -87,10 +88,64 @@
 	}
 
 	// A column WordPress marks as a number keeps the alignment it gives it (.widefat .num, 0,2,0),
-	// which the cells' rule above outweighs.
+	// which the cells' rule above outweighs: centered, and on a small screen at the start, as
+	// every other column's words start (see the end of the skin).
 	.wp-list-table .num {
 		text-align: center;
 	}
+
+	// A link in the table's body, such as a row's title, is in the lead at the fill's step, and a
+	// step darker on hover, as rule 5 of the spec has links take the lead. It sits on the cell's
+	// surface, where the lead at step 600 passes 4.5:1. Its underline stays as WordPress leaves it,
+	// which is none. Clears a and .widefat a (0,1,1), a:hover and a:focus (0,1,1), and wp-admin's
+	// shadow on focus, which hides the ring (settled on issue 6, "Answers after the build", 3).
+	// What a helper draws in a cell keeps its own colors: see the row actions below.
+	.wp-list-table tbody a {
+		--moodring-cell-link: var(--moodring-surface);
+		--moodring-on-cell-link: var(--moodring-lead-600);
+		box-shadow: none;
+		color: var(--moodring-on-cell-link);
+
+		&:focus {
+			box-shadow: none;
+			color: var(--moodring-on-cell-link);
+		}
+
+		&:hover {
+			--moodring-on-cell-link: var(--moodring-lead-700);
+			color: var(--moodring-on-cell-link);
+		}
+
+		&:focus-visible {
+			@include base.focus-ring;
+		}
+	}
+
+	// A row's actions, which Page::get_row_actions() draws, keep their own colors, so a destructive
+	// one stays in the error red: the link's color is set again here, from the tokens its own rules
+	// set, over the body's links above (0,3,2 and 0,4,2).
+	.wp-list-table .moodring-row-actions__link {
+		color: var(--moodring-on-row-action);
+
+		&:focus,
+		&:hover {
+			color: var(--moodring-on-row-action);
+		}
+	}
+
+	// A link or a button in the body that carries WordPress's button classes is drawn as Mood
+	// Ring's button, as the bar's are, so that the body's links above do not turn a button's words
+	// to the lead on the button's own fill. Clears .wp-core-ui .button and its states (0,2,0 and
+	// 0,3,0).
+	@include components.button(
+		(
+			"button": ".wp-list-table tbody .button",
+			"primary": ".wp-list-table tbody .button-primary",
+			"secondary": ".wp-list-table tbody .button-secondary",
+			"destructive": ".wp-list-table tbody .button-link-delete",
+			"link": ".wp-list-table tbody .button-link",
+		)
+	);
 
 	// The column headers' words are bold. Every header cell carries manage-column.
 	.wp-list-table .manage-column {
@@ -130,6 +185,46 @@
 		&:focus-visible {
 			@include base.focus-ring;
 		}
+	}
+
+	// The sorting arrows in a sortable column's header. The arrow that is not in force is gray-40,
+	// 4.20:1 on white, where wp-admin's #a7aaad is 2.33:1 and the spec asks 3:1 of an icon; the
+	// arrow in force is dark. They are the only sign that a header sorts. Clears
+	// .sorting-indicator::before (0,1,1).
+	.sorting-indicator::before {
+		--moodring-sort-indicator: var(--moodring-surface);
+		--moodring-on-sort-indicator: var(--moodring-gray-40);
+		color: var(--moodring-on-sort-indicator);
+	}
+
+	// The arrow in force in a sorted column's header. Clears th.sorted.asc
+	// .sorting-indicator.asc::before and its desc twin (0,4,2) at 0,5,1. The header and the arrow
+	// both carry asc or desc.
+	.sorted.asc .asc::before,
+	.sorted.desc .desc::before {
+		--moodring-on-sort-indicator: var(--moodring-on-surface);
+		color: var(--moodring-on-sort-indicator);
+	}
+
+	// While a sorted column's header is hovered, or its link has the focus, wp-admin swaps the two
+	// arrows, so the dark one shows the order a click gives; the swap stays. These clear th.sorted.asc
+	// a:focus .sorting-indicator.asc::before and its seven twins (0,5,2), so they weigh 0,6,1: past
+	// the adapter's limit of 0,5,2, which the sorting arrows alone may pass. The link is matched as
+	// :focus with no element name, to stay within 0,6,1.
+	.sorted.asc:hover .asc::before,
+	.sorted.asc :focus .asc::before,
+	.sorted.desc:hover .desc::before,
+	.sorted.desc :focus .desc::before {
+		--moodring-on-sort-indicator: var(--moodring-gray-40);
+		color: var(--moodring-on-sort-indicator);
+	}
+
+	.sorted.asc:hover .desc::before,
+	.sorted.asc :focus .desc::before,
+	.sorted.desc:hover .asc::before,
+	.sorted.desc :focus .asc::before {
+		--moodring-on-sort-indicator: var(--moodring-on-surface);
+		color: var(--moodring-on-sort-indicator);
 	}
 
 	// The check column: room for a 24px checkbox with a 12px space on each side. Clears .widefat
@@ -326,6 +421,21 @@
 		// stays on one line.
 		.wp-list-table .column-primary {
 			min-inline-size: 0;
+		}
+
+		// From 7.2.0 the check column is a box of a fixed 2.5em (.wp-list-table td.check-column,
+		// 0,2,1), narrower than its checkbox and the spaces beside it, and an expanded row's cells
+		// hide what overflows them (.wp-list-table .is-expanded td:not(.hidden)), so that row's
+		// check column shrank to the 2.5em where the others kept their content's width. Every
+		// check column takes its own width, the same in each state.
+		.wp-list-table .check-column {
+			flex: 0 0 var(--moodring-space-7);
+		}
+
+		// A number column's words start where every other column's do on a small screen, as
+		// WordPress has them (.widefat .num, 0,2,0, at 782px and below).
+		.wp-list-table .num {
+			text-align: start;
 		}
 	}
 }
