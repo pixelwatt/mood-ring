@@ -426,6 +426,83 @@ final class NativeRendererTest extends TestCase {
 	}
 
 	/**
+	 * Stored values for a toggle or a checkbox, each with whether PHP counts it as true: the seven
+	 * the brief names, and others at the edge of that line, such as the string '0', which PHP counts
+	 * as false, and 'on', which reads back as off but PHP counts as true (issue 25, "To test", 1).
+	 *
+	 * @return array<string, array{0: mixed, 1: bool}>
+	 */
+	public static function stored_box_values(): array {
+		$values = array(
+			'true'               => true,
+			'the integer 1'      => 1,
+			"the string '1'"     => '1',
+			'false'              => false,
+			'the integer 0'      => 0,
+			'an empty string'    => '',
+			'null'               => null,
+			"the string '0'"     => '0',
+			'the float 0.0'      => 0.0,
+			'the float -0.0'     => -0.0,
+			"the string '0.0'"   => '0.0',
+			'a space'            => ' ',
+			"the string 'on'"    => 'on',
+			"the string 'off'"   => 'off',
+			"the string 'false'" => 'false',
+			'the integer 2'      => 2,
+			'the integer -1'     => -1,
+			'the float 1.0'      => 1.0,
+			'the float 0.5'      => 0.5,
+			'an empty list'      => array(),
+			'a list holding 0'   => array( 0 ),
+			'an object'          => new \stdClass(),
+		);
+		$cases  = array();
+		foreach ( $values as $name => $value ) {
+			$cases[ $name ] = array( $value, (bool) $value );
+		}
+		return $cases;
+	}
+
+	/**
+	 * A toggle or a checkbox is drawn on for any stored value PHP counts as true, and off for any
+	 * other: a stored 1 or '1' from older data is drawn on, so the next save does not flip it. This
+	 * holds with a default of either kind, since a stored value is not a missing one, and when the
+	 * field is locked (issue 25, "Settled" and "To test", 1. Decision 25).
+	 *
+	 * @dataProvider stored_box_values
+	 *
+	 * @param mixed $value The stored value.
+	 * @param bool  $on    Whether it is drawn on.
+	 */
+	public function test_a_toggle_or_checkbox_is_drawn_on_for_any_stored_value_php_counts_as_true( $value, bool $on ): void {
+		foreach ( array( 'toggle', 'checkbox' ) as $type ) {
+			foreach ( array( array(), array( 'default' => true ), array( 'default' => false ) ) as $default ) {
+				$schema = SchemaTest::flat(
+					array(
+						'box'   => array(
+							'type'  => $type,
+							'label' => 'Box',
+						) + $default,
+						'other' => array(
+							'type'  => $type,
+							'label' => 'Other',
+						),
+					)
+				);
+				foreach ( array( array(), array( 'locked' => array( 'box' => 'Set in code.' ) ) ) as $locked ) {
+					$what = $type . ( array() === $default ? '' : ', default ' . ( $default['default'] ? 'true' : 'false' ) ) . ( array() === $locked ? '' : ', locked' );
+					$form = Form::draw( $schema, array( 'values' => array( 'box' => $value ) ) + $locked );
+					$box  = $form->control( 'box' );
+					$this->assertSame( $on, $box->hasAttribute( 'checked' ), "$what: drawn " . ( $on ? 'on' : 'off' ) . '.' );
+					$this->assertSame( '1', $box->getAttribute( 'value' ), "$what: sent as 1 when on." );
+					$this->assertFalse( $form->control( 'other' )->hasAttribute( 'checked' ), "$what: the box beside it is off." );
+				}
+			}
+		}
+	}
+
+	/**
 	 * Strings a product gives, each in its own place, one per place.
 	 *
 	 * @param string $mark     What makes a place's string its own: plain words, or markup.
@@ -1034,14 +1111,24 @@ final class NativeRendererTest extends TestCase {
 	}
 
 	/**
-	 * No word a form prints after its own name in an id can be taken by a field: each word that
-	 * starts an id after moodring-{name}., read from the form as drawn, is given to a field of its
-	 * own, and the form drawn again repeats no id. The words are read from what is printed, so a new
-	 * id named by a word, such as one on the hidden tab field, meets a field of its name (issue 3,
-	 * "Settled after the second round of tests": ids).
+	 * No word a form prints in an id can be taken by a field, and no join a form puts between its
+	 * name and a field's lets two forms run together, whatever the scheme of the ids. The test reads
+	 * the ids as drawn and assumes no separator, order or prefix (issue 25, "To test", 2):
+	 *
+	 * - Every word an id holds, a letter and then letters, digits or _, is given to a field of its
+	 *   own, and the form drawn again repeats no id. So a new id named by a word, such as one on
+	 *   the hidden tab field, meets a field of its name.
+	 * - Each join between the form's name and a field's name in an id, in either order, is read. Where
+	 *   a field's name can hold the join, two forms whose name and field would run together into
+	 *   the same id are drawn on one screen, and share none: for a name before a field, a form
+	 *   example with a field a{join}b beside a form example{join}a with a field b. A join no field
+	 *   name can hold, such as . or :, cannot run together this way.
+	 *
+	 * Each is drawn with every part of a row, and again with every field locked (issue 3, "Settled
+	 * after the second round of tests": ids. Third review of PR 23, follow-up 3).
 	 */
-	public function test_no_word_after_a_forms_name_in_an_id_can_be_taken_by_a_field(): void {
-		$build = static function ( array $words ): array {
+	public function test_no_word_or_join_in_a_forms_ids_can_be_taken_by_a_field_or_another_form(): void {
+		$build      = static function ( array $words ): array {
 			$fields = array();
 			$args   = array(
 				'errors'      => array(),
@@ -1076,22 +1163,64 @@ final class NativeRendererTest extends TestCase {
 			);
 			return array( $schema, $args );
 		};
+		$field_name = static fn( string $name ): bool => 1 === preg_match( '/^[a-z][a-z0-9_]*$/D', $name );
 
 		[ $schema, $args ] = $build( array() );
-		$words             = array();
-		foreach ( Form::draw( $schema, array( 'name' => 'example' ) + $args )->all( '//*[@id]' ) as $element ) {
-			$id = $element->getAttribute( 'id' );
-			if ( str_starts_with( $id, 'moodring-example.' ) && 1 === preg_match( '/^[a-z][a-z0-9_]*/', substr( $id, strlen( 'moodring-example.' ) ), $m ) ) {
-				$words[ $m[0] ] = $m[0];
+		$ids               = array();
+		foreach ( array( array(), array( 'locked' => $args['errors'] ) ) as $locked ) {
+			foreach ( Form::draw( $schema, array( 'name' => 'example' ) + $args + $locked )->all( '//*[@id]' ) as $element ) {
+				$ids[] = $element->getAttribute( 'id' );
 			}
 		}
-		$this->assertContains( 'f_text', $words, 'A field starts its ids.' );
-		$this->assertContains( 'section', $words, "A section's heading starts with a word." );
+		$this->assertGreaterThan( count( SchemaTest::every_type() ), count( $ids ), 'The form prints ids, so the test reads some.' );
+
+		$words = array();
+		$joins = array(
+			'after'  => array(),
+			'before' => array(),
+		);
+		foreach ( $ids as $id ) {
+			preg_match_all( '/[a-z][a-z0-9_]*/', $id, $found );
+			foreach ( $found[0] as $word ) {
+				$words[ $word ] = $word;
+			}
+			foreach ( array_keys( SchemaTest::every_type() ) as $field ) {
+				// A field's name ends where no letter or digit follows, so f_text is not read in f_textarea.
+				$whole = preg_quote( $field, '/' ) . '(?![a-z0-9])';
+				preg_match_all( '/example(.*?)' . $whole . '/', $id, $after );
+				preg_match_all( '/' . $whole . '(.*?)example/', $id, $before );
+				foreach ( $after[1] as $join ) {
+					$joins['after'][ $join ] = $join;
+				}
+				foreach ( $before[1] as $join ) {
+					$joins['before'][ $join ] = $join;
+				}
+			}
+		}
 
 		$taken             = array_values( array_diff( $words, array_keys( SchemaTest::every_type() ) ) );
-		[ $schema, $args ] = $build( $taken );
+		[ $schema, $args ] = $build( array_filter( $taken, $field_name ) );
 		$this->assert_one_screen( $schema, $args, array( 'example' ) );
 		$this->assert_one_screen( $schema, $args + array( 'locked' => $args['errors'] ), array( 'example' ) );
+
+		foreach ( $joins as $order => $read ) {
+			foreach ( $read as $join ) {
+				if ( 1 !== preg_match( '/^[a-z0-9_]*$/D', $join ) ) {
+					continue;
+				}
+				if ( 'after' === $order ) {
+					$names  = array( 'example', 'example' . $join . 'a' );
+					$fields = array( 'a' . $join . 'b', 'b' );
+				} else {
+					$names  = array( 'example', 'a' . $join . 'example' );
+					$fields = array( 'b' . $join . 'a', 'b' );
+				}
+				$this->assertSame( $fields, array_filter( $fields, $field_name ), "The fields for the join '$join' are field names." );
+				[ $schema, $args ] = $build( $fields );
+				$this->assert_one_screen( $schema, $args, $names );
+				$this->assert_one_screen( $schema, $args + array( 'locked' => $args['errors'] ), $names );
+			}
+		}
 	}
 
 	/**
