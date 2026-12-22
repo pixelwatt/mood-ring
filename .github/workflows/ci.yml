@@ -143,13 +143,42 @@ jobs:
           git tag "v$version"
           sh scripts/release-zip.sh "v$version" "$RUNNER_TEMP/release"
 
+  browser:
+    name: Browser tests, ${{ matrix.site }} WordPress
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two sites of tests/browser/sites.json, which pins each one's WordPress and PHP by
+        # number, for this job and for the local commands.
+        site: [oldest, newest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run env:start -- ${{ matrix.site }}
+      # The browsers run in Playwright's Linux image, here and on a developer's machine.
+      - run: npm run test:browser -- ${{ matrix.site }}
+      # For a screenshot that differs: the image this job drew, the reference and the difference.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-tests-${{ matrix.site }}
+          path: |
+            tests/browser/results/${{ matrix.site }}/output
+            tests/browser/results/${{ matrix.site }}/report
+          retention-days: 14
+
   passed:
     # The one check the branch ruleset requires, so that the ruleset never lists job names.
     # It runs even when a job above fails or is cancelled: GitHub counts a skipped check as
     # passed. Add every new job to `needs`, or the ruleset will not wait for it.
     name: CI passed
     if: always()
-    needs: [styles, static, entry, unit, release]
+    needs: [styles, static, entry, unit, release, browser]
     runs-on: ubuntu-latest
     steps:
       - name: Every job above succeeded
