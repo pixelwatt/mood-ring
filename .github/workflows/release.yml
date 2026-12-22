@@ -1,0 +1,59 @@
+name: Release
+
+# A release is made from a tag: v and a version the loader accepts, equal to the Version header
+# of mood-ring.php at the tagged commit. This builds the release's zip and attaches it to a draft
+# release, marked as a pre-release for -alpha, -beta or -rc, which a person publishes by hand. It
+# never publishes one itself.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Draft release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # A product copies the release and runs no build, so the committed stylesheet must be the
+      # one a fresh build makes.
+      - run: npm run build
+      - name: dist/ matches a fresh build
+        run: |
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            git diff --stat -- dist
+            echo "::error::dist/ at this tag does not match a fresh build. No release was made."
+            exit 1
+          fi
+      # The zip holds exactly what copy-release.mjs writes into a product, MANIFEST.sha256
+      # included, and check-copy.mjs passes on it unzipped. A tag the script refuses stops here.
+      - name: Build the zip
+        env:
+          TAG: ${{ github.ref_name }}
+        run: sh scripts/release-zip.sh "$TAG" "$RUNNER_TEMP/release"
+      - name: Attach it to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          # A tag with -alpha, -beta or -rc makes a pre-release, so publishing it never makes it
+          # the latest release.
+          prerelease=""
+          case "$version" in
+            *-*) prerelease="--prerelease" ;;
+          esac
+          gh release create "$TAG" --draft $prerelease --verify-tag --title "Mood Ring $version" \
+            --notes "Mood Ring $version. Copy it into a product with scripts/copy-release.mjs from a clean checkout of $TAG, or unzip mood-ring-$version.zip; check either with scripts/check-copy.mjs." \
+            "$RUNNER_TEMP/release/mood-ring-$version.zip"
