@@ -225,11 +225,18 @@ function set_site_transient( ...$args ): bool {
 }
 
 /**
- * Stand-in for esc_url(), for display, as WordPress's does it: a space becomes %20, every
- * character a URL may not hold is removed, an address whose scheme WordPress does not allow
- * (such as javascript: or data:) becomes '', and & and ' are encoded. So a test can tell it from
- * esc_attr(), which leaves javascript: alone, and the page helpers' tests can show which one was
- * used.
+ * Stand-in for esc_url(), for display, as WordPress 6.6's does it: a space becomes %20, every
+ * character a URL may not hold is removed, words that are no path get http://, & and ' are encoded,
+ * and an address becomes '' when what stands before its first colon is not a scheme WordPress
+ * allows. So javascript: and data: are emptied, and so is an address with no scheme whose query
+ * holds a colon, such as ?page=events&from=10:30, since WordPress reads all of it up to the colon as
+ * a scheme. An address that starts with a slash is never emptied, nor is one with /? before its
+ * first colon. So a test can tell it from esc_attr(), which leaves javascript: alone, and can show
+ * what a helper does with each kind of address.
+ *
+ * Left out: the removal of %0d and %0a, the encoding of [ and ], the list of entities WordPress
+ * knows by name, a scheme printed in lower case, a second scheme after feed:, and the filters on the
+ * schemes and on the result. StandInsTest holds it to what WordPress 6.6's own function gave.
  *
  * @param mixed $url The address.
  */
@@ -240,11 +247,19 @@ function esc_url( $url ): string {
 		return '';
 	}
 	$url = str_replace( ';//', '://', $url );
-	if ( 1 === preg_match( '/^([^:\/?#]+):/', $url, $m ) && ! in_array( strtolower( $m[1] ), array( 'http', 'https', 'ftp', 'ftps', 'mailto', 'news', 'irc', 'irc6', 'ircs', 'gopher', 'nntp', 'feed', 'telnet', 'mms', 'rtsp', 'sms', 'svn', 'tel', 'fax', 'xmpp', 'webcal', 'urn' ), true ) ) {
+	if ( ! str_contains( $url, ':' ) && ! in_array( $url[0], array( '/', '#', '?' ), true ) && 1 !== preg_match( '/^[a-z0-9-]+?\.php/i', $url ) ) {
+		$url = 'http://' . $url;
+	}
+	$url = str_replace( '&amp;', '&#038;', (string) preg_replace( '/&(?!#?\w+;)/', '&#038;', $url ) );
+	$url = str_replace( "'", '&#039;', $url );
+	if ( '/' === $url[0] ) {
+		return $url;
+	}
+	$parts = (array) preg_split( '/:|&#0*58;|&#x0*3a;|&colon;/i', $url, 2 );
+	if ( isset( $parts[1] ) && ! str_contains( (string) $parts[0], '/?' ) && ! in_array( strtolower( (string) $parts[0] ), array( 'http', 'https', 'ftp', 'ftps', 'mailto', 'news', 'irc', 'irc6', 'ircs', 'gopher', 'nntp', 'feed', 'telnet', 'mms', 'rtsp', 'sms', 'svn', 'tel', 'fax', 'xmpp', 'webcal', 'urn' ), true ) ) {
 		return '';
 	}
-	$url = (string) preg_replace( '/&(?!#?\w+;)/', '&#038;', $url );
-	return str_replace( "'", '&#039;', $url );
+	return $url;
 }
 
 // What add_query_arg() was asked to do: each call's arguments.

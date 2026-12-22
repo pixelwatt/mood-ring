@@ -1,0 +1,114 @@
+// A wizard's steps: each step's marker and label, in a row that wraps onto more lines where it does
+// not fit. A marker is a square at least 24 by 24 pixels with a control's 2px corner, since nothing
+// but a radio is round. A step still to come shows its number in gray on the surface. The current
+// step's marker takes the lead fill, the one color a selected control takes, its label is bold,
+// and it carries aria-current="step" for assistive technology. A done step's marker holds a check
+// mark in the lead at the fill's step, and its label starts with "Done:" for assistive technology
+// only, as a notice names its status (settled on issue 6 of the mood-ring repository). Every marker
+// has a real border, so each stays visible in forced-colors mode. A label longer than its whole line
+// breaks.
+
+@use "sass:map";
+
+$-selectors: (
+	"steps": ".moodring-steps",
+	"step": ".moodring-steps__step",
+	"current": ".is-current",
+	"done": ".is-done",
+	"marker": ".moodring-steps__marker",
+	"check": ".moodring-steps__check",
+	"label": ".moodring-steps__label",
+	"status": ".moodring-steps__status",
+);
+
+// $selectors: "steps", "step", "current" and "done": the state classes of the current step and
+// of a done step, "marker", "check", "label" and "status".
+@mixin steps($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	// wp-admin spaces an ol and gives it its numbers.
+	#{map.get($s, "steps")} {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--moodring-space-3) var(--moodring-space-5);
+		margin: 0;
+		margin-block-end: var(--moodring-space-5);
+		padding: 0;
+		list-style: none;
+	}
+
+	// wp-admin spaces every li.
+	#{map.get($s, "step")} {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: var(--moodring-space-2);
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0;
+		color: var(--moodring-on-surface);
+		font-size: var(--moodring-font-size-body);
+		line-height: 1.5;
+	}
+
+	// A step still to come: its number in gray-50 on the surface, 5.53:1.
+	#{map.get($s, "marker")} {
+		--moodring-steps-marker: var(--moodring-surface);
+		--moodring-on-steps-marker: var(--moodring-gray-50);
+		--moodring-steps-marker-border: var(--moodring-control-border);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		box-sizing: border-box;
+		min-inline-size: var(--moodring-target-min);
+		min-block-size: var(--moodring-target-min);
+		padding-inline: var(--moodring-space-1);
+		border: var(--moodring-border-width) solid var(--moodring-steps-marker-border);
+		border-radius: var(--moodring-radius-control);
+		background-color: var(--moodring-steps-marker);
+		color: var(--moodring-on-steps-marker);
+		font-size: var(--moodring-font-size-1);
+		font-weight: var(--moodring-font-weight-600);
+		line-height: 1;
+	}
+
+	#{map.get($s, "step")}#{map.get($s, "current")} #{map.get($s, "marker")} {
+		--moodring-steps-marker: var(--moodring-fill);
+		--moodring-on-steps-marker: var(--moodring-on-fill);
+		--moodring-steps-marker-border: var(--moodring-fill);
+	}
+
+	#{map.get($s, "step")}#{map.get($s, "done")} #{map.get($s, "marker")} {
+		--moodring-on-steps-marker: var(--moodring-lead-600);
+		--moodring-steps-marker-border: var(--moodring-lead-600);
+	}
+
+	#{map.get($s, "check")} {
+		display: block;
+		fill: currentcolor;
+	}
+
+	// A flex item is no narrower than its longest word unless told otherwise.
+	#{map.get($s, "label")} {
+		min-inline-size: 0;
+		overflow-wrap: break-word;
+	}
+
+	#{map.get($s, "step")}#{map.get($s, "current")} #{map.get($s, "label")} {
+		font-weight: var(--moodring-font-weight-600);
+	}
+
+	// Read by assistive technology, and not shown: the check mark shows that the step is done.
+	#{map.get($s, "status")} {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		inline-size: var(--moodring-border-width);
+		margin: 0;
+		padding: 0;
+		overflow: hidden;
+		overflow-wrap: normal;
+		opacity: 0;
+	}
+}

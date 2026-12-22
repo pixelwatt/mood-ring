@@ -1,0 +1,21 @@
+// The list table's wrapper: the element inside Mood Ring's scope that holds a product's list table,
+// which extends WordPress's own class. It carries no look of its own beyond its room on the page.
+// The skin of what WordPress prints inside it is in scss/adapters/list-table, and applies only
+// inside this wrapper (settled on issue 6 of the mood-ring repository).
+
+@use "sass:map";
+
+$-selectors: (
+	"list-table": ".moodring-list-table",
+);
+
+// $selectors: "list-table".
+@mixin list-table($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "list-table")} {
+		margin: 0;
+		margin-block-end: var(--moodring-space-5);
+		color: var(--moodring-on-surface);
+	}
+}

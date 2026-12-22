@@ -209,6 +209,19 @@ final class BlankWordsTest extends TestCase {
 				Page::tabs( $given, $args + array( 'url' => self::URL ) );
 			}
 		);
+		$actions = static fn ( array $action ): string => Page::get_row_actions(
+			array(
+				'edit' => $action + array(
+					'label' => 'Edit',
+					'url'   => self::URL,
+				),
+			)
+		);
+		$steps   = static fn ( array $given, array $args ): string => self::printed(
+			static function () use ( $given, $args ): void {
+				Page::steps( $given, $args );
+			}
+		);
 		$place   = static fn ( callable $draw, bool $required = false, bool $address = false ): array => array(
 			'draw'     => $draw,
 			'required' => $required,
@@ -278,6 +291,20 @@ final class BlankWordsTest extends TestCase {
 								),
 							),
 						)
+					),
+					array()
+				),
+				true
+			),
+			"a row action's label"           => $place( static fn ( string $w ): string => $actions( array( 'label' => $w ) ), true ),
+			"a row action's url"             => $place( static fn ( string $w ): string => $actions( array( 'url' => $w ) ), true, true ),
+			"a row action's name"            => $place( static fn ( string $w ): string => $actions( array( 'name' => $w ) ) ),
+			"the steps' label"               => $place( static fn ( string $w ): string => $steps( array( 'details' => 'Details' ), array( 'label' => $w ) ) ),
+			"a step's label in a list"       => $place(
+				static fn ( string $w ): string => $steps(
+					array(
+						'details' => 'Details',
+						'other'   => $w,
 					),
 					array()
 				),

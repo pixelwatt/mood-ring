@@ -324,6 +324,186 @@ final class Page {
 	}
 
 	/**
+	 * Draws the list table's skin around what `$content` prints: a product's own list table,
+	 * which extends WordPress's `WP_List_Table`, with its views, search box and form.
+	 *
+	 * Mood Ring does not replace WordPress's list table class. The skin styles what WordPress
+	 * prints for a list table, and applies only inside this wrapper. Row actions and badges in a
+	 * cell come from `get_row_actions()` and `get_badge()`.
+	 *
+	 *     Page::list_table(
+	 *         array(),
+	 *         static function () use ( $table ): void {
+	 *             $table->views();
+	 *             echo '<form method="get">';
+	 *             $table->search_box( 'Search', 'item' );
+	 *             $table->display();
+	 *             echo '</form>';
+	 *         }
+	 *     );
+	 *
+	 * @param array<string,mixed> $args    No argument is defined yet. Kept so that every helper
+	 *                                     that wraps content takes its arguments first.
+	 * @param callable            $content Prints the list table and what goes with it.
+	 */
+	public static function list_table( array $args, callable $content ): void {
+		unset( $args );
+
+		echo '<div class="moodring-list-table">';
+		$content();
+		echo '</div>';
+	}
+
+	/**
+	 * Returns a row's actions, escaped, for a list table's cell: a link for each action, always
+	 * shown. An empty string when no action is given, and when every one is left out for its
+	 * address (see `url`).
+	 *
+	 * A column method of the product's list table appends them to the cell:
+	 *
+	 *     protected function column_title( $item ): string {
+	 *         return esc_html( $item->title ) . Page::get_row_actions(
+	 *             array(
+	 *                 'edit'  => array( 'label' => 'Edit', 'url' => $edit_url ),
+	 *                 'trash' => array(
+	 *                     'label'       => 'Trash',
+	 *                     'url'         => $trash_url,
+	 *                     'destructive' => true,
+	 *                     'name'        => sprintf( 'Trash "%s"', $item->title ),
+	 *                 ),
+	 *             )
+	 *         );
+	 *     }
+	 *
+	 * Each action is an array:
+	 *
+	 * - `label` (string): required. The link's words.
+	 * - `url` (string): required. Where the link goes. An action whose address `esc_url()` empties
+	 *   is left out, and nothing throws, because such an address may come from data. WordPress
+	 *   empties one whose scheme it does not allow, such as `javascript:void(0)`, and it empties
+	 *   `?page=events&from=10:30`, for the colon in its query. It keeps that one with the colon
+	 *   encoded, as `%3A`, and as a full address, as `admin_url()` returns.
+	 * - `destructive` (bool): whether the action destroys something, such as Delete or Trash. It
+	 *   is then drawn in the error red.
+	 * - `name` (string): the link's accessible name, where the label alone does not say which
+	 *   row it acts on, such as `Trash "Summer fair"`. None when left out, blank or not a string,
+	 *   and the label names the link. A name holds the words of its label, as WCAG 2.5.3 asks, so
+	 *   that a person who speaks the label they see reaches the link. This helper does not check
+	 *   that it does.
+	 *
+	 * The keys are not printed. They let a product remove an action by its key.
+	 *
+	 * @param array<array-key,mixed> $actions The actions, in order.
+	 * @throws InvalidArgumentException When an action is not an array, or its `label` or `url` is
+	 *                                  missing, blank or not a string.
+	 */
+	public static function get_row_actions( array $actions ): string {
+		$items = '';
+
+		foreach ( $actions as $key => $action ) {
+			if ( ! is_array( $action ) ) {
+				throw new InvalidArgumentException( sprintf( 'Row action "%s" must be an array.', esc_html( (string) $key ) ) );
+			}
+
+			$label = self::words( $action, 'label' );
+			$url   = self::words( $action, 'url' );
+
+			if ( '' === $label ) {
+				throw new InvalidArgumentException( sprintf( 'Row action "%s" needs a "label".', esc_html( (string) $key ) ) );
+			}
+
+			if ( '' === $url ) {
+				throw new InvalidArgumentException( sprintf( 'Row action "%s" needs a "url".', esc_html( (string) $key ) ) );
+			}
+
+			$href = esc_url( $url );
+
+			// The address may come from data, so it never throws, and a link to nowhere is not drawn
+			// (settled on issue 6 of the mood-ring repository, "Settled after the review of #49").
+			if ( '' === $href ) {
+				continue;
+			}
+
+			$name   = self::words( $action, 'name' );
+			$items .= '<li class="moodring-row-actions__item">'
+				. '<a class="moodring-row-actions__link' . ( ! empty( $action['destructive'] ) ? ' moodring-row-actions__link--destructive' : '' ) . '" href="' . $href . '"' . ( '' !== $name ? ' aria-label="' . esc_attr( $name ) . '"' : '' ) . '>'
+				. esc_html( $label )
+				. '</a></li>';
+		}
+
+		// role="list" for the same reason as the steps' list: see steps().
+		return '' === $items ? '' : '<ul class="moodring-row-actions" role="list">' . $items . '</ul>';
+	}
+
+	/**
+	 * Draws a wizard's steps: each step's number and label, in order. The steps before the
+	 * current one are done, and the steps after it are still to come.
+	 *
+	 * The current step is marked for assistive technology with `aria-current="step"`, as well as
+	 * by its look. A done step shows a check mark in place of its number, and its label starts
+	 * with "Done:" for assistive technology. The steps are not links.
+	 *
+	 * The steps are a schema's tabs, or a list of id to label, such as
+	 * `array( 'details' => 'Details', 'payment' => 'Payment' )`, held to the rules for a list of
+	 * tabs: an id starts with a lowercase letter and holds only lowercase letters, digits,
+	 * hyphens and underscores, and a label is words. Nothing is drawn for a schema without tabs
+	 * or an empty list.
+	 *
+	 * Arguments, each optional:
+	 *
+	 * - `step` (string): the current step. When it is empty or names no step, the first step is
+	 *   current and none is done.
+	 * - `label` (string): the accessible name of the steps' list, such as "Setup steps". None
+	 *   when left out or blank.
+	 *
+	 * @param Schema|array<array-key,mixed> $steps The steps.
+	 * @param array<string,mixed>           $args  As above.
+	 * @throws InvalidArgumentException When a step in the list has an id or a label of another
+	 *                                  form.
+	 */
+	public static function steps( Schema|array $steps, array $args ): void {
+		$steps = $steps instanceof Schema ? $steps->tabs() : self::tab_list( $steps, 'Step' );
+
+		if ( array() === $steps ) {
+			return;
+		}
+
+		$current = self::words( $args, 'step' );
+		$current = isset( $steps[ $current ] ) ? $current : (string) array_key_first( $steps );
+		$label   = self::words( $args, 'label' );
+		$state   = 'done';
+		$number  = 0;
+
+		// role="list" keeps the list's semantics where a browser drops them from a list drawn
+		// with no markers.
+		$html = '<ol class="moodring-steps" role="list"' . ( '' !== $label ? ' aria-label="' . esc_attr( $label ) . '"' : '' ) . '>';
+
+		foreach ( $steps as $id => $step_label ) {
+			++$number;
+
+			if ( $id === $current ) {
+				$state = 'current';
+			}
+
+			$html .= '<li class="moodring-steps__step' . ( 'done' === $state ? ' is-done' : ( 'current' === $state ? ' is-current' : '' ) ) . '"' . ( 'current' === $state ? ' aria-current="step"' : '' ) . '>'
+				. '<span class="moodring-steps__marker" aria-hidden="true">'
+				. ( 'done' === $state ? Markup::check( 'moodring-steps__check', 16 ) : '<span class="moodring-steps__number">' . $number . '</span>' )
+				. '</span>'
+				. '<span class="moodring-steps__label">'
+				. ( 'done' === $state ? '<span class="moodring-steps__status">' . esc_html( I18n::text( 'Done:' ) ) . '</span> ' : '' )
+				. '<span class="moodring-steps__text">' . esc_html( $step_label ) . '</span>'
+				. '</span></li>';
+
+			if ( 'current' === $state ) {
+				$state = 'to-come';
+			}
+		}
+
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every part is escaped as it is built.
+		echo $html . '</ol>';
+	}
+
+	/**
 	 * Checks a status.
 	 *
 	 * @param string $status The status.
@@ -336,24 +516,25 @@ final class Page {
 	}
 
 	/**
-	 * Checks a list of tabs: id to label.
+	 * Checks a list of tabs or of a wizard's steps: id to label.
 	 *
 	 * @param array<array-key,mixed> $tabs The list.
+	 * @param string                 $noun What each item is, for the message: "Tab" or "Step".
 	 * @return array<string,string>
 	 * @throws InvalidArgumentException When an id or a label has another form.
 	 */
-	private static function tab_list( array $tabs ): array {
+	private static function tab_list( array $tabs, string $noun = 'Tab' ): array {
 		$out = array();
 
 		foreach ( $tabs as $id => $label ) {
 			$id = (string) $id;
 
 			if ( ! preg_match( '/^[a-z][a-z0-9_-]*$/D', $id ) ) {
-				throw new InvalidArgumentException( sprintf( 'Tab id "%s" must start with a lowercase letter and hold only lowercase letters, digits, hyphens and underscores.', esc_html( $id ) ) );
+				throw new InvalidArgumentException( sprintf( '%s id "%s" must start with a lowercase letter and hold only lowercase letters, digits, hyphens and underscores.', esc_html( $noun ), esc_html( $id ) ) );
 			}
 
 			if ( ! is_string( $label ) || Markup::blank( $label ) ) {
-				throw new InvalidArgumentException( sprintf( 'Tab "%s" needs a label.', esc_html( $id ) ) );
+				throw new InvalidArgumentException( sprintf( '%s "%s" needs a label.', esc_html( $noun ), esc_html( $id ) ) );
 			}
 
 			$out[ $id ] = $label;

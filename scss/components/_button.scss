@@ -1,7 +1,9 @@
 // The four buttons: primary, secondary, destructive and link. Each is at least 40 pixels tall
 // with a 2px corner. A modifier sets the button's own fill, the text on it and its border, and
 // the primary and secondary buttons take the lead. The destructive button takes the error red
-// (spec, Schemes), and has no darker red to turn on hover, so its words are underlined instead.
+// (spec, Schemes), and has no darker red to turn on hover, so it looks the same there: a filled
+// button has no underline in any state (settled on issue 6 of the mood-ring repository, "Answer:
+// button-link and button-link-delete in a cell").
 // A button with no modifier looks like the secondary one.
 
 @use "sass:map";
@@ -22,7 +24,8 @@ $-selectors: (
 	--moodring-button-border: var(#{$border});
 }
 
-// $selectors: "button", "primary", "secondary", "destructive" and "link".
+// $selectors: "button", "primary", "secondary", "destructive" and "link". "button" is what every
+// button matches, and may be a list of selectors.
 @mixin button($selectors: ()) {
 	$s: map.merge($-selectors, $selectors);
 
@@ -30,6 +33,7 @@ $-selectors: (
 		@include -colors(--moodring-surface, --moodring-lead-600, --moodring-lead-600);
 		appearance: none;
 		display: inline-flex;
+		align-content: normal;
 		align-items: center;
 		justify-content: center;
 		gap: var(--moodring-space-2);
@@ -53,11 +57,17 @@ $-selectors: (
 		vertical-align: middle;
 		cursor: pointer;
 
+		// Each state sets the words' color itself, and not only the token it reads: a link's own
+		// color on hover and on focus, wp-admin's or the list table adapter's, would otherwise take
+		// a button's words where the button is a link (AGENTS.md rule 13).
 		&:hover {
 			@include -colors(--moodring-lead-50, --moodring-lead-700, --moodring-lead-700);
+			color: var(--moodring-on-button-fill);
 		}
 
-		@include base.control-focus(--moodring-button-border);
+		@include base.control-focus(--moodring-button-border) {
+			color: var(--moodring-on-button-fill);
+		}
 	}
 
 	#{map.get($s, "primary")} {
@@ -76,15 +86,6 @@ $-selectors: (
 		}
 	}
 
-	#{map.get($s, "destructive")} {
-		@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
-
-		&:hover {
-			@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
-			text-decoration-line: underline;
-		}
-	}
-
 	// A link button sits on the surface with no border of its own color, and its words are
 	// underlined.
 	#{map.get($s, "link")} {
@@ -96,15 +97,27 @@ $-selectors: (
 		}
 	}
 
+	// It comes after the link button, at the same specificity, so a button with both modifiers, as
+	// WordPress's button-link and button-link-delete are used together, takes the error red and has
+	// no underline. Hover says so again, because a link's own rule for hover may underline it.
+	#{map.get($s, "destructive")} {
+		@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
+		text-decoration-line: none;
+
+		&:hover {
+			@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
+			text-decoration-line: none;
+		}
+	}
+
 	// A disabled button looks off, whatever its modifier, and hovering it changes nothing (settled
 	// on issue 4 of the mood-ring repository, after the build). It comes after every modifier's
 	// hover, at the same specificity, so it outweighs them.
-	#{map.get($s, "button")}:disabled {
-		@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
-		cursor: default;
-	}
+	#{map.get($s, "button")} {
 
-	#{map.get($s, "destructive")}:disabled {
-		text-decoration-line: none;
+		&:disabled {
+			@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
+			cursor: default;
+		}
 	}
 }

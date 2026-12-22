@@ -730,6 +730,7 @@
   --moodring-button-border: var(--moodring-lead-600);
   appearance: none;
   display: inline-flex;
+  align-content: normal;
   align-items: center;
   justify-content: center;
   gap: var(--moodring-space-2);
@@ -757,10 +758,12 @@
   --moodring-button-fill: var(--moodring-lead-50);
   --moodring-on-button-fill: var(--moodring-lead-700);
   --moodring-button-border: var(--moodring-lead-700);
+  color: var(--moodring-on-button-fill);
 }
 .moodring .moodring-button:focus {
   border-color: var(--moodring-button-border);
   box-shadow: none;
+  color: var(--moodring-on-button-fill);
 }
 .moodring .moodring-button:focus-visible {
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
@@ -786,17 +789,6 @@
   --moodring-on-button-fill: var(--moodring-lead-700);
   --moodring-button-border: var(--moodring-lead-700);
 }
-.moodring .moodring-button--destructive {
-  --moodring-button-fill: var(--moodring-status-error);
-  --moodring-on-button-fill: var(--moodring-text-light);
-  --moodring-button-border: var(--moodring-status-error);
-}
-.moodring .moodring-button--destructive:hover {
-  --moodring-button-fill: var(--moodring-status-error);
-  --moodring-on-button-fill: var(--moodring-text-light);
-  --moodring-button-border: var(--moodring-status-error);
-  text-decoration-line: underline;
-}
 .moodring .moodring-button--link {
   --moodring-button-fill: var(--moodring-surface);
   --moodring-on-button-fill: var(--moodring-lead-600);
@@ -808,14 +800,23 @@
   --moodring-on-button-fill: var(--moodring-lead-700);
   --moodring-button-border: var(--moodring-surface);
 }
+.moodring .moodring-button--destructive {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
+.moodring .moodring-button--destructive:hover {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
 .moodring .moodring-button:disabled {
   --moodring-button-fill: var(--moodring-disabled);
   --moodring-on-button-fill: var(--moodring-on-disabled);
   --moodring-button-border: var(--moodring-disabled-border);
   cursor: default;
-}
-.moodring .moodring-button--destructive:disabled {
-  text-decoration-line: none;
 }
 .moodring .moodring-page {
   margin: 0;
@@ -1115,7 +1116,1010 @@
     border-block-start-width: 0;
   }
 }
+.moodring .moodring-list-table {
+  margin: 0;
+  margin-block-end: var(--moodring-space-5);
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--moodring-space-1) var(--moodring-space-3);
+  margin: 0;
+  margin-block-start: var(--moodring-space-1);
+  padding: 0;
+  color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-body);
+  line-height: 1.5;
+  list-style: none;
+}
+.moodring .moodring-row-actions__item {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+}
+.moodring .moodring-row-actions__link {
+  --moodring-row-action: var(--moodring-surface);
+  --moodring-on-row-action: var(--moodring-lead-600);
+  display: inline-block;
+  align-content: center;
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-target-min);
+  background-color: var(--moodring-row-action);
+  box-shadow: none;
+  color: var(--moodring-on-row-action);
+  overflow-wrap: break-word;
+  text-decoration-line: underline;
+}
+.moodring .moodring-row-actions__link:hover {
+  --moodring-on-row-action: var(--moodring-lead-700);
+  color: var(--moodring-on-row-action);
+  text-decoration-line: underline;
+}
+.moodring .moodring-row-actions__link:focus {
+  box-shadow: none;
+  color: var(--moodring-on-row-action);
+}
+.moodring .moodring-row-actions__link:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-row-actions__link--destructive {
+  --moodring-on-row-action: var(--moodring-status-error);
+}
+.moodring .moodring-row-actions__link--destructive:hover {
+  --moodring-on-row-action: var(--moodring-status-error);
+}
+.moodring .moodring-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--moodring-space-3) var(--moodring-space-5);
+  margin: 0;
+  margin-block-end: var(--moodring-space-5);
+  padding: 0;
+  list-style: none;
+}
+.moodring .moodring-steps__step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--moodring-space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-body);
+  line-height: 1.5;
+}
+.moodring .moodring-steps__marker {
+  --moodring-steps-marker: var(--moodring-surface);
+  --moodring-on-steps-marker: var(--moodring-gray-50);
+  --moodring-steps-marker-border: var(--moodring-control-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-target-min);
+  padding-inline: var(--moodring-space-1);
+  border: var(--moodring-border-width) solid var(--moodring-steps-marker-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-steps-marker);
+  color: var(--moodring-on-steps-marker);
+  font-size: var(--moodring-font-size-1);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1;
+}
+.moodring .moodring-steps__step.is-current .moodring-steps__marker {
+  --moodring-steps-marker: var(--moodring-fill);
+  --moodring-on-steps-marker: var(--moodring-on-fill);
+  --moodring-steps-marker-border: var(--moodring-fill);
+}
+.moodring .moodring-steps__step.is-done .moodring-steps__marker {
+  --moodring-on-steps-marker: var(--moodring-lead-600);
+  --moodring-steps-marker-border: var(--moodring-lead-600);
+}
+.moodring .moodring-steps__check {
+  display: block;
+  fill: currentcolor;
+}
+.moodring .moodring-steps__label {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+.moodring .moodring-steps__step.is-current .moodring-steps__label {
+  font-weight: var(--moodring-font-weight-600);
+}
+.moodring .moodring-steps__status {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--moodring-border-width);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overflow-wrap: normal;
+  opacity: 0;
+}
 
+/* stylelint-disable selector-class-pattern, selector-max-specificity, selector-max-compound-selectors, selector-max-class, selector-max-pseudo-class, selector-max-attribute, selector-max-type -- The list table adapter matches WordPress's own list table markup. */
+.moodring .moodring-list-table .wp-list-table {
+  margin: 0;
+  border: var(--moodring-border-width) solid var(--moodring-panel-border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--moodring-radius-panel);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-list-table .wp-list-table tr {
+  background-color: var(--moodring-surface);
+}
+.moodring .moodring-list-table .wp-list-table th,
+.moodring .moodring-list-table .wp-list-table td {
+  box-sizing: border-box;
+  padding-block: var(--moodring-space-3);
+  padding-inline: var(--moodring-space-3);
+  border: 0;
+  color: var(--moodring-on-surface);
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+  text-align: start;
+  vertical-align: top;
+}
+.moodring .moodring-list-table .wp-list-table tbody th,
+.moodring .moodring-list-table .wp-list-table tbody td,
+.moodring .moodring-list-table .wp-list-table tfoot th,
+.moodring .moodring-list-table .wp-list-table tfoot td {
+  border-block-start: var(--moodring-border-width) solid var(--moodring-panel-border);
+}
+.moodring .moodring-list-table .wp-list-table .num {
+  text-align: center;
+}
+.moodring .moodring-list-table .wp-list-table tbody a {
+  --moodring-cell-link: var(--moodring-surface);
+  --moodring-on-cell-link: var(--moodring-lead-600);
+  box-shadow: none;
+  color: var(--moodring-on-cell-link);
+}
+.moodring .moodring-list-table .wp-list-table tbody a:focus {
+  box-shadow: none;
+  color: var(--moodring-on-cell-link);
+}
+.moodring .moodring-list-table .wp-list-table tbody a:hover {
+  --moodring-on-cell-link: var(--moodring-lead-700);
+  color: var(--moodring-on-cell-link);
+}
+.moodring .moodring-list-table .wp-list-table tbody a:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link {
+  color: var(--moodring-on-row-action);
+}
+.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link:focus, .moodring .moodring-list-table .wp-list-table .moodring-row-actions__link:hover {
+  color: var(--moodring-on-row-action);
+}
+.moodring .moodring-list-table .wp-list-table .moodring-button {
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .wp-list-table .moodring-button:focus, .moodring .moodring-list-table .wp-list-table .moodring-button:hover {
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .wp-list-table .moodring-tabs__link {
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-list-table .wp-list-table .moodring-tabs__link:focus, .moodring .moodring-list-table .wp-list-table .moodring-tabs__link:hover {
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary, .moodring .moodring-list-table .wp-list-table tbody .button-secondary {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+  appearance: none;
+  display: inline-flex;
+  align-content: normal;
+  align-items: center;
+  justify-content: center;
+  gap: var(--moodring-space-2);
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-1);
+  padding-inline: var(--moodring-space-4);
+  border: var(--moodring-border-width) solid var(--moodring-button-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-button-fill);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1.5;
+  text-align: center;
+  text-decoration-line: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary:hover, .moodring .moodring-list-table .wp-list-table tbody .button-secondary:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary:focus, .moodring .moodring-list-table .wp-list-table tbody .button-secondary:focus {
+  border-color: var(--moodring-button-border);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary:focus-visible, .moodring .moodring-list-table .wp-list-table tbody .button-secondary:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary {
+  --moodring-button-fill: var(--moodring-fill);
+  --moodring-on-button-fill: var(--moodring-on-fill);
+  --moodring-button-border: var(--moodring-fill);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary:hover {
+  --moodring-button-fill: var(--moodring-lead-700);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-secondary {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-secondary:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary:disabled, .moodring .moodring-list-table .wp-list-table tbody .button-secondary:disabled {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
+  cursor: default;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link,
+.moodring .moodring-list-table .wp-list-table tbody .button-link-delete {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+  text-align: start;
+  vertical-align: baseline;
+  cursor: pointer;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link, .moodring .moodring-list-table .wp-list-table tbody .button-link-delete {
+  --moodring-row-action: var(--moodring-surface);
+  --moodring-on-row-action: var(--moodring-lead-600);
+  display: inline-block;
+  align-content: center;
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-target-min);
+  background-color: var(--moodring-row-action);
+  box-shadow: none;
+  color: var(--moodring-on-row-action);
+  overflow-wrap: break-word;
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link:hover, .moodring .moodring-list-table .wp-list-table tbody .button-link-delete:hover {
+  --moodring-on-row-action: var(--moodring-lead-700);
+  color: var(--moodring-on-row-action);
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link:focus, .moodring .moodring-list-table .wp-list-table tbody .button-link-delete:focus {
+  box-shadow: none;
+  color: var(--moodring-on-row-action);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link:focus-visible, .moodring .moodring-list-table .wp-list-table tbody .button-link-delete:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link-delete {
+  --moodring-on-row-action: var(--moodring-status-error);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link-delete:hover {
+  --moodring-on-row-action: var(--moodring-status-error);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-primary.button-link,
+.moodring .moodring-list-table .wp-list-table tbody .button-primary.button-link-delete,
+.moodring .moodring-list-table .wp-list-table tbody .button-secondary.button-link,
+.moodring .moodring-list-table .wp-list-table tbody .button-secondary.button-link-delete {
+  white-space: normal;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button-link:disabled,
+.moodring .moodring-list-table .wp-list-table tbody .button-link-delete:disabled {
+  --moodring-on-row-action: var(--moodring-on-disabled);
+  cursor: default;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+  appearance: none;
+  display: inline-flex;
+  align-content: normal;
+  align-items: center;
+  justify-content: center;
+  gap: var(--moodring-space-2);
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-1);
+  padding-inline: var(--moodring-space-4);
+  border: var(--moodring-border-width) solid var(--moodring-button-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-button-fill);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1.5;
+  text-align: center;
+  text-decoration-line: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button:focus {
+  border-color: var(--moodring-button-border);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .wp-list-table tbody .button:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table tbody .button.button-primary {
+  --moodring-button-fill: var(--moodring-fill);
+  --moodring-on-button-fill: var(--moodring-on-fill);
+  --moodring-button-border: var(--moodring-fill);
+}
+.moodring .moodring-list-table tbody .button.button-primary:hover {
+  --moodring-button-fill: var(--moodring-lead-700);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table tbody .button.button-secondary {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+}
+.moodring .moodring-list-table tbody .button.button-secondary:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table tbody .button.button-link {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table tbody .button.button-link:hover {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-surface);
+}
+.moodring .moodring-list-table tbody .button.button-link-delete {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table tbody .button.button-link-delete:hover {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button:disabled {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
+  cursor: default;
+}
+.moodring .moodring-list-table .wp-list-table tbody .button {
+  max-inline-size: none;
+}
+.moodring .moodring-list-table .wp-list-table .manage-column {
+  font-weight: var(--moodring-font-weight-600);
+}
+.moodring .moodring-list-table .wp-list-table .sortable,
+.moodring .moodring-list-table .wp-list-table .sorted {
+  padding: 0;
+}
+.moodring .moodring-list-table .sortable a,
+.moodring .moodring-list-table .sorted a {
+  padding-block: var(--moodring-space-3);
+  padding-inline: var(--moodring-space-3);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table .sortable a:hover,
+.moodring .moodring-list-table .sorted a:hover {
+  color: var(--moodring-on-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table .sortable a:focus,
+.moodring .moodring-list-table .sorted a:focus {
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-list-table .sortable a:focus-visible,
+.moodring .moodring-list-table .sorted a:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .sorting-indicator::before {
+  --moodring-sort-indicator: var(--moodring-surface);
+  --moodring-on-sort-indicator: var(--moodring-gray-40);
+  color: var(--moodring-on-sort-indicator);
+}
+.moodring .moodring-list-table .sorted.asc .asc::before,
+.moodring .moodring-list-table .sorted.desc .desc::before {
+  --moodring-on-sort-indicator: var(--moodring-on-surface);
+  color: var(--moodring-on-sort-indicator);
+}
+.moodring .moodring-list-table .sorted.asc:hover .asc::before,
+.moodring .moodring-list-table .sorted.asc :focus .asc::before,
+.moodring .moodring-list-table .sorted.desc:hover .desc::before,
+.moodring .moodring-list-table .sorted.desc :focus .desc::before {
+  --moodring-on-sort-indicator: var(--moodring-gray-40);
+  color: var(--moodring-on-sort-indicator);
+}
+.moodring .moodring-list-table .sorted.asc:hover .desc::before,
+.moodring .moodring-list-table .sorted.asc :focus .desc::before,
+.moodring .moodring-list-table .sorted.desc:hover .asc::before,
+.moodring .moodring-list-table .sorted.desc :focus .asc::before {
+  --moodring-on-sort-indicator: var(--moodring-on-surface);
+  color: var(--moodring-on-sort-indicator);
+}
+.moodring .moodring-list-table .wp-list-table .check-column {
+  inline-size: var(--moodring-space-7);
+  padding-block: var(--moodring-space-3);
+  padding-inline: var(--moodring-space-3);
+  vertical-align: top;
+}
+.moodring .moodring-list-table .check-column input {
+  --moodring-checkbox-border: var(--moodring-control-border);
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-target-min);
+  margin: 0;
+  padding: 0;
+  border: var(--moodring-border-width) solid var(--moodring-checkbox-border);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-list-table .check-column input:focus {
+  border-color: var(--moodring-checkbox-border);
+  box-shadow: none;
+}
+.moodring .moodring-list-table .check-column input:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .check-column input {
+  border-radius: var(--moodring-radius-control);
+}
+.moodring .moodring-list-table .check-column input:checked {
+  --moodring-checkbox-border: var(--moodring-fill);
+  border-color: var(--moodring-checkbox-border);
+  background-color: var(--moodring-fill);
+  color: var(--moodring-on-fill);
+}
+.moodring .moodring-list-table .check-column input:checked::before {
+  position: absolute;
+  inset: 0;
+  float: none;
+  box-sizing: border-box;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  line-height: 1;
+  vertical-align: middle;
+  content: "✓";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  background-color: transparent;
+  font-size: var(--moodring-font-size-4);
+}
+.moodring .moodring-list-table .check-column input[aria-invalid=true] {
+  --moodring-checkbox-border: var(--moodring-status-error);
+  border-color: var(--moodring-checkbox-border);
+}
+.moodring .moodring-list-table .check-column input:disabled {
+  --moodring-checkbox-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-checkbox-border);
+  background-color: var(--moodring-disabled);
+  box-shadow: none;
+  color: var(--moodring-on-disabled);
+  text-shadow: none;
+  opacity: 1;
+  cursor: default;
+}
+.moodring .moodring-list-table .check-column label:hover + input {
+  box-shadow: none;
+}
+.moodring .moodring-list-table .wp-list-table .toggle-row:focus::before {
+  box-shadow: none;
+}
+.moodring .moodring-list-table .wp-list-table .toggle-row:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .subsubsub a {
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table .subsubsub a:hover {
+  color: var(--moodring-on-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table .subsubsub a:focus {
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-list-table .subsubsub a:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .subsubsub a.current {
+  font-weight: var(--moodring-font-weight-600);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table .search-box {
+  gap: var(--moodring-space-2);
+  margin: 0;
+  margin-block: var(--moodring-space-3);
+}
+.moodring .moodring-list-table .search-box [type=search] {
+  --moodring-input-border: var(--moodring-control-border);
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-2);
+  padding-inline: var(--moodring-space-3);
+  border: var(--moodring-border-width) solid var(--moodring-input-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+}
+.moodring .moodring-list-table .search-box [type=search]:focus {
+  border-color: var(--moodring-input-border);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-shadow: none;
+}
+.moodring .moodring-list-table .search-box [type=search]:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-list-table .search-box [type=search] {
+    font-size: var(--moodring-font-size-4);
+  }
+}
+.moodring .moodring-list-table .search-box [type=search][aria-invalid=true] {
+  --moodring-input-border: var(--moodring-status-error);
+  border-color: var(--moodring-input-border);
+}
+.moodring .moodring-list-table .search-box [type=search]:disabled {
+  --moodring-input-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-input-border);
+  background-color: var(--moodring-disabled);
+  box-shadow: none;
+  color: var(--moodring-on-disabled);
+  text-shadow: none;
+  opacity: 1;
+  cursor: default;
+}
+.moodring .moodring-list-table .search-box [type=search] {
+  inline-size: auto;
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-list-table .search-box [type=search] {
+    inline-size: 100%;
+  }
+}
+.moodring .moodring-list-table .search-box .button {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+  appearance: none;
+  display: inline-flex;
+  align-content: normal;
+  align-items: center;
+  justify-content: center;
+  gap: var(--moodring-space-2);
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-1);
+  padding-inline: var(--moodring-space-4);
+  border: var(--moodring-border-width) solid var(--moodring-button-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-button-fill);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1.5;
+  text-align: center;
+  text-decoration-line: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-list-table .search-box .button:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .search-box .button:focus {
+  border-color: var(--moodring-button-border);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .search-box .button:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .search-box .button-primary {
+  --moodring-button-fill: var(--moodring-fill);
+  --moodring-on-button-fill: var(--moodring-on-fill);
+  --moodring-button-border: var(--moodring-fill);
+}
+.moodring .moodring-list-table .search-box .button-primary:hover {
+  --moodring-button-fill: var(--moodring-lead-700);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table .search-box .button-secondary {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+}
+.moodring .moodring-list-table .search-box .button-secondary:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table .search-box .button-link {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table .search-box .button-link:hover {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-surface);
+}
+.moodring .moodring-list-table .search-box .button-link-delete {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table .search-box .button-link-delete:hover {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table .search-box .button:disabled {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
+  cursor: default;
+}
+.moodring .moodring-list-table .tablenav {
+  block-size: auto;
+  margin: 0;
+  margin-block: var(--moodring-space-3);
+  padding: 0;
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-list-table .tablenav .actions {
+  padding: 0;
+  padding-inline-end: var(--moodring-space-2);
+}
+.moodring .moodring-list-table .tablenav .displaying-num {
+  margin: 0;
+  margin-inline-end: var(--moodring-space-2);
+}
+.moodring .moodring-list-table .tablenav select {
+  --moodring-select-border: var(--moodring-control-border);
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-2);
+  padding-inline: var(--moodring-space-3);
+  border: var(--moodring-border-width) solid var(--moodring-select-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+}
+.moodring .moodring-list-table .tablenav select:focus {
+  border-color: var(--moodring-select-border);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-shadow: none;
+}
+.moodring .moodring-list-table .tablenav select:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-list-table .tablenav select {
+    font-size: var(--moodring-font-size-4);
+  }
+}
+.moodring .moodring-list-table .tablenav select {
+  appearance: auto;
+  background-image: none;
+  cursor: pointer;
+}
+.moodring .moodring-list-table .tablenav select:hover, .moodring .moodring-list-table .tablenav select:active {
+  border-color: var(--moodring-select-border);
+  color: var(--moodring-on-surface);
+}
+.moodring .moodring-list-table .tablenav select[aria-invalid=true] {
+  --moodring-select-border: var(--moodring-status-error);
+  border-color: var(--moodring-select-border);
+}
+.moodring .moodring-list-table .tablenav select:disabled {
+  --moodring-select-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-select-border);
+  background-color: var(--moodring-disabled);
+  box-shadow: none;
+  color: var(--moodring-on-disabled);
+  text-shadow: none;
+  opacity: 1;
+  cursor: default;
+  background-image: none;
+}
+.moodring .moodring-list-table .tablenav select {
+  inline-size: auto;
+  margin-inline-end: var(--moodring-space-2);
+}
+.moodring .moodring-list-table .tablenav .current-page {
+  --moodring-input-border: var(--moodring-control-border);
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-2);
+  padding-inline: var(--moodring-space-3);
+  border: var(--moodring-border-width) solid var(--moodring-input-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-surface);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-400);
+  line-height: 1.5;
+}
+.moodring .moodring-list-table .tablenav .current-page:focus {
+  border-color: var(--moodring-input-border);
+  box-shadow: none;
+  color: var(--moodring-on-surface);
+  text-shadow: none;
+}
+.moodring .moodring-list-table .tablenav .current-page:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-list-table .tablenav .current-page {
+    font-size: var(--moodring-font-size-4);
+  }
+}
+.moodring .moodring-list-table .tablenav .current-page[aria-invalid=true] {
+  --moodring-input-border: var(--moodring-status-error);
+  border-color: var(--moodring-input-border);
+}
+.moodring .moodring-list-table .tablenav .current-page:disabled {
+  --moodring-input-border: var(--moodring-disabled-border);
+  border-color: var(--moodring-input-border);
+  background-color: var(--moodring-disabled);
+  box-shadow: none;
+  color: var(--moodring-on-disabled);
+  text-shadow: none;
+  opacity: 1;
+  cursor: default;
+}
+.moodring .moodring-list-table .tablenav .current-page {
+  inline-size: auto;
+  vertical-align: middle;
+}
+.moodring .moodring-list-table .tablenav .button {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+  appearance: none;
+  display: inline-flex;
+  align-content: normal;
+  align-items: center;
+  justify-content: center;
+  gap: var(--moodring-space-2);
+  box-sizing: border-box;
+  min-inline-size: var(--moodring-target-min);
+  min-block-size: var(--moodring-control-height);
+  margin: 0;
+  padding-block: var(--moodring-space-1);
+  padding-inline: var(--moodring-space-4);
+  border: var(--moodring-border-width) solid var(--moodring-button-border);
+  border-radius: var(--moodring-radius-control);
+  background-color: var(--moodring-button-fill);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+  font-family: inherit;
+  font-size: var(--moodring-font-size-body);
+  font-weight: var(--moodring-font-weight-600);
+  line-height: 1.5;
+  text-align: center;
+  text-decoration-line: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.moodring .moodring-list-table .tablenav .button:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .tablenav .button:focus {
+  border-color: var(--moodring-button-border);
+  box-shadow: none;
+  color: var(--moodring-on-button-fill);
+}
+.moodring .moodring-list-table .tablenav .button:focus-visible {
+  outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
+  outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-list-table .tablenav .button-primary {
+  --moodring-button-fill: var(--moodring-fill);
+  --moodring-on-button-fill: var(--moodring-on-fill);
+  --moodring-button-border: var(--moodring-fill);
+}
+.moodring .moodring-list-table .tablenav .button-primary:hover {
+  --moodring-button-fill: var(--moodring-lead-700);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table .tablenav .button-secondary {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-lead-600);
+}
+.moodring .moodring-list-table .tablenav .button-secondary:hover {
+  --moodring-button-fill: var(--moodring-lead-50);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-lead-700);
+}
+.moodring .moodring-list-table .tablenav .button-link {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-600);
+  --moodring-button-border: var(--moodring-surface);
+  text-decoration-line: underline;
+}
+.moodring .moodring-list-table .tablenav .button-link:hover {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-lead-700);
+  --moodring-button-border: var(--moodring-surface);
+}
+.moodring .moodring-list-table .tablenav .button-link-delete {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table .tablenav .button-link-delete:hover {
+  --moodring-button-fill: var(--moodring-status-error);
+  --moodring-on-button-fill: var(--moodring-text-light);
+  --moodring-button-border: var(--moodring-status-error);
+  text-decoration-line: none;
+}
+.moodring .moodring-list-table .tablenav .button:disabled {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
+  cursor: default;
+}
+.moodring .moodring-list-table .tablenav-pages .button {
+  font-size: var(--moodring-font-size-4);
+}
+.moodring .moodring-list-table .tablenav-pages .button.disabled {
+  cursor: default;
+}
+@media screen and (max-width: 782px) {
+  .moodring .moodring-list-table .wp-list-table .column-primary {
+    padding-inline-end: var(--moodring-space-7);
+  }
+  .moodring .moodring-list-table .wp-list-table tbody th,
+  .moodring .moodring-list-table .wp-list-table tbody td {
+    border-block-start-width: 0;
+  }
+  .moodring .moodring-list-table .wp-list-table tbody .check-column,
+  .moodring .moodring-list-table .wp-list-table tbody .column-primary,
+  .moodring .moodring-list-table .wp-list-table .no-items td {
+    border-block-start-width: var(--moodring-border-width);
+  }
+  .moodring .moodring-list-table .wp-list-table .no-items td {
+    flex: 1 1 100%;
+  }
+  .moodring .moodring-list-table .wp-list-table .column-primary {
+    min-inline-size: 0;
+  }
+  .moodring .moodring-list-table .wp-list-table .check-column {
+    flex: 0 0 var(--moodring-space-7);
+  }
+  .moodring .moodring-list-table .wp-list-table .num {
+    text-align: start;
+  }
+}
+
+/* stylelint-enable selector-class-pattern, selector-max-specificity, selector-max-compound-selectors, selector-max-class, selector-max-pseudo-class, selector-max-attribute, selector-max-type */
 [data-moodring=method] .moodring {
   --moodring-lead-50: var(--moodring-teal-50);
   --moodring-lead-100: var(--moodring-teal-100);

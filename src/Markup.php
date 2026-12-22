@@ -38,6 +38,12 @@ final class Markup {
 	);
 
 	/**
+	 * A check mark on its own, drawn in a 20 by 20 box: the mark of the success icon without its
+	 * circle.
+	 */
+	private const CHECK = 'M7.6 15.4 2.5 10.3l1.6-1.6 3.5 3.5 8.3-8.3 1.6 1.6z';
+
+	/**
 	 * Any character that is not white space. The list is Unicode's White_Space property, written
 	 * out because `\s` is another set: PCRE counts U+180E, which Unicode does not. NUL is added,
 	 * because `trim()` counted it, and nothing that counted as blank before stops counting
@@ -122,6 +128,19 @@ final class Markup {
 	public static function icon( string $status, string $name, int $size ): string {
 		return '<svg class="' . esc_attr( $name ) . '" aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="' . $size . '" height="' . $size . '">'
 			. '<path fill-rule="evenodd" d="' . esc_attr( self::ICONS[ $status ] ?? '' ) . '"/>'
+			. '</svg>';
+	}
+
+	/**
+	 * Builds a check mark, hidden from assistive technology: words beside it say what it marks.
+	 * Drawn in the color of the words around it.
+	 *
+	 * @param string $name Its class.
+	 * @param int    $size Its width and height in pixels.
+	 */
+	public static function check( string $name, int $size ): string {
+		return '<svg class="' . esc_attr( $name ) . '" aria-hidden="true" focusable="false" viewBox="0 0 20 20" width="' . $size . '" height="' . $size . '">'
+			. '<path d="' . self::CHECK . '"/>'
 			. '</svg>';
 	}
 
