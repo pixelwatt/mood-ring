@@ -1,7 +1,7 @@
 <?php
 /**
  * Tests that hold `scripts/copy-release.mjs` to brief MR-09 (issue 9), the rule carried to it from
- * the review of pull request 17, Rob's answers 1 to 9 and items 10 to 14 on the issue, and the
+ * the review of pull request 17, Rob's answers 1 to 9 and items 10 to 20 on the issue, and the
  * spec's "Distribution" and "How it loads".
  *
  * Each test cuts a release in a scratch repository (see Scratch) and runs the script from there, as
@@ -1092,6 +1092,121 @@ final class CopyReleaseTest extends TestCase {
 
 		$this->assertSame( array(), Scratch::tree( $this->sandbox . '/outside' ), 'Nothing is written outside the copy.' );
 		$this->assertCopyOf( $folder, 'v1.5.0' );
+	}
+
+	/**
+	 * The folder the product names may be a link to a folder, and not a link to nothing: that is
+	 * refused as a path that is not a folder, and nothing is made where it points (item 20 on issue 9.
+	 * Pull request 46, refusal 8).
+	 *
+	 * @dataProvider \MoodRing\Tests\Unit\Release\Scratch::dangling
+	 *
+	 * @param string $kind The link.
+	 */
+	public function test_a_folder_that_is_a_link_to_nothing_is_refused_and_nothing_is_made( string $kind ): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		mkdir( $this->sandbox . '/outside' );
+		$named  = Scratch::dangle( $kind, $this->product, $this->sandbox . '/outside' );
+		$before = Scratch::tree( $this->sandbox );
+
+		$result = $this->copy( array( 'v1.4.0', $named ) );
+
+		$this->assertSame( $before, Scratch::tree( $this->sandbox ), 'Nothing is written, where the link points or beside it.' );
+		$this->assertRefused( $result, 'a link to nothing' );
+		$this->assertStringContainsString( 'is not a folder', $result['out'] . $result['err'], 'The refusal says why.' );
+	}
+
+	/**
+	 * A file of the earlier copy may be a hard link: another name for a file outside the folder. The
+	 * script writes through none. Every file of the earlier copy is one here, the manifest and a file
+	 * the new release lacks included, and two of them are the same file outside. Each file outside
+	 * keeps its bytes and its permissions, and no file of the new copy is a second name for any other
+	 * (item 20 on issue 9).
+	 */
+	public function test_no_hard_link_in_an_earlier_copy_is_written_through(): void {
+		file_put_contents( $this->repo . '/src/Dropped.php', "<?php // 1.4.0 only\n" );
+		$folder  = $this->earlier_copy();
+		$outside = $this->sandbox . '/outside';
+		mkdir( $outside );
+		$paths = array_keys( Scratch::modes( $folder ) );
+		$this->assertContains( Scratch::MANIFEST, $paths );
+		$this->assertContains( 'src/Dropped.php', $paths );
+		foreach ( $paths as $i => $path ) {
+			$file = $outside . '/' . ( 'LICENSE' === $path ? array_search( 'src/boot.php', $paths, true ) : $i );
+			if ( ! is_file( $file ) ) {
+				file_put_contents( $file, Scratch::MANIFEST === $path ? (string) file_get_contents( $folder . '/' . $path ) : 'outside ' . $file );
+				chmod( $file, 0640 );
+			}
+			unlink( $folder . '/' . $path );
+			link( $file, $folder . '/' . $path );
+		}
+		$bytes = Scratch::tree( $outside );
+		$modes = Scratch::modes( $outside );
+		unlink( $this->repo . '/src/Dropped.php' );
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		$result = $this->copy( array( 'v1.5.0', 'mood-ring' ) );
+
+		$this->assertSame( $bytes, Scratch::tree( $outside ), 'No file outside the copy is written or removed.' );
+		$this->assertSame( $modes, Scratch::modes( $outside ), 'None has its permissions changed.' );
+		$this->assertCopied( $result );
+		$this->assertCopyOf( $folder, 'v1.5.0' );
+		foreach ( array_keys( Scratch::modes( $folder ) ) as $path ) {
+			$this->assertSame( 1, stat( $folder . '/' . $path )['nlink'] ?? 0, $path . ' is a file of its own.' );
+		}
+	}
+
+	/**
+	 * Permissions the files of an earlier copy may have, each with the umask the script runs under
+	 * and the permissions a new file gets under it.
+	 *
+	 * @return array<string, array{0: int, 1: string, 2: string}>
+	 */
+	public static function permissions(): array {
+		return array(
+			'a program'                     => array( 0755, '022', '0644' ),
+			'its owner\'s alone'            => array( 0600, '022', '0644' ),
+			'read only'                     => array( 0444, '022', '0644' ),
+			'open to all'                   => array( 0777, '022', '0644' ),
+			'a stricter umask'              => array( 0755, '077', '0600' ),
+			'a looser umask, for the group' => array( 0644, '002', '0664' ),
+		);
+	}
+
+	/**
+	 * A file the script replaces gets fresh permissions, those a new file gets, and keeps none of the
+	 * old file's: every file of the copy, whether its bytes changed or not, the manifest included. A
+	 * release holds plain files and none is a program, so a file git tracks as one is not a program in
+	 * the copy either, in a new folder or over an earlier copy (item 19 on issue 9).
+	 *
+	 * @dataProvider permissions
+	 *
+	 * @param int    $old   The earlier copy's permissions.
+	 * @param string $umask The umask the script runs under.
+	 * @param string $fresh What a new file gets.
+	 */
+	public function test_every_file_the_script_writes_gets_fresh_permissions( int $old, string $umask, string $fresh ): void {
+		chmod( $this->repo . '/src/boot.php', 0755 );
+		Scratch::release( $this->repo, 'v1.4.0' );
+		$this->assertStringStartsWith( '100755 ', Scratch::git( $this->repo, array( 'ls-tree', 'v1.4.0', 'src/boot.php' ) ), 'The tag tracks a program.' );
+		$copy = fn ( string $tag ): array => Scratch::run( array( 'sh', '-c', 'umask "$1"; shift; exec "$@"', 'sh', $umask, 'node', $this->repo . '/scripts/copy-release.mjs', $tag, 'mood-ring' ), $this->product );
+
+		$this->assertCopied( $copy( 'v1.4.0' ) );
+
+		$folder = $this->product . '/mood-ring';
+		$modes  = Scratch::modes( $folder );
+		$this->assertSame( array_fill_keys( array_keys( $modes ), $fresh ), $modes, 'In a new folder.' );
+		foreach ( array_keys( $modes ) as $path ) {
+			chmod( $folder . '/' . $path, $old );
+		}
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		$this->assertCopied( $copy( 'v1.5.0' ) );
+
+		$this->assertCopyOf( $folder, 'v1.5.0' );
+		$modes = Scratch::modes( $folder );
+		$this->assertArrayHasKey( Scratch::MANIFEST, $modes );
+		$this->assertSame( array_fill_keys( array_keys( $modes ), $fresh ), $modes, 'Over an earlier copy.' );
 	}
 
 	/**

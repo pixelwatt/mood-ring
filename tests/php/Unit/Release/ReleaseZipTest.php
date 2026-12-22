@@ -145,6 +145,48 @@ final class ReleaseZipTest extends TestCase {
 	}
 
 	/**
+	 * An output folder that is a link to nothing is refused as one that exists, with exit code 1, and
+	 * nothing is made where it points (item 20 on issue 9. Pull request 46).
+	 *
+	 * @dataProvider \MoodRing\Tests\Unit\Release\Scratch::dangling
+	 *
+	 * @param string $kind The link.
+	 */
+	public function test_an_output_folder_that_is_a_link_to_nothing_is_refused_and_nothing_is_made( string $kind ): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		mkdir( $this->sandbox . '/outside' );
+		$named  = Scratch::dangle( $kind, $this->sandbox . '/work', $this->sandbox . '/outside' );
+		$before = Scratch::tree( $this->sandbox );
+
+		$result = $this->zip( array( 'v1.4.0', $named ) );
+
+		$this->assertSame( $before, Scratch::tree( $this->sandbox ), 'Nothing is written, where the link points or beside it.' );
+		$this->assertSame( 1, $result['code'], $result['out'] . $result['err'] );
+		$this->assertStringContainsString( 'already exists', $result['out'] . $result['err'], 'The refusal says why.' );
+	}
+
+	/**
+	 * A release holds plain files, and none is a program: no file in the zip is one, though git
+	 * tracks one in src/ as a program (item 19 on issue 9).
+	 */
+	public function test_no_file_in_the_zip_is_a_program(): void {
+		chmod( $this->repo . '/src/boot.php', 0755 );
+		Scratch::release( $this->repo, 'v1.4.0' );
+
+		$result = $this->zip( array( 'v1.4.0', 'out' ) );
+
+		$this->assertSame( 0, $result['code'], $result['out'] . $result['err'] );
+		$unzipped = $this->sandbox . '/unzipped';
+		mkdir( $unzipped );
+		$this->assertSame( 0, Scratch::run( array( 'unzip', '-q', $this->sandbox . '/work/out/mood-ring-1.4.0.zip', '-d', $unzipped ), $this->sandbox )['code'] );
+		$modes = Scratch::modes( $unzipped . '/mood-ring' );
+		$this->assertArrayHasKey( 'src/boot.php', $modes );
+		foreach ( $modes as $path => $mode ) {
+			$this->assertSame( 0, octdec( $mode ) & 0111, $path . ' is not a program: ' . $mode );
+		}
+	}
+
+	/**
 	 * Any number of arguments but two exits with 2 (pull request 46).
 	 */
 	public function test_any_other_number_of_arguments_exits_with_2(): void {

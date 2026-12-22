@@ -89,7 +89,7 @@ final class Scratch {
 	}
 
 	/**
-	 * Skips the test when git, Node 20 or zip is missing, unless CI requires the Node tests.
+	 * Skips the test when git, Node or zip is missing, or Node is older than package.json allows, unless CI requires the Node tests.
 	 *
 	 * @param bool $zip Whether the test needs zip and unzip too.
 	 */
@@ -119,12 +119,26 @@ final class Scratch {
 			}
 		}
 		if ( array() === $missing ) {
-			$major = (int) trim( (string) shell_exec( 'node -p "process.versions.node.split(\'.\')[0]" 2>/dev/null' ) );
-			if ( $major < 20 ) {
-				$missing[] = 'Node 20 or newer';
+			$oldest = self::oldest_node();
+			if ( version_compare( trim( (string) shell_exec( 'node -p process.versions.node 2>/dev/null' ) ), $oldest, '<' ) ) {
+				$missing[] = 'Node ' . $oldest . ' or newer';
 			}
 		}
 		return $missing;
+	}
+
+	/**
+	 * The oldest Node version package.json names, as it writes it (item 17 on issue 9). `engines`
+	 * must name it as ">=" and one version, so that there is one oldest version to read.
+	 */
+	public static function oldest_node(): string {
+		$package = json_decode( (string) file_get_contents( self::root() . '/package.json' ), true );
+		$range   = is_array( $package ) ? ( $package['engines']['node'] ?? null ) : null;
+		TestCase::assertIsString( $range, 'package.json names the Node versions it takes.' );
+		if ( 1 !== preg_match( '/^>=\s*(\d+(?:\.\d+){0,2})$/D', $range, $m ) ) {
+			TestCase::fail( 'package.json names one oldest Node version, as ">=22" does, and not: ' . $range );
+		}
+		return $m[1];
 	}
 
 	/**
@@ -472,6 +486,67 @@ final class Scratch {
 		$walk( $dir, '' );
 		ksort( $found, SORT_STRING );
 		return $found;
+	}
+
+	/**
+	 * The permissions of every file inside a folder, never following a link.
+	 *
+	 * @param string $dir The folder.
+	 * @return array<string, string> Path inside the folder => its mode, such as "0644".
+	 */
+	public static function modes( string $dir ): array {
+		clearstatcache();
+		$modes = array();
+		foreach ( self::tree( $dir ) as $path => $kind ) {
+			if ( str_starts_with( $kind, 'file ' ) ) {
+				$modes[ $path ] = sprintf( '%04o', fileperms( $dir . '/' . $path ) & 07777 );
+			}
+		}
+		return $modes;
+	}
+
+	/**
+	 * Links that point at nothing, or at no end, for a script that is handed one as its folder. Each
+	 * is made by dangle().
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function dangling(): array {
+		return array(
+			'a link to nothing beside it'             => array( 'beside' ),
+			'a link to nothing, by its whole path'    => array( 'whole path' ),
+			'a link to nothing in a folder not there' => array( 'no parent' ),
+			'a link to a link to nothing'             => array( 'chain' ),
+			'a link to itself'                        => array( 'loop' ),
+			'two links to each other'                 => array( 'two' ),
+			'a link to nothing, named with a slash'   => array( 'slash' ),
+		);
+	}
+
+	/**
+	 * Makes one of the links dangling() names.
+	 *
+	 * @param string $kind    Which.
+	 * @param string $dir     The folder it is made in, where the script will run.
+	 * @param string $outside An empty folder outside that one.
+	 * @return string The argument that names the link.
+	 */
+	public static function dangle( string $kind, string $dir, string $outside ): string {
+		$target = array(
+			'beside'     => 'nothing',
+			'whole path' => $outside . '/nothing',
+			'no parent'  => $outside . '/not/there',
+			'chain'      => 'second',
+			'loop'       => 'named',
+			'two'        => 'second',
+			'slash'      => $outside . '/nothing',
+		)[ $kind ];
+		symlink( $target, $dir . '/named' );
+		if ( 'chain' === $kind || 'two' === $kind ) {
+			symlink( 'two' === $kind ? 'named' : $outside . '/nothing', $dir . '/second' );
+		}
+		TestCase::assertTrue( is_link( $dir . '/named' ) && ! file_exists( $dir . '/named' ), 'The link points at nothing.' );
+		return 'slash' === $kind ? 'named/' : 'named';
 	}
 
 	/**
