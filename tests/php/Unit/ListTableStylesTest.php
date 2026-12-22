@@ -1149,6 +1149,357 @@ final class ListTableStylesTest extends TestCase {
 		}
 	}
 
+	/**
+	 * What every helper prints: a page with its header, tabs, a section, each notice and badge, a
+	 * status table, row actions, steps, the wrapper of a list table, and every field type, plain, with
+	 * an error, with a value to inherit, and locked.
+	 */
+	private static function drawn_by_helpers(): Form {
+		Form::load();
+		$fields = array();
+		foreach ( SchemaTest::every_type() as $name => $args ) {
+			$fields[ $name ] = array_merge(
+				$args,
+				array(
+					'description' => "About $name",
+					'required'    => true,
+				)
+			);
+		}
+		$names  = array_keys( $fields );
+		$schema = SchemaTest::flat( $fields );
+		$html   = '';
+		foreach ( array(
+			array(),
+			array( 'errors' => array_fill_keys( $names, 'Fix this' ) ),
+			array(
+				'inherited'   => array_fill_keys( $names, 'Inherited' ),
+				'inheritable' => array_fill_keys( $names, 'Use the default' ),
+			),
+			array( 'locked' => array_fill_keys( $names, 'Set by a constant' ) ),
+		) as $args ) {
+			$html .= Form::draw( $schema, $args )->html;
+		}
+		$items = array(
+			'one'   => 'One',
+			'two'   => 'Two',
+			'three' => 'Three',
+		);
+		ob_start();
+		Page::draw(
+			array(),
+			static function () use ( $items, $html ): void {
+				Page::header(
+					array(
+						'title'   => 'A page',
+						'version' => '1.2.3',
+						'logo'    => 'http://example.test/logo.svg',
+					)
+				);
+				Page::tabs(
+					$items,
+					array(
+						'tab' => 'two',
+						'url' => 'http://example.test/',
+					)
+				);
+				Page::steps( $items, array( 'step' => 'two' ) );
+				Page::list_table( array(), static function (): void {} );
+				Page::section(
+					array(
+						'title'       => 'A section',
+						'description' => 'About it',
+					),
+					static function () use ( $html ): void {
+						echo $html;
+					}
+				);
+				foreach ( array( 'success', 'info', 'warning', 'error' ) as $status ) {
+					Page::notice( $status, 'Words' );
+					Page::notice( $status, 'Words', array( 'dismissible' => true ) );
+					Page::badge( $status, 'Words' );
+				}
+				Page::status_table(
+					array(
+						array(
+							'status' => 'success',
+							'label'  => 'A row',
+							'value'  => 'A value',
+							'note'   => 'A note',
+						),
+						array(
+							'status' => 'error',
+							'label'  => 'Another',
+							'value'  => 'A value',
+						),
+					)
+				);
+				echo Page::get_row_actions(
+					array(
+						array(
+							'label' => 'Edit',
+							'url'   => '#edit',
+						),
+						array(
+							'label'       => 'Trash',
+							'url'         => '#trash',
+							'destructive' => true,
+						),
+					)
+				);
+			}
+		);
+		return new Form( (string) ob_get_clean(), 'moodring' );
+	}
+
+	/**
+	 * A class without its modifier: the block or the element it belongs to.
+	 *
+	 * @param string $name The class.
+	 */
+	private static function unmodified( string $name ): string {
+		return explode( '--', $name )[0];
+	}
+
+	/**
+	 * A link for every way the compiled stylesheet draws one of Mood Ring's classes on a link: the
+	 * markup a component's selector matches, with a link as its subject. Found in dist/, so a class a
+	 * later component adds is here with no change to a test.
+	 *
+	 * A stylesheet does not say which element a class is on. So a class is a link's when its rules set
+	 * a line under words, which every link needs and no other part takes; or when a helper prints it on
+	 * a link; or when no helper prints it at all, since nothing then shows that it is not one. What is
+	 * left is a class the helpers print, and only on other elements. A new class is so read as a link's
+	 * until a helper's markup shows otherwise.
+	 *
+	 * @return array<string, string> The markup, by the selector with no state or pseudo-element.
+	 */
+	private static function links_the_stylesheet_draws(): array {
+		$printed = array();
+		foreach ( self::drawn_by_helpers()->elements() as $element ) {
+			foreach ( Screen::classes( $element ) as $class ) {
+				$printed[ self::unmodified( $class ) ][ $element->tagName ] = true;
+			}
+		}
+		$chains = array();
+		$lined  = array();
+		foreach ( Screen::sheet( 'alone', Screen::SMALL )->rules as $rule ) {
+			$sets = array_filter( $rule['declarations'], static fn ( array $d ): bool => str_starts_with( $d[0], 'text-decoration' ) );
+			foreach ( $rule['selectors'] as $selector ) {
+				if ( str_starts_with( $selector, '.moodring .moodring-list-table ' ) ) {
+					continue;
+				}
+				$steps = Stylesheet::parse_selector( $selector );
+				if ( '::' === $steps[ count( $steps ) - 1 ]['combinator'] ) {
+					array_pop( $steps );
+				}
+				$steps   = array_slice( $steps, 1 );
+				$subject = array() === $steps ? array() : array_values( array_filter( $steps[ count( $steps ) - 1 ]['compound']['classes'], static fn ( string $name ): bool => str_starts_with( $name, 'moodring-' ) ) );
+				if ( array() === $subject ) {
+					continue;
+				}
+				$key = '';
+				foreach ( $steps as $step ) {
+					$key .= ( '' === $key ? '' : $step['combinator'] ) . '.' . implode( '.', $step['compound']['classes'] );
+					foreach ( $step['compound']['attrs'] as [ $name, $value ] ) {
+						$key .= "[$name=$value]";
+					}
+				}
+				$chains[ $key ] = array( $steps, $subject );
+				foreach ( array() === $sets ? array() : $subject as $class ) {
+					$lined[ self::unmodified( $class ) ] = true;
+				}
+			}
+		}
+		$out = array();
+		foreach ( $chains as $key => [ $steps, $subject ] ) {
+			$on_a_link = array_filter(
+				$subject,
+				static function ( string $name ) use ( $printed, $lined ): bool {
+					$name = self::unmodified( $name );
+					return isset( $lined[ $name ] ) || ! isset( $printed[ $name ] ) || isset( $printed[ $name ]['a'] );
+				}
+			);
+			if ( array() === $on_a_link ) {
+				continue;
+			}
+			$html = '';
+			$open = '';
+			foreach ( $steps as $index => $step ) {
+				$classes = $step['compound']['classes'];
+				foreach ( $classes as $class ) {
+					$classes[] = self::unmodified( $class );
+				}
+				$attrs = ' class="' . implode( ' ', array_unique( $classes ) ) . '"';
+				foreach ( $step['compound']['attrs'] as [ $name, $value ] ) {
+					$attrs .= " $name=\"$value\"";
+				}
+				if ( count( $steps ) - 1 === $index ) {
+					$html .= "<a href=\"#go\" data-read$attrs>Go</a>";
+				} elseif ( in_array( $steps[ $index + 1 ]['combinator'], array( '+', '~' ), true ) ) {
+					$html .= "<span$attrs></span>";
+				} else {
+					$html .= "<div$attrs>";
+					$open .= '</div>';
+				}
+			}
+			$out[ $key ] = $html . $open;
+		}
+		return $out;
+	}
+
+	/**
+	 * The first row of the table, with some markup added at the end of every cell but the check column.
+	 *
+	 * @param string $version The version.
+	 * @param string $html    The markup.
+	 */
+	private static function with_in_cells( string $version, string $html ): Form {
+		$table  = array_values( Screen::markup( $version ) )[0];
+		$filled = (string) preg_replace_callback(
+			'#<tbody id="the-list".*?</tbody>#s',
+			static fn ( array $m ): string => (string) preg_replace(
+				'#(</t[dh]>)#',
+				strtr(
+					$html,
+					array(
+						'\\' => '\\\\',
+						'$'  => '\\$',
+					)
+				) . '$1',
+				$m[0]
+			),
+			$table
+		);
+		return new Form( '<div class="moodring-list-table">' . $filled . '</div>', 'moodring' );
+	}
+
+	/**
+	 * The skin recolors nothing a Mood Ring component draws on a link in a cell: every link the compiled
+	 * stylesheet draws has the same value for every property Mood Ring gives it in a cell as outside it,
+	 * in every state, in every scheme and with none, and wp-admin's rules change none. The classes are
+	 * found in dist/, so one that a later component puts on a link is held with no change here (issue
+	 * 6, "Settled after the tests", 2, and "Answers after the build", 3).
+	 *
+	 * @dataProvider screens
+	 *
+	 * @param string $version The version.
+	 * @param string $side    The side of 782px.
+	 */
+	public function test_every_link_mood_ring_draws_keeps_its_own_look_in_a_cell( string $version, string $side ): void {
+		$links = self::links_the_stylesheet_draws();
+		$found = implode( ' ', array_keys( $links ) );
+		foreach ( array( 'moodring-button', 'moodring-button--destructive', 'moodring-tabs__link.is-current', 'moodring-row-actions__link--destructive' ) as $known ) {
+			$this->assertStringContainsString( ".$known", $found, 'The reader finds what is on a link today.' );
+		}
+		$this->assertStringNotContainsString( 'moodring-badge', $found, 'And leaves what a helper prints on other elements.' );
+		$alone = Screen::sheet( 'alone', $side );
+		$body  = Screen::sheet( $version, $side );
+		foreach ( $links as $name => $html ) {
+			$outside = ( new Form( $html, 'moodring' ) )->all( '//a[@data-read]' )[0];
+			$cells   = self::with_in_cells( $version, $html )->all( '//tbody/tr[1]//a[@data-read]' );
+			$this->assertGreaterThan( 3, count( $cells ) );
+			foreach ( self::schemes() as $scheme ) {
+				$scope = Screen::scope( $scheme );
+				foreach ( null === $scheme ? $cells : array( $cells[1] ) as $link ) {
+					foreach ( Screen::STATES as $state => $states ) {
+						$this->assert_drawn_the_same( $alone, Screen::path( $outside, $scope, null, $states ), Screen::path( $link, $scope, null, $states ), $body, "$name, $state, " . ( $scheme ?? 'no scheme' ) );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * A tab in a cell, as Page::tabs() prints it, keeps its own colors: its words are the dark text and
+	 * not the lead a product's link takes there, in every state, on the current tab and on another, in
+	 * every scheme, alone and beside wp-admin's rules. The line under the current tab stays the lead's
+	 * fill (issue 6, "Settled after the tests", 2, and the fourth kind it accepts).
+	 *
+	 * @dataProvider screens
+	 *
+	 * @param string $version The version.
+	 * @param string $side    The side of 782px.
+	 */
+	public function test_a_tab_in_a_cell_keeps_its_own_colors( string $version, string $side ): void {
+		$html = '';
+		foreach ( self::drawn_by_helpers()->all( '//nav' ) as $nav ) {
+			$html .= (string) $nav->ownerDocument?->saveHTML( $nav );
+		}
+		$out   = new Form( $html, 'moodring' );
+		$in    = self::with_in_cells( $version, $html );
+		$dark  = strtolower( (string) self::tokens( 'palette' )['text']['dark'] );
+		$title = $in->all( '//tbody/tr[1]//a[@class="row-title"]' )[0];
+		foreach ( array(
+			'the current tab' => array( '//a[@aria-current="page"]', 1 ),
+			'another tab'     => array( '//a[not(@aria-current)]', 2 ),
+		) as $which => [ $query, $count ] ) {
+			$outside = $out->all( $query );
+			$this->assertCount( $count, $outside );
+			$link = $in->all( '//tbody/tr[1]//nav' . $query )[0];
+			foreach ( self::schemes() as $scheme ) {
+				$scope = Screen::scope( $scheme );
+				foreach ( Screen::STATES as $state => $states ) {
+					$ours = Screen::path( $outside[0], $scope, null, $states );
+					$its  = Screen::path( $link, $scope, null, $states );
+					$what = "$which, $state, " . ( $scheme ?? 'no scheme' );
+					$this->assert_drawn_the_same( Screen::sheet( 'alone', $side ), $ours, $its, Screen::sheet( $version, $side ), $what );
+					foreach ( self::sheets( $version, $side ) as $sheet => $css ) {
+						$this->assertSame( $dark, $css->value( $its, 'color' ), "$what, $sheet: its words." );
+						$this->assertNotSame( $dark, $css->value( Screen::path( $title, $scope, null, $states ), 'color' ), 'A product\'s link beside it takes the lead.' );
+						$ratio = self::contrast( self::rgba( $dark ), self::behind( $css, $its ) );
+						$this->assertGreaterThanOrEqual( 4.5, $ratio, sprintf( '%s, %s: %.2f:1.', $what, $sheet, $ratio ) );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * The skin changes nothing any helper draws in a cell: every element of every helper has the same
+	 * value for every property Mood Ring gives it in a cell as outside it, and those a person can press
+	 * in every state. Read alone, because what wp-admin's own rules do to a paragraph or a control in a
+	 * cell is not the skin's (issue 6, "Settled after the tests", 2).
+	 *
+	 * Inside a status table only the colors are held: the words, and what they sit on. It is a table in
+	 * a table's cell, so the skin's rules for WordPress's rows and cells reach its own too, and give them
+	 * another padding and weight. The rule says "recolors", and no issue asks for a table in a cell.
+	 *
+	 * @dataProvider screens
+	 *
+	 * @param string $version The version.
+	 * @param string $side    The side of 782px.
+	 */
+	public function test_the_skin_changes_nothing_a_helper_draws_in_a_cell( string $version, string $side ): void {
+		$alone   = Screen::sheet( 'alone', $side );
+		$drawn   = self::drawn_by_helpers();
+		$outside = $drawn->elements();
+		$cell    = self::with_in_cells( $version, '<div class="test-here">' . $drawn->html . '</div>' );
+		$inside  = $cell->all( '(//tbody/tr[1]//div[@class="test-here"])[2]//*' );
+		$this->assertSame( count( $outside ), count( $inside ) );
+		$scope = Screen::scope( 'method' );
+		$read  = 0;
+		foreach ( $outside as $at => $element ) {
+			$this->assertSame( $element->getAttribute( 'class' ), $inside[ $at ]->getAttribute( 'class' ) );
+			foreach ( in_array( $element->tagName, array( 'a', 'button', 'input', 'select', 'textarea' ), true ) ? Screen::STATES : array( 'at rest' => array() ) as $state => $states ) {
+				$ours = Screen::path( $element, $scope, null, $states );
+				if ( 1 === preg_match( '/moodring-status-table__/', $element->getAttribute( 'class' ) ) || 'tr' === $element->tagName ) {
+					$its = Screen::path( $inside[ $at ], $scope, null, $states );
+					$this->assertSame( $alone->inherited_value( $ours, 'color' ), $alone->inherited_value( $its, 'color' ), "{$element->tagName}.{$element->getAttribute( 'class' )}: its words." );
+					$this->assertSame( self::behind( $alone, $ours ), self::behind( $alone, $its ), "{$element->tagName}.{$element->getAttribute( 'class' )}: what they sit on." );
+					continue;
+				}
+				if ( array() === $alone->matching_rules( $ours ) ) {
+					$this->assertSame( array(), $alone->matching_rules( Screen::path( $inside[ $at ], $scope, null, $states ) ), "{$element->tagName}, $state: a plain element the skin does not reach." );
+					continue;
+				}
+				$this->assert_drawn_the_same( $alone, $ours, Screen::path( $inside[ $at ], $scope, null, $states ), null, "{$element->tagName}.{$element->getAttribute( 'class' )}, $state" );
+				++$read;
+			}
+		}
+		$this->assertGreaterThan( 200, $read );
+	}
+
 	// Row actions.
 
 	/**

@@ -382,13 +382,15 @@ final class ListTableScreen {
 	 * and states, or of one element name and states. One of Mood Ring's own classes after the wrapper
 	 * is a component's selector and not the adapter's, and is held to the rule for those.
 	 *
-	 * Four forms in dist/ are neither, and each is allowed in its one place and nowhere else. The pull
-	 * request names them:
+	 * Four forms in dist/ are neither. Each is one kind that "Settled after the tests" on issue 6
+	 * accepts, and is allowed in its one place and nowhere else:
 	 * - .search-box [type=search], since WordPress prints the search field with no class;
 	 * - .sorted.asc :focus, and .desc, before an arrow, for the header's link, which has no class;
 	 * - .subsubsub a.current, which names an element beside its class;
-	 * - .wp-list-table .moodring-row-actions__link, which keeps a row action's own color in a cell
-	 *   (issue 6, "Answers after the build", 3).
+	 * - .wp-list-table before one of Mood Ring's own classes that a link carries, so that the skin
+	 *   leaves that part alone: a row action, the button, or a tab, alone or in one of a link's states.
+	 *   "Settled: a long row action label in a table with no fixed layout" names the last two. That
+	 *   such a rule does leave the part alone is for ListTableStylesTest to hold.
 	 *
 	 * @param string $selector One complex selector.
 	 */
@@ -409,7 +411,7 @@ final class ListTableScreen {
 			return 'it matches nothing inside the wrapper';
 		}
 		$inside = substr( $selector, strlen( '.moodring .moodring-list-table ' ) );
-		if ( 1 === preg_match( '/^(?:\.search-box \[type=search\](?:\[aria-invalid=true\]|:[a-z-]+)?|\.sorted\.(?:asc|desc) :focus \.(?:asc|desc)::before|\.subsubsub a\.current|\.wp-list-table \.moodring-row-actions__link(?::[a-z-]+)?)$/D', $inside ) ) {
+		if ( 1 === preg_match( '/^(?:\.search-box \[type=search\](?:\[aria-invalid=true\]|:[a-z-]+)?|\.sorted\.(?:asc|desc) :focus \.(?:asc|desc)::before|\.subsubsub a\.current|\.wp-list-table \.moodring-(?:row-actions__link|button|tabs__link)(?::(?:hover|focus|focus-visible|active))?)$/D', $inside ) ) {
 			return null;
 		}
 		foreach ( $steps as $step ) {

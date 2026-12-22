@@ -1061,6 +1061,10 @@ final class ComponentsTest extends TestCase {
 			'.moodring .moodring-list-table .search-box [type=search]:focus',
 			'.moodring .moodring-list-table .subsubsub a.current',
 			'.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link:hover',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button:hover',
+			'.moodring .moodring-list-table .wp-list-table .moodring-tabs__link',
+			'.moodring .moodring-list-table .wp-list-table .moodring-tabs__link:focus',
 		) as $adapters ) {
 			$this->assertTrue( self::is_the_list_table_adapters( $adapters ), "\"$adapters\" is the adapter's." );
 			$this->assertNotNull( self::selector_refusal( $adapters ), "\"$adapters\" is one only the adapter may use." );
@@ -1080,6 +1084,24 @@ final class ComponentsTest extends TestCase {
 			'.moodring .moodring-list-table .wp-list-table .moodring-badge' => 'a helper\'s part beside a WordPress class',
 			'.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link--destructive' => 'another part of the row actions',
 			'.moodring .moodring-list-table .moodring-row-actions__link' => 'a row action outside the table',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button--primary' => 'one kind of button',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button.moodring-button--primary' => 'a button with its kind',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button-group' => 'another class that starts as the button\'s does',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button:hover:focus' => 'a button in two states',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button:disabled' => 'a state no link has',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button[aria-disabled=true]' => 'a button with an attribute',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button::before' => 'a mark on a button',
+			'.moodring .moodring-list-table .wp-list-table .moodring-button a' => 'something inside a button',
+			'.moodring .moodring-list-table .wp-list-table a.moodring-button' => 'an element beside the button\'s class',
+			'.moodring .moodring-list-table .wp-list-table > .moodring-button' => 'a button by another combinator',
+			'.moodring .moodring-list-table .wp-list-table tbody .moodring-button' => 'a button by a longer path',
+			'.moodring .moodring-list-table .wp-list-table:hover .moodring-button' => 'a button in a hovered table',
+			'.moodring .moodring-list-table .tablenav .moodring-button' => 'a button in the bars',
+			'.moodring .moodring-list-table .wp-list-table .moodring-tabs' => 'the tabs, which are no link',
+			'.moodring .moodring-list-table .wp-list-table .moodring-tabs__item' => 'a tab\'s item, which is no link',
+			'.moodring .moodring-list-table .wp-list-table .moodring-tabs__link.is-current' => 'the current tab',
+			'.moodring .moodring-list-table .wp-list-table .moodring-input' => 'a control',
+			'.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link:checked' => 'a row action in a state no link has',
 			'.moodring .moodring-list-table .wp-list-table .acme-price' => 'a product\'s class',
 			'.moodring .moodring-list-table .wrap a'       => 'a WordPress class no list table prints',
 			'.moodring .moodring-list-table #the-list a'   => 'an ID',
@@ -3473,15 +3495,21 @@ final class ComponentsTest extends TestCase {
 	 *
 	 * Left out: overflow that hides or scrolls, and a size that is neither 0 nor a percentage.
 	 *
-	 * @param Stylesheet $css     The stylesheet.
-	 * @param DOMElement $element The element that holds the words.
-	 * @param array      $scope   The path to the scope.
+	 * @param Stylesheet      $css     The stylesheet.
+	 * @param DOMElement      $element The element that holds the words.
+	 * @param array           $scope   The path to the scope.
 	 * @phpstan-param list<Node> $scope
+	 * @param callable|null   $to   Gives the path to an element, for markup whose nodes path_to() does
+	 *                              not build whole, or null for path_to().
+	 * @phpstan-param (callable(DOMElement): list<Node>)|null $to
+	 * @param DOMElement|null $until The box the words' line is as wide as, which is not read, or null
+	 *                               to read up to the page.
 	 */
-	private static function why_it_stays_as_wide_as_its_longest_word( Stylesheet $css, DOMElement $element, array $scope ): ?string {
+	private static function why_it_stays_as_wide_as_its_longest_word( Stylesheet $css, DOMElement $element, array $scope, ?callable $to = null, ?DOMElement $until = null ): ?string {
+		$to    ??= static fn ( DOMElement $at ): array => self::path_to( $at, $scope );
 		$percent = static fn ( ?string $value ): bool => null !== $value && 1 === preg_match( '/^(\d*\.?\d+)%$/', $value, $m ) && (float) $m[1] <= 100.0;
-		for ( $at = $element; $at instanceof DOMElement && 'body' !== $at->tagName; $at = $at->parentNode ) {
-			$path    = self::path_to( $at, $scope );
+		for ( $at = $element; $at instanceof DOMElement && 'body' !== $at->tagName && $at !== $until; $at = $at->parentNode ) {
+			$path    = $to( $at );
 			$display = $css->value( $path, 'display' ) ?? ( in_array( $at->tagName, array( 'span', 'label', 'a' ), true ) ? 'inline' : 'block' );
 			if ( 'contents' === $display ) {
 				continue;
@@ -3504,7 +3532,7 @@ final class ComponentsTest extends TestCase {
 			$layout = null;
 			$around = array();
 			for ( $parent = $at->parentNode; $parent instanceof DOMElement && 'body' !== $parent->tagName; $parent = $parent->parentNode ) {
-				$around = self::path_to( $parent, $scope );
+				$around = $to( $parent );
 				$layout = $css->value( $around, 'display' );
 				if ( 'contents' !== $layout ) {
 					break;
@@ -3610,6 +3638,74 @@ final class ComponentsTest extends TestCase {
 		foreach ( self::sides() as $name => [ $side ] ) {
 			$out[ "a step, $name" ]       = array( $side, 'a step', 3 );
 			$out[ "a row action, $name" ] = array( $side, 'a row action', 2 );
+		}
+		return $out;
+	}
+
+	/**
+	 * A text button's words in a cell break as a row action's do there: when they are longer than their
+	 * whole line, and at no other time. It is every combination of WordPress's classes that is drawn as
+	 * text, on a link and on a button element, beside the row actions of the same row, in every state,
+	 * alone and beside the rules of wp-admin that reach a list table, on both sides of 782px. The two
+	 * are the same box too, so neither can lose what makes a word break without the other. Read up to the
+	 * cell, whose width a table with WordPress's fixed class decides, and not what it holds: in a table
+	 * without it a long word widens the column (issue 6, "Settled after the tests", 1, and "Settled: a
+	 * long row action label in a table with no fixed layout". Pull request 49, "Buttons in a cell".
+	 * Decision 33. AGENTS.md rules 14 and 15).
+	 *
+	 * @dataProvider words_in_a_cell
+	 *
+	 * @param string $classes WordPress's classes, or the row actions'.
+	 */
+	public function test_a_text_buttons_words_in_a_cell_break_as_a_row_actions_do( string $classes ): void {
+		$scope = ListTableScreen::scope( null );
+		$wrong = array();
+		$read  = 0;
+		foreach ( ListTableScreen::VERSIONS as $version ) {
+			$form   = ListTableScreen::table( $version );
+			$action = $form->all( '//tbody/tr[1]//a[@class="moodring-row-actions__link"]' )[0];
+			$words  = 'row actions' === $classes ? $form->all( '//tbody/tr[1]//a[contains(@class, "moodring-row-actions__link")]' ) : $form->all( '//tbody/tr[1]/td[contains(@class, "column-actions")]/*[@class="' . $classes . '"]' );
+			$this->assertCount( 2, $words, 'Two row actions, or a link and a button element.' );
+			foreach ( array( ListTableScreen::SMALL, ListTableScreen::WIDE ) as $side ) {
+				foreach ( array( 'alone', $version ) as $beside ) {
+					$css = ListTableScreen::sheet( $beside, $side );
+					foreach ( $words as $element ) {
+						$cell = $element->parentNode;
+						while ( $cell instanceof DOMElement && ! in_array( $cell->tagName, array( 'td', 'th' ), true ) ) {
+							$cell = $cell->parentNode;
+						}
+						$this->assertInstanceOf( DOMElement::class, $cell );
+						foreach ( ListTableScreen::STATES as $states ) {
+							$to   = static fn ( DOMElement $at ): array => ListTableScreen::path( $at, $scope, $element, $states );
+							$what = "{$element->tagName}, $beside" . ( 'alone' === $beside ? '' : ", $side" );
+							$why  = self::why_words_break_wrongly( $css, $to( $element ) ) ?? self::why_it_stays_as_wide_as_its_longest_word( $css, $element, $scope, $to, $cell );
+							if ( null !== $why ) {
+								$wrong[ $what ] = $why;
+							}
+							foreach ( array( array( 'display' ), array( 'max-inline-size', 'max-width' ), array( 'inline-size', 'width' ), array( 'overflow-wrap', 'word-wrap' ), array( 'align-content' ) ) as $names ) {
+								$this->assertSame( self::winning( $css, ListTableScreen::path( $action, $scope, null, $states ), $names ), self::winning( $css, $to( $element ), $names ), "$what: {$names[0]}, as a row action's." );
+							}
+							++$read;
+						}
+					}
+				}
+			}
+		}
+		$this->assertSame( array(), $wrong, "The words of $classes in a cell do not break when they are longer than their line." );
+		$this->assertSame( 2 * 2 * 2 * 2 * count( ListTableScreen::STATES ), $read );
+	}
+
+	/**
+	 * The row actions, and each combination of WordPress's classes that is drawn as text in a cell.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function words_in_a_cell(): array {
+		$out = array( 'row actions' => array( 'row actions' ) );
+		foreach ( ListTableScreen::BUTTONS as $classes => $drawn ) {
+			if ( str_ends_with( $drawn, 'text' ) ) {
+				$out[ $classes ] = array( $classes );
+			}
 		}
 		return $out;
 	}
