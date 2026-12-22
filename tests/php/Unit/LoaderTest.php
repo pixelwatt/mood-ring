@@ -3962,6 +3962,96 @@ final class LoaderTest extends TestCase {
 	}
 
 	/**
+	 * Characters that between them hold every byte from 128 to 255 that UTF-8 can hold, but 0xF1 and
+	 * 0xF2: those begin only characters Unicode has not assigned, and macOS makes no such name. The
+	 * bytes no UTF-8 holds are 0xC0, 0xC1 and 0xF5 to 0xFF. A scenario is JSON and cannot carry one of
+	 * those, or any name that is not valid UTF-8, and macOS makes no such name either: #8 carries them.
+	 *
+	 * @return array<string, string> Each character, keyed by its bytes in hexadecimal.
+	 */
+	private static function characters_above_127(): array {
+		$characters = array( "\xE0\xA4\x85", "\xF0\x9F\x98\x80", "\xF3\xB0\x80\x80", "\xF4\x80\x80\x80" );
+		for ( $last = 0x80; $last <= 0xBF; $last++ ) {
+			$characters[] = "\xC2" . chr( $last );
+		}
+		for ( $first = 0xC3; $first <= 0xDF; $first++ ) {
+			$characters[] = chr( $first ) . "\xA9";
+		}
+		for ( $first = 0xE1; $first <= 0xEF; $first++ ) {
+			$characters[] = chr( $first ) . "\x80\x80";
+		}
+		return array_combine( array_map( 'bin2hex', $characters ), $characters );
+	}
+
+	/**
+	 * Written as what is allowed: a NUL is the only byte a folder is refused for. A sound copy is
+	 * chosen over an older one, and nothing is reported, when its folder's path holds any byte from 1
+	 * to 127 but a slash before its end, a control byte included, or a byte above 127 anywhere, its end
+	 * included. Each byte is in the folder's own name and in the name of the folder around it. See
+	 * characters_above_127() for the few bytes it leaves out (#31, "Settled after the review of #45".
+	 * Review of #45, follow-up 1. Spec, How it loads, step 3: "the highest version").
+	 */
+	public function test_a_sound_copy_loads_from_a_folder_whose_path_holds_any_byte_but_a_nul(): void {
+		$older = $this->copy( 'older', '1.1.0' );
+		$newer = $this->copy( 'newer', '1.9.0' );
+		$bytes = self::bytes_but( "\0", '/' );
+		$this->assertCount( 126, $bytes );
+		$above = self::characters_above_127();
+		$this->assertCount( 113, array_unique( str_split( implode( '', $above ) ) ), 'Every byte above 127 that a name may hold here.' );
+
+		$names = array( 'the name café' => array( "caf\xC3\xA9", 'mood-ring' ) );
+		foreach ( $bytes as $i => $byte ) {
+			$names[ 'byte ' . $i ] = array( 'in' . $byte . 'side', $byte . 'mood' . $byte . 'ring' );
+		}
+		foreach ( $above as $hex => $character ) {
+			$names[ 'bytes ' . $hex ] = array( 'in' . $character . 'side', $character . 'mood' . $character . 'ring' . $character );
+		}
+
+		$around = (string) realpath( self::$sandbox ) . '/around';
+		foreach ( $names as $what => [ $parent, $name ] ) {
+			$folder = $around . '/' . $parent . '/' . $name;
+			mkdir( $around . '/' . $parent, 0777, true );
+			rename( $newer['folder'], $folder );
+			$this->assertFileExists( $folder . '/src/boot.php', $what );
+			$given  = array( 'folder' => $folder ) + $newer;
+			$result = $this->request(
+				array(
+					'copies'   => array( self::placed( $older, 'plugin' ), self::placed( $given, 'theme' ) ),
+					'products' => array( self::product() ),
+					'screen'   => self::MARKED,
+				)
+			);
+			rename( $folder, $newer['folder'] );
+			self::remove( $around );
+
+			$this->assertSame( array(), $result['reports'], $what . ': nothing is reported.' );
+			$this->assertSame( array( array( 'mood-ring-1', $newer['address'] . '/dist/mood-ring.css', '1.9.0' ) ), $result['registered'], $what . ': the copy is chosen.' );
+			$this->assertRan( $result, $given );
+			$this->assertSame( array( 0 ), $result['drew'], $what . ': the product draws.' );
+		}
+	}
+
+	/**
+	 * Asserts which is_file() and is_readable() a request had: PHP's own, or the two that throw for a
+	 * NUL as PHP 8.6's do. Without this, a request that ran without the stand-in would look the same
+	 * (review of #45, follow-up 3).
+	 *
+	 * @param array<string, mixed> $result     What happened.
+	 * @param bool                 $nul_throws Whether the stand-in must have been in force.
+	 */
+	private function assertStandInForce( array $result, bool $nul_throws ): void {
+		$from = $nul_throws ? realpath( dirname( __DIR__ ) . '/Loader/nul-throws.php' ) : null;
+		$this->assertSame(
+			array(
+				'is_file'     => $from,
+				'is_readable' => $from,
+			),
+			$result['asks'],
+			$nul_throws ? 'The request ran with the stand-in for PHP 8.6.' : 'The request ran with PHP\'s own functions.'
+		);
+	}
+
+	/**
 	 * How is_file() and is_readable() treat a NUL.
 	 *
 	 * @return array<string, array{0: bool}>
@@ -3978,8 +4068,9 @@ final class LoaderTest extends TestCase {
 	 * its start, before each of its characters, at its end, twice, and alone. The copy is ignored and
 	 * reported as lacking its files, at the choice, under the folder as given less its slashes. It is
 	 * not a bad argument. The folder without the NUL holds a sound newer copy that nobody announced,
-	 * so a NUL that is dropped, or that cuts the name short, would load it (#31, "Settled after the
-	 * tests", and To test, item 7. Decision 29).
+	 * so a NUL that is dropped, or that cuts the name short, would load it. Each request shows which
+	 * is_file() and is_readable() it had (#31, "Settled after the tests", and To test, item 7. Decision
+	 * 29. Review of #45, follow-up 3).
 	 *
 	 * @dataProvider nul_answers
 	 *
@@ -4028,6 +4119,7 @@ final class LoaderTest extends TestCase {
 		) as $when => $position ) {
 			$sound  = array( self::placed( $older, $position ) );
 			$beside = $this->request( array( 'copies' => 'plugin' === $position ? array_merge( $sound, $copies ) : array_merge( $copies, $sound ) ) + $site, $nul_throws );
+			$this->assertStandInForce( $beside, $nul_throws );
 			$this->assertNewerRan( $beside, $older, $newer );
 			$this->assertSame( array( 0 ), $beside['drew'], 'The product draws.' );
 			$this->assertMissing( $beside, array_values( $given ), 'announced ' . $when . ' a sound older copy' );
@@ -4036,6 +4128,7 @@ final class LoaderTest extends TestCase {
 		// Each alone on a site, for the first ten shapes: nothing loads, and the request goes on.
 		foreach ( array_slice( $copies, 0, 10 ) as $copy ) {
 			$alone = $this->request( array( 'copies' => array( $copy ) ) + $site, $nul_throws );
+			$this->assertStandInForce( $alone, $nul_throws );
 			$this->assertNothingLoaded( $alone );
 			$this->assertSame( 1, $alone['did']['admin_head'] ?? 0, 'The request goes on.' );
 			$this->assertMissing( $alone, array( $given[ $copy['folder'] ] ), 'alone, as ' . json_encode( $copy['folder'] ) );

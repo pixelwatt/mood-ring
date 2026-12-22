@@ -6,7 +6,8 @@
  *
  * LoaderTest has PHP run this file before tests/php/Loader/site.php, with the two functions disabled,
  * which lets a script define them. LoaderTest::NUL_THROWS holds the settings, and a test of its own
- * shows that with them the two do throw. For any other name each answers as PHP's own does, through
+ * shows that with them the two do throw. Each request says under "asks" which file defined the two, so
+ * a test can see that this one was in force. For any other name each answers as PHP's own does, through
  * SplFileInfo. It leaves out every other function that reads a file: PHP's own run for those, and on
  * PHP 8.1 to 8.5 some of them still answer false for a NUL, as file_exists() does. Only a run on
  * PHP 8.6, which CI makes, shows what those do there.

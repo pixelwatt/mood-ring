@@ -45,6 +45,10 @@
  * What did_action() answers for each of those hooks, once they have fired, is recorded under
  * "counted", so that a test can see the count the entry file is given and not only the one kept.
  *
+ * The file that defined is_file() and the one that defined is_readable() are recorded under "asks",
+ * each null when the function is PHP's own. So a test that runs a request with the stand-in for
+ * PHP 8.6's two (tests/php/Loader/nul-throws.php) can see that it was in force.
+ *
  * @package MoodRing
  */
 
@@ -365,6 +369,11 @@ register_shutdown_function(
 		if ( class_exists( 'MoodRing\\V1\\Screens', false ) && null !== $site['screen'] ) {
 			$schemes = MoodRing\V1\Screens::schemes( (string) $site['screen'] );
 		}
+		$asks = array();
+		foreach ( array( 'is_file', 'is_readable' ) as $name ) {
+			$from          = ( new ReflectionFunction( $name ) )->getFileName();
+			$asks[ $name ] = false === $from ? null : $from;
+		}
 		echo json_encode(
 			array(
 				'included'   => get_included_files(),
@@ -382,6 +391,7 @@ register_shutdown_function(
 				'escaped'    => $site['escaped'],
 				'schemes'    => $schemes,
 				'counted'    => $site['counted'],
+				'asks'       => $asks,
 			)
 		);
 	}
