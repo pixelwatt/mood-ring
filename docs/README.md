@@ -39,10 +39,11 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 
 | Job | What it runs |
 | --- | --- |
-| Styles | `npm run check`: Stylelint, then the Sass build, which `scripts/build.mjs` runs on the token files. Then it fails if `dist/` differs from what that build made. Then `composer test`, with the tests that need Node required, and `composer suite` |
+| Styles | On the newest Node 22, the newest Node 24 and Node 24.11.1: `npm run check`: Stylelint, then the Sass build, which `scripts/build.mjs` runs on the token files. Then it fails if `dist/` differs from what that build made. Then `composer test`, with the tests that need Node required, and `composer suite` |
 | Coding standards and static analysis | `composer lint` and `composer analyse` on PHP 8.1 |
 | Entry file | On PHP 7.4 and 8.0, the versions below the 8.1 floor: `php -l mood-ring.php`, the one file a site below PHP 8.1 reads, and `php tests/php/Loader/old-php.php`, which fails if that file does anything there. That check runs twice, without `WP_SANDBOX_SCRAPING` and, with the argument `sandbox`, with it |
 | Unit tests | `composer test` and then `composer suite`, on every PHP version from 8.1 to 8.6. The second reads the log the first wrote, and fails when a test file, a test method or a data set in `tests/php/Unit` did not run, when nothing did, or when a test failed or raised an error, so that a `test` script that swallows the exit code does not pass. A job that runs `composer test` runs `composer suite` after it |
+| Release scripts | On the newest Node 22 and the newest Node 24: builds the zip a release of the commit would carry, in a scratch repository, and holds the copy and the unzipped zip to their manifest |
 | CI passed | Passes only when every job above succeeded. A new job must be added to its `needs` list |
 
 ## Branch rules

@@ -48,7 +48,7 @@ A release is made from a tag. A tag is `v` and a version the loader accepts, suc
 
 A release holds `mood-ring.php`, `src/`, `dist/`, `scss/`, `tokens/` and `LICENSE`, and the `MANIFEST.sha256` that lists them. It holds no Composer file, and no product loads Mood Ring through Composer: a copy's `src/boot.php` registers its own autoloader.
 
-A product takes a copy with Node 20 or newer and git, from a checkout of this repository that is a clean copy of the tag: `HEAD` is the tagged commit and `git status` shows nothing. Untracked files count, even where git's configuration hides them from `git status`. Files that git ignores do not.
+A product takes a copy with Node 22 or newer and git, from a checkout of this repository that is a clean copy of the tag: `HEAD` is the tagged commit and `git status` shows nothing. Untracked files count, even where git's configuration hides them from `git status`. Files that git ignores do not.
 
 ```sh
 node ../mood-ring/scripts/copy-release.mjs v1.4.0 mood-ring   # write the copy into ./mood-ring
