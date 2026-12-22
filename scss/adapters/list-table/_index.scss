@@ -133,6 +133,29 @@
 		}
 	}
 
+	// Mood Ring's own button on a link, and a tab, keep their own colors in the same way: the skin
+	// recolors nothing that a helper or a Mood Ring component draws in a cell (settled on issue 6,
+	// "Settled after the tests", 2). The button's color is the token its own rules set in each
+	// state; a tab's words are dark in every state. At 0,4,0, and 0,5,0 on hover and focus, over
+	// the body's links above (0,3,2 and 0,4,2).
+	.wp-list-table .moodring-button {
+		color: var(--moodring-on-button-fill);
+
+		&:focus,
+		&:hover {
+			color: var(--moodring-on-button-fill);
+		}
+	}
+
+	.wp-list-table .moodring-tabs__link {
+		color: var(--moodring-on-surface);
+
+		&:focus,
+		&:hover {
+			color: var(--moodring-on-surface);
+		}
+	}
+
 	// A link or a button in the body that carries WordPress's button classes comes in two forms
 	// (settled on issue 6, "Answers to the two questions", 1, and "Answer: button-link and
 	// button-link-delete in a cell"). With button, button-primary or button-secondary it is Mood
@@ -163,7 +186,6 @@
 	.wp-list-table tbody .button-link,
 	.wp-list-table tbody .button-link-delete {
 		appearance: none;
-		justify-content: flex-start;
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -204,6 +226,13 @@
 			"link": ".wp-list-table tbody .button-link",
 		)
 	);
+
+	// The text form is no wider than its line, so its words break. A whole button that carries
+	// button-link or button-link-delete as well is not the text form, and has no such limit. (The
+	// button's own rule takes back the text form's align-content.)
+	.wp-list-table tbody .button {
+		max-inline-size: none;
+	}
 
 	// The column headers' words are bold. Every header cell carries manage-column.
 	.wp-list-table .manage-column {

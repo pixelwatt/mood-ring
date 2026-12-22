@@ -33,6 +33,7 @@ $-selectors: (
 		@include -colors(--moodring-surface, --moodring-lead-600, --moodring-lead-600);
 		appearance: none;
 		display: inline-flex;
+		align-content: normal;
 		align-items: center;
 		justify-content: center;
 		gap: var(--moodring-space-2);

@@ -28,13 +28,19 @@ $-selectors: (
 	// skinned list table's cell the surface is the cell's own. wp-admin colors a link and takes its
 	// underline away in a list table, and colors it and gives it a shadow on hover and focus, at
 	// 0,1,1: each state sets them again here.
+	// The link is an inline block and not a flex box: bare words in a flex box are an item as wide
+	// as their longest word, which no overflow-wrap breaks. As a block no wider than its line, it
+	// breaks a word that is longer than the line, and only such a word (decision 33). Its words
+	// stay in the middle of its 24 pixels; a browser that does not know align-content on a block
+	// puts them at the top.
 	#{map.get($s, "link")} {
 		--moodring-row-action: var(--moodring-surface);
 		--moodring-on-row-action: var(--moodring-lead-600);
-		display: inline-flex;
-		align-items: center;
+		display: inline-block;
+		align-content: center;
 		box-sizing: border-box;
 		min-inline-size: var(--moodring-target-min);
+		max-inline-size: 100%;
 		min-block-size: var(--moodring-target-min);
 		background-color: var(--moodring-row-action);
 		box-shadow: none;
