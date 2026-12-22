@@ -10,8 +10,9 @@
  * - A `uses:` step is not run. actions/checkout is stood in for by the scratch checkout, at the tag
  *   or at a branch; setup-node and setup-php by the machine's own Node and PHP. Any other action
  *   fails the test, so that a new one is looked at.
- * - `gh` is a stand-in that records each call, and copies each file it is handed, and creates
- *   nothing. So the draft release itself is never made here, and whether GitHub takes the call is
+ * - `gh` is a stand-in that records each call and the token it has, copies each file it is handed,
+ *   and creates nothing. Without a token it fails, as the real one does in a workflow. What the token
+ *   may do is GitHub's to decide, from the job's `permissions`, which a test reads. So the draft release itself is never made here, and whether GitHub takes the call is
  *   not tested: that needs a pushed tag.
  * - `npm ci` is a stand-in that does nothing, because the scratch checkout links this working
  *   tree's node_modules. Every other npm command is the real one.
@@ -56,6 +57,13 @@ final class WorkflowsTest extends TestCase {
 	private string $calls = '';
 
 	/**
+	 * Each workflow read so far: the files do not change while the tests run.
+	 *
+	 * @var array<string, array<string, mixed>>
+	 */
+	private static array $read = array();
+
+	/**
 	 * Builds a checkout that links this working tree's node_modules, and the stand-ins.
 	 */
 	protected function setUp(): void {
@@ -71,6 +79,7 @@ final class WorkflowsTest extends TestCase {
 		$this->repo    = Scratch::checkout( $this->sandbox . '/repo' );
 		symlink( Scratch::root() . '/node_modules', $this->repo . '/node_modules' );
 		// .gitignore's "node_modules/" matches a folder, and git sees a link as a file.
+		mkdir( $this->repo . '/.git/info' );
 		file_put_contents( $this->repo . '/.git/info/exclude', "/node_modules\n", FILE_APPEND );
 		$this->assertSame( '', Scratch::git( $this->repo, array( 'status', '--porcelain' ) ), 'node_modules is ignored.' );
 		$this->calls = $this->sandbox . '/calls';
@@ -80,7 +89,7 @@ final class WorkflowsTest extends TestCase {
 		$npm = trim( (string) shell_exec( 'command -v npm' ) );
 		file_put_contents(
 			$this->sandbox . '/bin/gh',
-			"#!/bin/sh\nn=\$(ls \"\$MOODRING_CALLS\" | grep -c '^gh-' )\nd=\"\$MOODRING_CALLS/gh-\$n\"\nmkdir \"\$d\" \"\$d/files\"\nprintf '%s\\0' \"\$@\" > \"\$d/args\"\npwd > \"\$d/cwd\"\ni=0\nfor a in \"\$@\"; do i=\$((i+1)); f=\"\${a%%#*}\"; if [ -f \"\$f\" ]; then cp \"\$f\" \"\$d/files/\$i\"; fi; done\nexit 0\n"
+			"#!/bin/sh\nn=\$(ls \"\$MOODRING_CALLS\" | grep -c '^gh-' )\nd=\"\$MOODRING_CALLS/gh-\$n\"\nmkdir \"\$d\" \"\$d/files\"\nprintf '%s\\0' \"\$@\" > \"\$d/args\"\nprintf '%s' \"\${GH_TOKEN:-\$GITHUB_TOKEN}\" > \"\$d/token\"\nif [ ! -s \"\$d/token\" ]; then echo 'gh: set the GH_TOKEN environment variable' >&2; exit 4; fi\npwd > \"\$d/cwd\"\ni=0\nfor a in \"\$@\"; do i=\$((i+1)); f=\"\${a%%#*}\"; if [ -f \"\$f\" ]; then cp \"\$f\" \"\$d/files/\$i\"; fi; done\nexit 0\n"
 		);
 		file_put_contents(
 			$this->sandbox . '/bin/npm',
@@ -104,11 +113,15 @@ final class WorkflowsTest extends TestCase {
 	 * @return array<string, mixed>
 	 */
 	private static function workflow( string $name ): array {
+		if ( isset( self::$read[ $name ] ) ) {
+			return self::$read[ $name ];
+		}
 		$script = 'const y = require(process.argv[1] + "/node_modules/js-yaml"); process.stdout.write(JSON.stringify(y.load(require("fs").readFileSync(process.argv[2], "utf8"))));';
 		$result = Scratch::run( array( 'node', '-e', $script, Scratch::root(), Scratch::root() . '/.github/workflows/' . $name ), Scratch::root() );
 		self::assertSame( 0, $result['code'], $result['err'] );
 		$data = json_decode( $result['out'], true );
 		self::assertIsArray( $data, $name . ' is YAML.' );
+		self::$read[ $name ] = $data;
 		return $data;
 	}
 
@@ -226,9 +239,10 @@ final class WorkflowsTest extends TestCase {
 	}
 
 	/**
-	 * Each call the gh stand-in recorded: its arguments, and the files it was handed by position.
+	 * Each call the gh stand-in recorded: its arguments, the files it was handed by position, and
+	 * the token it had.
 	 *
-	 * @return list<array{args: list<string>, files: array<int, string>}>
+	 * @return list<array{args: list<string>, files: array<int, string>, token: string}>
 	 */
 	private function gh_calls(): array {
 		$calls = array();
@@ -245,6 +259,7 @@ final class WorkflowsTest extends TestCase {
 			$calls[] = array(
 				'args'  => $args,
 				'files' => $files,
+				'token' => (string) file_get_contents( $dir . '/token' ),
 			);
 		}
 		return $calls;
@@ -281,6 +296,22 @@ final class WorkflowsTest extends TestCase {
 		$on = self::workflow( 'release.yml' )['on'] ?? null;
 
 		$this->assertSame( array( 'push' => array( 'tags' => array( 'v*' ) ) ), $on );
+	}
+
+	/**
+	 * The job that makes the draft may write to the repository's contents, which is what GitHub asks
+	 * of a token that creates a release. The repository's default for a workflow is to read, so the
+	 * workflow says it. A job's own `permissions` replace the workflow's, so what is read is what
+	 * the job is left with (Rob's answer 4. Review of pull request 46, follow-up 5).
+	 */
+	public function test_the_job_that_makes_the_draft_may_write_contents(): void {
+		$workflow = self::workflow( 'release.yml' );
+		$job      = $workflow['jobs'][ $this->only_job( $workflow ) ];
+
+		$permissions = $job['permissions'] ?? $workflow['permissions'] ?? null;
+
+		$this->assertIsArray( $permissions, 'The permissions are stated, scope by scope.' );
+		$this->assertSame( 'write', $permissions['contents'] ?? null );
 	}
 
 	/**
@@ -321,6 +352,7 @@ final class WorkflowsTest extends TestCase {
 		$this->assertSame( 0, $run['code'], $run['log'] );
 		$calls = $this->gh_calls();
 		$this->assertCount( 1, $calls, 'gh is called once.' );
+		$this->assertSame( 'stand-in-token', $calls[0]['token'], 'gh has the job\'s own token.' );
 		$args  = $calls[0]['args'];
 		$files = $calls[0]['files'];
 		$this->assertSame( array( 'release', 'create', $tag ), array_slice( $args, 0, 3 ), 'It creates a release of the tag.' );

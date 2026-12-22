@@ -31,6 +31,7 @@ final class CheckCopyTest extends TestCase {
 		'src/boot.php'        => "<?php\nreturn static function (): void {};\n",
 		'src/Fields/Text.php' => "<?php\n",
 		'dist/mood-ring.css'  => ".moodring {}\n",
+		'src/MANIFEST.sha256' => "A file of the copy, listed as any other.\n",
 	);
 
 	/**
@@ -41,13 +42,6 @@ final class CheckCopyTest extends TestCase {
 	private string $sandbox = '';
 
 	/**
-	 * A checkout, whose scripts are run.
-	 *
-	 * @var string
-	 */
-	private string $repo = '';
-
-	/**
 	 * The hand-made copy.
 	 *
 	 * @var string
@@ -55,12 +49,11 @@ final class CheckCopyTest extends TestCase {
 	private string $copy = '';
 
 	/**
-	 * Builds a checkout and a good copy.
+	 * Builds a good copy. The check is run from the checkout every test shares, which it only reads.
 	 */
 	protected function setUp(): void {
 		Scratch::require_tools();
 		$this->sandbox = Scratch::folder( 'check-copy' );
-		$this->repo    = Scratch::checkout( $this->sandbox . '/repo' );
 		$this->copy    = $this->sandbox . '/product/mood-ring';
 		Scratch::hand_copy( $this->copy, self::FILES );
 	}
@@ -79,7 +72,7 @@ final class CheckCopyTest extends TestCase {
 	 * @return array{code: int, out: string, err: string}
 	 */
 	private function check( array $args = array( 'mood-ring' ) ): array {
-		return Scratch::check_copy( $this->repo, $args, $this->sandbox . '/product' );
+		return Scratch::check_copy( Scratch::base(), $args, $this->sandbox . '/product' );
 	}
 
 	/**
@@ -150,13 +143,73 @@ final class CheckCopyTest extends TestCase {
 	}
 
 	/**
+	 * Forms of the Version line in which WordPress reads "0", or reads no version because the line
+	 * holds a bare 0. What follows the line, and the version in it on every PHP the loader runs on.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function zeros(): array {
+		return array(
+			'a bare 0'                             => array( " * Version:0\n", '' ),
+			'a bare 0, then another line'          => array( " * Version:0\n * Version: 1.4.0\n", '' ),
+			'a bare 0 before a CR'                 => array( " * Version:0\r\n * Version: 1.4.0\n", '' ),
+			'a space before it'                    => array( " * Version: 0\n", '0' ),
+			'a space before it, then another line' => array( " * Version: 0\n * Version: 1.4.0\n", '0' ),
+			'a space after it'                     => array( " * Version:0 \n * Version: 1.4.0\n", '0' ),
+			'a closing mark after it'              => array( " * Version:0?>\n * Version: 1.4.0\n", '0' ),
+			'two of them'                          => array( " * Version:00\n * Version: 1.4.0\n", '00' ),
+			'a version that starts with it'        => array( " * Version:0.1.0\n", '0.1.0' ),
+		);
+	}
+
+	/**
+	 * A Version line that holds a bare 0 straight after the colon states no version, as WordPress
+	 * reads it, and no later line is read in its place; a 0 with anything else on the line is read
+	 * as WordPress reads it too (Rob's item 12: the scripts read what the loader reads).
+	 *
+	 * What the check prints for a copy without a version is not settled, so it is compared: the
+	 * check says of a bare 0 what it says of a copy with no Version line at all, and says
+	 * something else of a version.
+	 *
+	 * @dataProvider zeros
+	 *
+	 * @param string $lines The Version line, and what follows it.
+	 * @param string $reads What WordPress reads.
+	 */
+	public function test_a_bare_0_reads_as_no_version( string $lines, string $reads ): void {
+		$said = array();
+		foreach ( array(
+			'this'   => $lines,
+			'none'   => " * Text Domain: none\n",
+			'stated' => ' * Version: ' . $reads . "\n",
+		) as $name => $line ) {
+			$entry = "<?php\n/**\n * Plugin Name: Mood Ring\n" . $line . " */\n";
+			$this->assertSame( 'none' === $name ? '' : $reads, Scratch::wordpress_version( $entry ) );
+			$this->assertSame( 'none' === $name ? '' : $reads, Scratch::wordpress_version( $entry, true ) );
+			Scratch::remove( $this->copy );
+			Scratch::hand_copy( $this->copy, array( 'mood-ring.php' => $entry ) + self::FILES );
+			$result = $this->check();
+			$this->assertSame( 0, $result['code'], $result['out'] . $result['err'] );
+			$said[ $name ] = $result['out'];
+		}
+
+		$this->assertSame( $said['stated'], $said['this'], 'The check says the version WordPress reads.' );
+		if ( '' === $reads ) {
+			$this->assertSame( $said['none'], $said['this'], 'A bare 0 is no version.' );
+		} else {
+			$this->assertNotSame( $said['none'], $said['this'], 'The version is said.' );
+		}
+	}
+
+	/**
 	 * The copy copy-release.mjs writes passes the check, run by an absolute path from anywhere.
 	 */
 	public function test_the_copy_the_script_writes_passes(): void {
-		Scratch::release( $this->repo, 'v1.4.0' );
-		$this->assertSame( 0, Scratch::copy_release( $this->repo, array( 'v1.4.0', 'fresh' ), $this->sandbox . '/product' )['code'] );
+		$repo = Scratch::checkout( $this->sandbox . '/repo' );
+		Scratch::release( $repo, 'v1.4.0' );
+		$this->assertSame( 0, Scratch::copy_release( $repo, array( 'v1.4.0', 'fresh' ), $this->sandbox . '/product' )['code'] );
 
-		$result = Scratch::check_copy( $this->repo, array( $this->sandbox . '/product/fresh' ), $this->sandbox );
+		$result = Scratch::check_copy( $repo, array( $this->sandbox . '/product/fresh' ), $this->sandbox );
 
 		$this->assertSame( 0, $result['code'], $result['out'] . $result['err'] );
 		$this->assertStringContainsString( '1.4.0', $result['out'] );
@@ -177,6 +230,7 @@ final class CheckCopyTest extends TestCase {
 			'a byte less'    => array( 'dist/mood-ring.css', static fn ( string $t ): string => substr( $t, 0, -1 ) ),
 			'emptied'        => array( 'LICENSE', static fn ( string $t ): string => '' ),
 			'the header'     => array( 'mood-ring.php', static fn ( string $t ): string => str_replace( '1.4.0-beta.2', '1.4.0-beta.3', $t ) ),
+			'a file named like the manifest, below the top' => array( 'src/' . Scratch::MANIFEST, static fn ( string $t ): string => $t . "\n" ),
 			'line endings'   => array( 'LICENSE', static fn ( string $t ): string => str_replace( "\n", "\r\n", $t ) ),
 		);
 	}
@@ -249,15 +303,17 @@ final class CheckCopyTest extends TestCase {
 	 */
 	public static function unlisted(): array {
 		return array(
-			'a file at the top'       => array( 'notes.txt', 'file' ),
-			'a .DS_Store at the top'  => array( '.DS_Store', 'file' ),
-			'a .DS_Store deeper'      => array( 'src/Fields/.DS_Store', 'file' ),
-			'a file in a new folder'  => array( 'vendor/autoload.php', 'file' ),
-			'a hidden folder\'s file' => array( '.git/HEAD', 'file' ),
-			'an empty file'           => array( 'src/empty.php', 'empty' ),
-			'a link to a listed file' => array( 'src/again.php', 'link' ),
-			'a link to a folder'      => array( 'src/linked', 'link-dir' ),
-			'a VERSION file'          => array( 'VERSION', 'file' ),
+			'a file at the top'                     => array( 'notes.txt', 'file' ),
+			'a .DS_Store at the top'                => array( '.DS_Store', 'file' ),
+			'a .DS_Store deeper'                    => array( 'src/Fields/.DS_Store', 'file' ),
+			'a file in a new folder'                => array( 'vendor/autoload.php', 'file' ),
+			'a hidden folder\'s file'               => array( '.git/HEAD', 'file' ),
+			'an empty file'                         => array( 'src/empty.php', 'empty' ),
+			'a link to a listed file'               => array( 'src/again.php', 'link' ),
+			'a link to a folder'                    => array( 'src/linked', 'link-dir' ),
+			'a VERSION file'                        => array( 'VERSION', 'file' ),
+			'a file named like the manifest, below the top' => array( 'dist/' . Scratch::MANIFEST, 'file' ),
+			'one in a folder of the product\'s own' => array( 'mine/' . Scratch::MANIFEST, 'file' ),
 		);
 	}
 
@@ -290,6 +346,19 @@ final class CheckCopyTest extends TestCase {
 		}
 
 		$this->assertFails( $path );
+	}
+
+	/**
+	 * A link to a folder fails the check though the manifest lists every file that would be found
+	 * through it, with the right hash: nothing in the folder is followed (Rob's answer 8. Review of
+	 * pull request 46, finding 3).
+	 */
+	public function test_a_link_to_a_folder_is_not_followed_to_files_that_are_listed(): void {
+		rename( $this->copy . '/src/Fields', $this->sandbox . '/Fields' );
+		symlink( $this->sandbox . '/Fields', $this->copy . '/src/Fields' );
+		$this->assertSame( self::FILES['src/Fields/Text.php'], file_get_contents( $this->copy . '/src/Fields/Text.php' ), 'Through the link, the listed file is there.' );
+
+		$this->assertFails( 'a link to a folder of listed files' );
 	}
 
 	/**

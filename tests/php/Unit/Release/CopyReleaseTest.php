@@ -1,8 +1,8 @@
 <?php
 /**
  * Tests that hold `scripts/copy-release.mjs` to brief MR-09 (issue 9), the rule carried to it from
- * the review of pull request 17, Rob's answers 1 to 9 on the issue, and the spec's "Distribution"
- * and "How it loads".
+ * the review of pull request 17, Rob's answers 1 to 9 and items 10 to 14 on the issue, and the
+ * spec's "Distribution" and "How it loads".
  *
  * Each test cuts a release in a scratch repository (see Scratch) and runs the script from there, as
  * a product does: `node <mood-ring checkout>/scripts/copy-release.mjs <tag> <folder>`, from the
@@ -202,10 +202,11 @@ final class CopyReleaseTest extends TestCase {
 
 	/**
 	 * Manifest lines are sorted in byte order of the path, whatever the locale, so that "-", "." and
-	 * "/" and capitals sort as sha256sum's users expect (pull request 46: "plain string order").
+	 * "/" and capitals sort as sha256sum's users expect (pull request 46: "plain string order"). A
+	 * tracked file named like the manifest, below the top, is listed as any other.
 	 */
 	public function test_the_manifest_is_in_byte_order_of_the_path(): void {
-		foreach ( array( 'scss/a-b.scss', 'scss/a.scss', 'scss/a/b.scss', 'scss/B.scss', 'scss/_c.scss', 'scss/Z/a.scss', 'scss/ä.scss' ) as $path ) {
+		foreach ( array( 'scss/a-b.scss', 'scss/a.scss', 'scss/a/b.scss', 'scss/B.scss', 'scss/_c.scss', 'scss/Z/a.scss', 'scss/ä.scss', 'scss/' . Scratch::MANIFEST ) as $path ) {
 			if ( ! is_dir( dirname( $this->repo . '/' . $path ) ) ) {
 				mkdir( dirname( $this->repo . '/' . $path ), 0777, true );
 			}
@@ -879,8 +880,8 @@ final class CopyReleaseTest extends TestCase {
 	}
 
 	/**
-	 * An empty folder is never in the way, and the script writes into it (Rob's answers 3 and 7).
-	 * An empty folder inside it is left in place.
+	 * An empty folder is taken, and the script writes into it (Rob's answers 3 and 7). An empty
+	 * folder inside it, where the release has no file, is left in place.
 	 */
 	public function test_an_empty_folder_is_taken_and_an_empty_folder_inside_it_is_left(): void {
 		Scratch::release( $this->repo, 'v1.4.0' );
@@ -1051,11 +1052,11 @@ final class CopyReleaseTest extends TestCase {
 	}
 
 	/**
-	 * Inside the folder nothing is followed. A link that the earlier copy's manifest lists, to a file
-	 * or to a folder outside the copy, is removed and replaced by the plain file, and what it points
-	 * at is left as it was (Rob's answer 8).
+	 * Inside the folder nothing is followed. A link to a file outside the copy that the earlier
+	 * copy's manifest lists is removed and replaced by the plain file, and what it points at is left
+	 * as it was (Rob's answer 8). Links to folders are held below.
 	 */
-	public function test_a_listed_link_is_replaced_and_never_followed(): void {
+	public function test_a_listed_link_to_a_file_is_replaced_and_never_followed(): void {
 		Scratch::release( $this->repo, 'v1.4.0' );
 		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
 		$folder = $this->product . '/mood-ring';
@@ -1074,6 +1075,23 @@ final class CopyReleaseTest extends TestCase {
 
 		$this->assertCopyOf( $folder, 'v1.5.0' );
 		$this->assertSame( $outside, Scratch::tree( $this->sandbox . '/outside' ), 'Nothing outside the copy is written.' );
+	}
+
+	/**
+	 * A listed link that points at nothing is replaced as any other link is, and no file is made where
+	 * it points: no write leaves the folder (Rob's answer 8. Pull request 46, "What it writes").
+	 */
+	public function test_a_listed_link_that_points_at_nothing_is_replaced_and_nothing_is_written_there(): void {
+		$folder = $this->earlier_copy();
+		mkdir( $this->sandbox . '/outside' );
+		unlink( $folder . '/dist/mood-ring.css' );
+		symlink( $this->sandbox . '/outside/nothing.css', $folder . '/dist/mood-ring.css' );
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		$this->assertCopied( $this->copy( array( 'v1.5.0', 'mood-ring' ) ) );
+
+		$this->assertSame( array(), Scratch::tree( $this->sandbox . '/outside' ), 'Nothing is written outside the copy.' );
+		$this->assertCopyOf( $folder, 'v1.5.0' );
 	}
 
 	/**
@@ -1105,5 +1123,521 @@ final class CopyReleaseTest extends TestCase {
 				$this->assertSame( $kind, $after[ $path ] ?? null, $path . ' is left as it was.' );
 			}
 		}
+	}
+
+	/**
+	 * Cuts v1.4.0, copies it into the product's mood-ring/, and says where that is.
+	 */
+	private function earlier_copy(): string {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+		return $this->product . '/mood-ring';
+	}
+
+	/**
+	 * Copies a tag into mood-ring/, and asserts that the script refuses, names each path in the way,
+	 * and leaves everything beside the checkout as it was: the folder, and what a link in it points at.
+	 *
+	 * @param string             $tag   The tag.
+	 * @param array<int, string> $names What the refusal names.
+	 * @param string             $why   What it refuses.
+	 */
+	private function assertInTheWay( string $tag, array $names, string $why ): void {
+		$around = fn (): array => array_filter( Scratch::tree( $this->sandbox ), static fn ( string $path ): bool => ! str_starts_with( $path, 'repo/' ), ARRAY_FILTER_USE_KEY );
+		$before = $around();
+
+		$result = $this->copy( array( $tag, 'mood-ring' ) );
+
+		$this->assertRefused( $result, $why );
+		foreach ( $names as $name ) {
+			$this->assertMatchesRegularExpression( '#(?<![\w./-])' . preg_quote( $name, '#' ) . '(?![\w/-]|\.\w)#', $result['out'] . $result['err'], 'The refusal names ' . $name );
+		}
+		$this->assertSame( $before, $around(), 'Nothing is written or removed.' );
+	}
+
+	/**
+	 * Where a link to a folder outside the copy stands, and the files of that folder.
+	 *
+	 * @return array<string, array{0: string, 1: list<string>}>
+	 */
+	public static function links_to_folders(): array {
+		return array(
+			'beside the release\'s files'       => array( 'src/linked', array( 'precious.txt', 'deeper/precious.txt' ) ),
+			'at the top'                        => array( 'linked', array( 'precious.txt' ) ),
+			'in place of a folder of the copy'  => array( 'src/Fields', array( 'precious.txt' ) ),
+			'in place of a part of the release' => array( 'tokens', array( 'precious.txt', 'schemes.json' ) ),
+		);
+	}
+
+	/**
+	 * Inside the folder nothing is followed: a link to a folder outside the copy is itself in the
+	 * way, though the manifest lists the files that would be found through it. It is refused and
+	 * named, and no file outside the folder is removed or written (Rob's answer 8. Review of pull
+	 * request 46, finding 3).
+	 *
+	 * @dataProvider links_to_folders
+	 *
+	 * @param string             $path  Where the link stands.
+	 * @param array<int, string> $files The files of the folder it points at.
+	 */
+	public function test_a_link_to_a_folder_is_in_the_way_and_never_followed( string $path, array $files ): void {
+		$folder = $this->earlier_copy();
+		$this->link_to_outside( $folder, $path, $files );
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		$this->assertInTheWay( 'v1.5.0', array( $path ), 'a link to a folder that the manifest does not list' );
+	}
+
+	/**
+	 * A link to a folder that the manifest does list is one of the earlier copy's files: it is
+	 * removed, and what it points at is left as it was, though the manifest lists those files too
+	 * (Rob's answer 8. Review of pull request 46, finding 3).
+	 *
+	 * @dataProvider links_to_folders
+	 *
+	 * @param string             $path  Where the link stands.
+	 * @param array<int, string> $files The files of the folder it points at.
+	 */
+	public function test_a_listed_link_to_a_folder_is_removed_and_never_followed( string $path, array $files ): void {
+		$folder = $this->earlier_copy();
+		$this->link_to_outside( $folder, $path, $files );
+		file_put_contents( $folder . '/' . Scratch::MANIFEST, hash( 'sha256', 'any' ) . '  ' . $path . "\n", FILE_APPEND );
+		$outside = Scratch::tree( $this->sandbox . '/outside' );
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		$this->assertCopied( $this->copy( array( 'v1.5.0', 'mood-ring' ) ) );
+
+		$this->assertCopyOf( $folder, 'v1.5.0' );
+		$this->assertSame( $outside, Scratch::tree( $this->sandbox . '/outside' ), 'Nothing outside the copy is written or removed.' );
+	}
+
+	/**
+	 * Puts a link to a folder outside the copy at a path in it, in place of what is there, and lists
+	 * in the manifest each file that would be found through the link.
+	 *
+	 * @param string             $folder The copy.
+	 * @param string             $path   Where the link goes.
+	 * @param array<int, string> $files  The files of the folder outside.
+	 */
+	private function link_to_outside( string $folder, string $path, array $files ): void {
+		$lines = '';
+		foreach ( $files as $file ) {
+			$full = $this->sandbox . '/outside/' . $file;
+			if ( ! is_dir( dirname( $full ) ) ) {
+				mkdir( dirname( $full ), 0777, true );
+			}
+			file_put_contents( $full, 'precious' );
+			$lines .= hash( 'sha256', 'precious' ) . '  ' . $path . '/' . $file . "\n";
+		}
+		Scratch::remove( $folder . '/' . $path );
+		symlink( $this->sandbox . '/outside', $folder . '/' . $path );
+		file_put_contents( $folder . '/' . Scratch::MANIFEST, $lines, FILE_APPEND );
+	}
+
+	/**
+	 * Files of a product's own in an earlier copy that a script could take for the release's: at a
+	 * path the new release also has, with other bytes or the very same, and named like the manifest
+	 * below the top.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function files_taken_for_the_releases(): array {
+		return array(
+			'at a path the new release adds'              => array( 'src/New.php', "<?php // the product's own\n" ),
+			'at that path, with the new release\'s bytes' => array( 'src/New.php', "<?php // 1.5.0\n" ),
+			'named like the manifest, in the product\'s own' => array( 'mine/' . Scratch::MANIFEST, 'mine' ),
+			'named like the manifest, in a part'          => array( 'src/' . Scratch::MANIFEST, 'mine' ),
+		);
+	}
+
+	/**
+	 * A file the earlier copy's manifest does not list is the product's own, whatever its path: it is
+	 * in the way when the new release has a file at that path, and when it is named like the manifest
+	 * below the top (Rob's answer 3. Review of pull request 46, finding 4).
+	 *
+	 * @dataProvider files_taken_for_the_releases
+	 *
+	 * @param string $path The product's file.
+	 * @param string $text What it holds.
+	 */
+	public function test_a_products_own_file_is_in_the_way_whatever_its_path( string $path, string $text ): void {
+		$folder = $this->earlier_copy();
+		if ( ! is_dir( dirname( $folder . '/' . $path ) ) ) {
+			mkdir( dirname( $folder . '/' . $path ) );
+		}
+		file_put_contents( $folder . '/' . $path, $text );
+		file_put_contents( $this->repo . '/src/New.php', "<?php // 1.5.0\n" );
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		$this->assertInTheWay( 'v1.5.0', array( $path ), 'a file the manifest does not list' );
+	}
+
+	/**
+	 * Ways the working tree can differ from the tag while git calls it clean.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function hidden_changes(): array {
+		return array(
+			'an edit marked --assume-unchanged'     => array( 'assume-unchanged' ),
+			'an edit marked --skip-worktree'        => array( 'skip-worktree' ),
+			'files left out, as a sparse checkout'  => array( 'deleted' ),
+			'line endings changed by an attribute'  => array( 'crlf' ),
+			'another version in the header, hidden' => array( 'header' ),
+		);
+	}
+
+	/**
+	 * The copy holds the bytes git holds at the tag, not those of the working tree: git can call a
+	 * checkout clean whose files are not the tag's (Rob's answer 2, "Added". Review of pull request
+	 * 46, follow-up 1).
+	 *
+	 * @dataProvider hidden_changes
+	 *
+	 * @param string $how How the working tree differs.
+	 */
+	public function test_the_bytes_are_the_tags_where_git_does_not_see_the_working_tree_differ( string $how ): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		$files = array( 'src/boot.php', 'mood-ring.php', 'LICENSE' );
+		$mark  = 'skip-worktree' === $how || 'deleted' === $how ? '--skip-worktree' : '--assume-unchanged';
+		if ( 'crlf' === $how ) {
+			mkdir( $this->repo . '/.git/info' );
+			file_put_contents( $this->repo . '/.git/info/attributes', "* text eol=crlf\n" );
+			foreach ( $files as $file ) {
+				unlink( $this->repo . '/' . $file );
+			}
+			Scratch::git( $this->repo, array( 'checkout', '--', '.' ) );
+		} else {
+			Scratch::git( $this->repo, array( 'update-index', $mark, ...$files ) );
+			foreach ( $files as $file ) {
+				if ( 'deleted' === $how ) {
+					unlink( $this->repo . '/' . $file );
+				} elseif ( 'header' !== $how ) {
+					file_put_contents( $this->repo . '/' . $file, "\n// edited\n", FILE_APPEND );
+				}
+			}
+			if ( 'header' === $how ) {
+				Scratch::set_header( $this->repo, '1.3.0' );
+			}
+		}
+		$this->assertSame( '', Scratch::git( $this->repo, array( 'status', '--porcelain' ) ), 'git calls the checkout clean.' );
+		$tagged = Scratch::release_files( $this->repo, 'v1.4.0' );
+		$this->assertNotSame( $tagged['mood-ring.php'], is_file( $this->repo . '/mood-ring.php' ) ? hash_file( 'sha256', $this->repo . '/mood-ring.php' ) : '', 'The working tree is not the tag\'s.' );
+
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+
+		$this->assertCopyOf( $this->product . '/mood-ring', 'v1.4.0' );
+	}
+
+	/**
+	 * A file is copied byte for byte whatever it holds: nothing at all, no line break at its end, bytes
+	 * that are not text, the same bytes as another file, or lines like those git prints between
+	 * objects (brief MR-09, rule 1. Rob's answer 2).
+	 */
+	public function test_a_file_is_copied_byte_for_byte_whatever_it_holds(): void {
+		$object = str_repeat( 'a', 40 );
+		$files  = array(
+			'scss/a-empty.scss' => '',
+			'scss/b-open.scss'  => 'no line break at the end',
+			'scss/c-bytes.scss' => "\xff\x00\r\n\x80\u{e9}\n\n",
+			'scss/d-same.scss'  => 'no line break at the end',
+			'scss/e-like.scss'  => "\n$object blob 3\nabc\n$object missing\n",
+			'scss/f f.scss'     => "a space in its name\n",
+			"scss/g\u{e9}.scss" => "an accent in its name\n",
+			'tokens/z-empty'    => '',
+		);
+		foreach ( $files as $path => $text ) {
+			file_put_contents( $this->repo . '/' . $path, $text );
+		}
+		Scratch::release( $this->repo, 'v1.4.0' );
+
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+
+		foreach ( $files as $path => $text ) {
+			$this->assertSame( $text, file_get_contents( $this->product . '/mood-ring/' . $path ), $path );
+		}
+		$this->assertCopyOf( $this->product . '/mood-ring', 'v1.4.0' );
+	}
+
+	/**
+	 * A tag one of whose files git cannot read is refused before anything is written, though the
+	 * checkout looks clean (pull request 46, refusal 5).
+	 */
+	public function test_a_file_git_cannot_read_is_refused(): void {
+		file_put_contents( $this->repo . '/src/Lost.php', "<?php // lost\n" );
+		Scratch::release( $this->repo, 'v1.4.0' );
+		$object = trim( Scratch::git( $this->repo, array( 'rev-parse', 'v1.4.0:src/Lost.php' ) ) );
+		$file   = $this->repo . '/.git/objects/' . substr( $object, 0, 2 ) . '/' . substr( $object, 2 );
+		chmod( $file, 0644 );
+		unlink( $file );
+		$this->assertSame( '', Scratch::git( $this->repo, array( 'status', '--porcelain' ) ), 'The checkout looks clean.' );
+
+		$result = $this->copy( array( 'v1.4.0', 'mood-ring' ) );
+
+		$this->assertRefused( $result, 'a file git cannot read' );
+		$this->assertStringContainsString( 'src/Lost.php', $result['out'] . $result['err'], 'The refusal names it.' );
+		$this->assertSame( array(), Scratch::tree( $this->product ) );
+	}
+
+	/**
+	 * Where git's configuration can say not to show untracked files.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function hiding_configurations(): array {
+		return array(
+			'the checkout\'s, a file in a part'       => array( 'local', 'src/Extra.php' ),
+			'the checkout\'s, a file at the top'      => array( 'local', 'notes.txt' ),
+			'the checkout\'s, a file in a new folder' => array( 'local', 'mine/notes.txt' ),
+			'the user\'s'                             => array( 'global', 'src/Extra.php' ),
+			'the environment\'s'                      => array( 'environment', 'src/Extra.php' ),
+		);
+	}
+
+	/**
+	 * Untracked files count whatever git's configuration says: with status.showUntrackedFiles set to
+	 * no, in the checkout, for the user or in the environment, a checkout with an untracked file is
+	 * refused before anything is written (Rob's item 14).
+	 *
+	 * @dataProvider hiding_configurations
+	 *
+	 * @param string $where Whose configuration hides it.
+	 * @param string $path  The untracked file.
+	 */
+	public function test_untracked_files_count_whatever_gits_configuration_says( string $where, string $path ): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		$env = array();
+		if ( 'local' === $where ) {
+			Scratch::git( $this->repo, array( 'config', 'status.showUntrackedFiles', 'no' ) );
+		} elseif ( 'global' === $where ) {
+			file_put_contents( $this->sandbox . '/gitconfig', "[status]\n\tshowUntrackedFiles = no\n" );
+			$env = array( 'GIT_CONFIG_GLOBAL' => $this->sandbox . '/gitconfig' );
+		} else {
+			$env = array(
+				'GIT_CONFIG_COUNT'   => '1',
+				'GIT_CONFIG_KEY_0'   => 'status.showUntrackedFiles',
+				'GIT_CONFIG_VALUE_0' => 'no',
+			);
+		}
+		$this->assertCopied( Scratch::copy_release( $this->repo, array( 'v1.4.0', 'clean' ), $this->product, $env ) );
+		if ( ! is_dir( dirname( $this->repo . '/' . $path ) ) ) {
+			mkdir( dirname( $this->repo . '/' . $path ) );
+		}
+		file_put_contents( $this->repo . '/' . $path, 'untracked' );
+		$this->assertSame( '', Scratch::run( array( 'git', 'status', '--porcelain' ), $this->repo, $env )['out'], 'git hides the file.' );
+
+		$this->assertRefused( Scratch::copy_release( $this->repo, array( 'v1.4.0', 'mood-ring' ), $this->product, $env ), 'a checkout with an untracked file git was told to hide' );
+
+		$this->assertFileDoesNotExist( $this->product . '/mood-ring' );
+	}
+
+	/**
+	 * Every path a release writes a file at, the manifest's included, is held: an empty folder at
+	 * each of them is in the way. The refusal comes before anything is written, and names them all
+	 * (Rob's item 10).
+	 */
+	public function test_an_empty_folder_at_the_path_of_any_file_of_the_release_is_in_the_way(): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		$paths = array_merge( array_keys( Scratch::release_files( $this->repo, 'v1.4.0' ) ), array( Scratch::MANIFEST ) );
+		foreach ( $paths as $path ) {
+			mkdir( $this->product . '/mood-ring/' . $path, 0777, true );
+		}
+
+		$this->assertInTheWay( 'v1.4.0', array_map( 'strval', $paths ), 'empty folders where the release has files' );
+	}
+
+	/**
+	 * One empty folder at one file's path, or folders that hold nothing but folders there, and the
+	 * path of the release that is named.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function empty_folders_in_the_way(): array {
+		return array(
+			'at a file in a folder'       => array( 'tokens/schemes.json', 'tokens/schemes.json' ),
+			'at a file at the top'        => array( 'mood-ring.php', 'mood-ring.php' ),
+			'at the manifest'             => array( Scratch::MANIFEST, Scratch::MANIFEST ),
+			'one inside a folder there'   => array( 'LICENSE/deeper/still', 'LICENSE' ),
+			'at a file the release added' => array( 'src/New.php', 'src/New.php' ),
+		);
+	}
+
+	/**
+	 * One empty folder is enough, in a folder that holds nothing else (Rob's item 10).
+	 *
+	 * @dataProvider empty_folders_in_the_way
+	 *
+	 * @param string $made  The folder made.
+	 * @param string $named The release's path.
+	 */
+	public function test_one_empty_folder_where_the_release_has_a_file_is_in_the_way( string $made, string $named ): void {
+		file_put_contents( $this->repo . '/src/New.php', "<?php\n" );
+		Scratch::release( $this->repo, 'v1.5.0' );
+		mkdir( $this->product . '/mood-ring/' . $made, 0777, true );
+
+		$this->assertInTheWay( 'v1.5.0', array( $named ), 'an empty folder where the release has a file' );
+	}
+
+	/**
+	 * So is one in an earlier copy: at a file the new release adds, or in place of a file the earlier
+	 * copy lost (Rob's items 10 and 11).
+	 *
+	 * @dataProvider empty_folders_in_the_way
+	 *
+	 * @param string $made  The folder made.
+	 * @param string $named The release's path.
+	 */
+	public function test_an_empty_folder_in_an_earlier_copy_where_the_new_release_has_a_file_is_in_the_way( string $made, string $named ): void {
+		$folder = $this->earlier_copy();
+		if ( is_file( $folder . '/' . $named ) ) {
+			unlink( $folder . '/' . $named );
+		}
+		mkdir( $folder . '/' . $made, 0777, true );
+		file_put_contents( $this->repo . '/src/New.php', "<?php\n" );
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		$this->assertInTheWay( 'v1.5.0', array( $named ), 'an empty folder where the new release has a file' );
+	}
+
+	/**
+	 * An empty folder anywhere else is still not in the way, and is left: beside a file of the
+	 * release under a name that only starts or ends like it, and at a path where the release has a
+	 * folder, which the script writes into (Rob's items 7 and 10).
+	 */
+	public function test_an_empty_folder_anywhere_else_is_left(): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		$folder = $this->product . '/mood-ring';
+		$left   = array( 'tokens/schemes.json.d', 'tokens/schemes', 'schemes.json', 'mood-ring', 'src/mood-ring.php', 'src/LICENSE', 'src/' . Scratch::MANIFEST );
+		foreach ( array_merge( $left, array( 'dist', 'scss/tokens' ) ) as $path ) {
+			mkdir( $folder . '/' . $path, 0777, true );
+		}
+
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+
+		$expected = Scratch::copy_tree( Scratch::release_files( $this->repo, 'v1.4.0' ) ) + array_fill_keys( $left, 'dir' );
+		ksort( $expected, SORT_STRING );
+		$this->assertSame( $expected, Scratch::tree( $folder ) );
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+		$this->assertSame( $expected, Scratch::tree( $folder ), 'And again over that copy.' );
+	}
+
+	/**
+	 * A folder of the earlier release may be a file in the new one, and the other way round. The
+	 * folder's files go, it is left empty and goes with them, and the file is written. An empty
+	 * folder of the product's in it would be left, so it is in the way (Rob's items 7 and 10. Pull
+	 * request 46, refusal 10).
+	 */
+	public function test_a_folder_that_becomes_a_file_is_replaced_unless_it_holds_an_empty_folder(): void {
+		mkdir( $this->repo . '/scss/turns/deeper', 0777, true );
+		file_put_contents( $this->repo . '/scss/turns/deeper/a.scss', "// a\n" );
+		file_put_contents( $this->repo . '/scss/other', "// a file\n" );
+		$folder = $this->earlier_copy();
+		Scratch::remove( $this->repo . '/scss/turns' );
+		unlink( $this->repo . '/scss/other' );
+		file_put_contents( $this->repo . '/scss/turns', "// a file\n" );
+		mkdir( $this->repo . '/scss/other' );
+		file_put_contents( $this->repo . '/scss/other/b.scss', "// b\n" );
+		Scratch::release( $this->repo, 'v1.5.0' );
+
+		mkdir( $folder . '/scss/turns/kept' );
+		$this->assertInTheWay( 'v1.5.0', array( 'scss/turns' ), 'an empty folder inside a folder where the new release has a file' );
+		rmdir( $folder . '/scss/turns/kept' );
+
+		$this->assertCopied( $this->copy( array( 'v1.5.0', 'mood-ring' ) ) );
+		$this->assertCopyOf( $folder, 'v1.5.0' );
+	}
+
+	/**
+	 * Folders whose manifest lists every other file in them but not mood-ring.php, so that only that
+	 * can refuse them: each file, and what it holds.
+	 *
+	 * @return array<string, array{0: array<string, string>}>
+	 */
+	public static function pinned_by_another_tool(): array {
+		return array(
+			'three files of another tool\'s'   => array(
+				array(
+					'schema.json'    => '{}',
+					'docs/README.md' => 'contract',
+					'src/Client.php' => '<?php',
+				),
+			),
+			'mood-ring.php only below the top' => array( array( 'lib/mood-ring.php' => '<?php' ) ),
+			'a name that starts the same'      => array( array( 'mood-ring.php.txt' => 'notes' ) ),
+			'a name that ends the same'        => array( array( 'my-mood-ring.php' => '<?php' ) ),
+			'the name in capitals'             => array( array( 'MOOD-RING.PHP' => '<?php' ) ),
+			'every part but mood-ring.php'     => array(
+				array(
+					'src/boot.php'       => '<?php',
+					'dist/mood-ring.css' => '',
+					'LICENSE'            => 'GPL',
+				),
+			),
+			'a manifest that lists nothing'    => array( array() ),
+		);
+	}
+
+	/**
+	 * An earlier copy lists mood-ring.php. Any other folder that holds a file is refused, so that the
+	 * script cannot empty a folder another tool pinned with a manifest of the same format; the refusal
+	 * names the manifest and every other file (Rob's item 11).
+	 *
+	 * @dataProvider pinned_by_another_tool
+	 *
+	 * @param array<string, string> $files The folder's files.
+	 */
+	public function test_a_folder_whose_manifest_does_not_list_mood_ring_php_is_in_the_way( array $files ): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		Scratch::hand_copy( $this->product . '/mood-ring', $files );
+		$this->assertSame( 0, Scratch::check_copy( $this->repo, array( 'mood-ring' ), $this->product )['code'], 'Every file is as the manifest lists it.' );
+
+		$this->assertInTheWay( 'v1.4.0', array( Scratch::MANIFEST, ...array_keys( $files ) ), 'a folder whose manifest does not list mood-ring.php' );
+	}
+
+	/**
+	 * A mood-ring.php in the folder does not make it an earlier copy: the manifest must list it
+	 * (Rob's item 11).
+	 */
+	public function test_a_mood_ring_php_that_is_not_listed_does_not_make_an_earlier_copy(): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		Scratch::hand_copy( $this->product . '/mood-ring', array( 'src/boot.php' => '<?php' ) );
+		copy( $this->repo . '/mood-ring.php', $this->product . '/mood-ring/mood-ring.php' );
+
+		$this->assertInTheWay( 'v1.4.0', array( Scratch::MANIFEST, 'mood-ring.php', 'src/boot.php' ), 'a folder whose manifest does not list its mood-ring.php' );
+	}
+
+	/**
+	 * What an earlier copy has lost: mood-ring.php, or everything but its manifest.
+	 *
+	 * @return array<string, array{0: bool}>
+	 */
+	public static function losses(): array {
+		return array(
+			'mood-ring.php'                  => array( false ),
+			'everything except the manifest' => array( true ),
+		);
+	}
+
+	/**
+	 * A folder whose manifest lists mood-ring.php is an earlier copy even when that file is gone, so
+	 * running the script again repairs the copy (Rob's answer on item 11).
+	 *
+	 * @dataProvider losses
+	 *
+	 * @param bool $all Whether every file but the manifest is gone.
+	 */
+	public function test_a_copy_that_lost_its_mood_ring_php_is_repaired( bool $all ): void {
+		$folder = $this->earlier_copy();
+		unlink( $folder . '/mood-ring.php' );
+		if ( $all ) {
+			foreach ( array_merge( Scratch::FOLDERS, array( 'LICENSE' ) ) as $part ) {
+				is_dir( $folder . '/' . $part ) ? Scratch::remove( $folder . '/' . $part ) : unlink( $folder . '/' . $part );
+			}
+			$this->assertSame( array( Scratch::MANIFEST ), array_keys( Scratch::tree( $folder ) ) );
+		}
+
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+
+		$this->assertCopyOf( $folder, 'v1.4.0' );
 	}
 }

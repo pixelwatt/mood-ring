@@ -8,7 +8,12 @@
  * not from HEAD, so that a change not yet committed is what the tests run.
  *
  * Every command runs without the machine's own git configuration, as on a CI runner, so that a
- * signing key or a default branch set here can neither help nor hinder a script.
+ * signing key or a default branch set here can neither help nor hinder a script. A test of what a
+ * product's own configuration does hands it in, as variables for run().
+ *
+ * What is slow is done once in a process, where that hides nothing: the tools are looked for once;
+ * the repository every test clones is built and packed once; and the SHA-256 of a file at a tag is
+ * worked out once for each git object, whose name is its contents.
  *
  * @package MoodRing
  */
@@ -63,6 +68,20 @@ final class Scratch {
 	private static ?string $no_config = null;
 
 	/**
+	 * What require_tools() found missing: without zip, and with it.
+	 *
+	 * @var array<int, list<string>>
+	 */
+	private static array $missing = array();
+
+	/**
+	 * The SHA-256 of each git object read so far, by the object's name.
+	 *
+	 * @var array<string, string>
+	 */
+	private static array $hashes = array();
+
+	/**
 	 * The repository's root.
 	 */
 	public static function root(): string {
@@ -75,6 +94,24 @@ final class Scratch {
 	 * @param bool $zip Whether the test needs zip and unzip too.
 	 */
 	public static function require_tools( bool $zip = false ): void {
+		$missing = self::$missing[ (int) $zip ] ??= self::missing_tools( $zip );
+		if ( array() === $missing ) {
+			return;
+		}
+		$why = 'The release scripts need ' . implode( ', ', $missing ) . '.';
+		if ( 'required' === getenv( self::NODE_REQUIRED ) ) {
+			TestCase::fail( $why . ' ' . self::NODE_REQUIRED . ' is required, so this test may not skip.' );
+		}
+		TestCase::markTestSkipped( $why );
+	}
+
+	/**
+	 * The tools that are not here.
+	 *
+	 * @param bool $zip Whether zip and unzip are needed too.
+	 * @return list<string>
+	 */
+	private static function missing_tools( bool $zip ): array {
 		$missing = array();
 		foreach ( $zip ? array( 'git', 'node', 'zip', 'unzip', 'sh' ) : array( 'git', 'node' ) as $tool ) {
 			if ( '' === trim( (string) shell_exec( 'command -v ' . escapeshellarg( $tool ) . ' 2>/dev/null' ) ) ) {
@@ -87,14 +124,7 @@ final class Scratch {
 				$missing[] = 'Node 20 or newer';
 			}
 		}
-		if ( array() === $missing ) {
-			return;
-		}
-		$why = 'The release scripts need ' . implode( ', ', $missing ) . '.';
-		if ( 'required' === getenv( self::NODE_REQUIRED ) ) {
-			TestCase::fail( $why . ' ' . self::NODE_REQUIRED . ' is required, so this test may not skip.' );
-		}
-		TestCase::markTestSkipped( $why );
+		return $missing;
 	}
 
 	/**
@@ -121,7 +151,8 @@ final class Scratch {
 	}
 
 	/**
-	 * The environment every command runs in: the machine's, without its git configuration.
+	 * The environment every command runs in: the machine's, without its git configuration and
+	 * without a token of its own for gh.
 	 *
 	 * @param array<string, string> $more Variables to add or replace.
 	 * @return array<string, string>
@@ -133,7 +164,7 @@ final class Scratch {
 		}
 		$env = array();
 		foreach ( getenv() as $key => $value ) {
-			if ( ! str_starts_with( (string) $key, 'GIT_' ) && ! str_starts_with( (string) $key, 'GITHUB_' ) && ! str_starts_with( (string) $key, 'RUNNER_' ) ) {
+			if ( ! str_starts_with( (string) $key, 'GIT_' ) && ! str_starts_with( (string) $key, 'GITHUB_' ) && ! str_starts_with( (string) $key, 'GH_' ) && ! str_starts_with( (string) $key, 'RUNNER_' ) ) {
 				$env[ (string) $key ] = (string) $value;
 			}
 		}
@@ -149,15 +180,21 @@ final class Scratch {
 	 * @param array<int, string>    $command The program and its arguments.
 	 * @param string                $cwd     Where it runs.
 	 * @param array<string, string> $env     Variables to add to self::env().
+	 * @param string                $input   What it reads.
 	 * @return array{code: int, out: string, err: string}
 	 */
-	public static function run( array $command, string $cwd, array $env = array() ): array {
+	public static function run( array $command, string $cwd, array $env = array(), string $input = '' ): array {
+		$in = '/dev/null';
+		if ( '' !== $input ) {
+			$in = (string) tempnam( sys_get_temp_dir(), 'moodring-in-' );
+			file_put_contents( $in, $input );
+		}
 		$out  = (string) tempnam( sys_get_temp_dir(), 'moodring-out-' );
 		$err  = (string) tempnam( sys_get_temp_dir(), 'moodring-err-' );
 		$proc = proc_open(
 			array_values( $command ),
 			array(
-				0 => array( 'file', '/dev/null', 'r' ),
+				0 => array( 'file', $in, 'r' ),
 				1 => array( 'file', $out, 'w' ),
 				2 => array( 'file', $err, 'w' ),
 			),
@@ -174,32 +211,39 @@ final class Scratch {
 		);
 		unlink( $out );
 		unlink( $err );
+		if ( '/dev/null' !== $in ) {
+			unlink( $in );
+		}
 		return $result;
 	}
 
 	/**
 	 * Runs git with an identity and no signing, and fails the test if git fails.
 	 *
-	 * @param string             $repo Where it runs.
-	 * @param array<int, string> $args git's arguments.
+	 * @param string             $repo  Where it runs.
+	 * @param array<int, string> $args  git's arguments.
+	 * @param string             $input What it reads.
 	 * @return string What it printed.
 	 */
-	public static function git( string $repo, array $args ): string {
+	public static function git( string $repo, array $args, string $input = '' ): string {
 		$result = self::run(
 			array_merge(
 				array( 'git', '-c', 'user.name=Mood Ring Test', '-c', 'user.email=test@example.test', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'init.defaultBranch=main', '-c', 'core.hooksPath=/dev/null' ),
 				$args
 			),
-			$repo
+			$repo,
+			array(),
+			$input
 		);
 		TestCase::assertSame( 0, $result['code'], 'git ' . implode( ' ', $args ) . " failed:\n" . $result['out'] . $result['err'] );
 		return $result['out'];
 	}
 
 	/**
-	 * A repository made from this working tree's tracked files, with one commit on main.
+	 * A repository made from this working tree's tracked files, with one commit on main. It is built
+	 * once and shared, so a test may run a script from it that only reads, and changes nothing in it.
 	 */
-	private static function base(): string {
+	public static function base(): string {
 		if ( null !== self::$base && is_dir( self::$base ) ) {
 			return self::$base;
 		}
@@ -219,6 +263,7 @@ final class Scratch {
 		self::git( $base, array( 'init', '-q' ) );
 		self::git( $base, array( 'add', '-A' ) );
 		self::git( $base, array( 'commit', '-q', '-m', 'This working tree' ) );
+		self::git( $base, array( 'repack', '-a', '-d', '-q' ) );
 		self::$base = $base;
 		register_shutdown_function( static fn () => self::remove( $base ) );
 		return $base;
@@ -230,7 +275,7 @@ final class Scratch {
 	 * @param string $dest Where it goes. Its parent must exist and it must not.
 	 */
 	public static function checkout( string $dest ): string {
-		self::git( dirname( $dest ), array( 'clone', '-q', self::base(), basename( $dest ) ) );
+		self::git( dirname( $dest ), array( 'clone', '-q', '--template=', self::base(), basename( $dest ) ) );
 		return (string) realpath( $dest );
 	}
 
@@ -375,13 +420,14 @@ final class Scratch {
 	/**
 	 * Runs copy-release.mjs from a checkout, as a product runs it.
 	 *
-	 * @param string             $repo The checkout the script sits in.
-	 * @param array<int, string> $args Its arguments.
-	 * @param string             $cwd  Where it runs: the product's folder.
+	 * @param string                $repo The checkout the script sits in.
+	 * @param array<int, string>    $args Its arguments.
+	 * @param string                $cwd  Where it runs: the product's folder.
+	 * @param array<string, string> $env  Variables to add, such as git configuration of the product's.
 	 * @return array{code: int, out: string, err: string}
 	 */
-	public static function copy_release( string $repo, array $args, string $cwd ): array {
-		return self::run( array_merge( array( 'node', $repo . '/scripts/copy-release.mjs' ), $args ), $cwd );
+	public static function copy_release( string $repo, array $args, string $cwd, array $env = array() ): array {
+		return self::run( array_merge( array( 'node', $repo . '/scripts/copy-release.mjs' ), $args ), $cwd, $env );
 	}
 
 	/**
@@ -454,12 +500,28 @@ final class Scratch {
 	 * @return array<string, string> Path => SHA-256.
 	 */
 	public static function release_files( string $repo, string $tag ): array {
-		$files = array();
-		foreach ( array_filter( explode( "\0", self::git( $repo, array( 'ls-tree', '-r', '-z', '--name-only', $tag . '^{commit}' ) ) ) ) as $path ) {
+		$objects = array();
+		foreach ( array_filter( explode( "\0", self::git( $repo, array( 'ls-tree', '-r', '-z', $tag . '^{commit}' ) ) ) ) as $line ) {
+			[ $entry, $path ] = explode( "\t", $line, 2 ) + array( '', '' );
 			if ( self::in_release( $path ) ) {
-				$files[ $path ] = hash( 'sha256', self::git( $repo, array( 'cat-file', 'blob', $tag . '^{commit}:' . $path ) ) );
+				$objects[ $path ] = explode( ' ', $entry )[2] ?? '';
 			}
 		}
+		$unread = array_values( array_unique( array_diff( $objects, array_keys( self::$hashes ) ) ) );
+		if ( array() !== $unread ) {
+			$out = self::git( $repo, array( 'cat-file', '--batch' ), implode( "\n", $unread ) . "\n" );
+			$at  = 0;
+			foreach ( $unread as $object ) {
+				// Each object is "<name> blob <size>", a line break, its bytes and a line break.
+				$end = (int) strpos( $out, "\n", $at );
+				TestCase::assertSame( 1, preg_match( '/^' . preg_quote( $object, '/' ) . ' blob (\d+)$/', substr( $out, $at, $end - $at ), $m ), 'git holds ' . $object );
+				$size                    = (int) ( $m[1] ?? 0 );
+				self::$hashes[ $object ] = hash( 'sha256', substr( $out, $end + 1, $size ) );
+				$at                      = $end + 1 + $size + 1;
+			}
+			TestCase::assertSame( strlen( $out ), $at, 'git printed those objects and nothing else.' );
+		}
+		$files = array_map( static fn ( string $name ): string => self::$hashes[ $name ], $objects );
 		ksort( $files, SORT_STRING );
 		return $files;
 	}
