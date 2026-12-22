@@ -18,7 +18,8 @@ tag=$1
 out=$2
 here=$(cd "$(dirname "$0")" && pwd)
 
-if [ -e "$out" ]; then
+# -e says no of a link that points at nothing.
+if [ -e "$out" ] || [ -L "$out" ]; then
 	echo "$out already exists." >&2
 	exit 1
 fi
