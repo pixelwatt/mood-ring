@@ -1,0 +1,6 @@
+/* What wp-admin draws around a screen is not part of a screenshot. It keeps its place. */
+#wpadminbar,
+#adminmenumain,
+#wpfooter {
+	visibility: hidden !important;
+}

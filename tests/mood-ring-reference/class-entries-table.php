@@ -78,6 +78,9 @@ final class Entries_Table extends WP_List_Table {
 	 * Finds, sorts and pages the entries, as the request asks.
 	 */
 	public function prepare_items(): void {
+		// WordPress finds the columns by itself only for a table made before the page's head is printed.
+		$this->_column_headers = array( $this->get_columns(), array(), $this->get_sortable_columns(), 'title' );
+
 		$entries = $this->entries();
 		$status  = self::asked( 'status' );
 		$search  = self::asked( 's' );
@@ -108,19 +111,20 @@ final class Entries_Table extends WP_List_Table {
 	}
 
 	/**
-	 * The columns. WordPress marks the header of a column named `posts` as a number's.
+	 * The columns. WordPress puts a column's name on its cells as a class, so none is named after a
+	 * button. It marks the header of the column named `posts` as a number's.
 	 *
 	 * @return array<string, string>
 	 */
 	public function get_columns(): array {
 		return array(
-			'cb'     => '<input type="checkbox">',
-			'title'  => 'Title',
-			'status' => 'Status',
-			'link'   => 'On a link',
-			'button' => 'On a button',
-			'posts'  => 'Places',
-			'date'   => 'Date',
+			'cb'        => '<input type="checkbox">',
+			'title'     => 'Title',
+			'status'    => 'Status',
+			'on_link'   => 'On a link',
+			'on_button' => 'On a button',
+			'posts'     => 'Places',
+			'date'      => 'Date',
 		);
 	}
 
@@ -256,7 +260,7 @@ final class Entries_Table extends WP_List_Table {
 	 *
 	 * @param array<string, mixed> $item The entry.
 	 */
-	protected function column_link( array $item ): string {
+	protected function column_on_link( array $item ): string {
 		if ( '' === $item['classes'] ) {
 			return '';
 		}
@@ -271,7 +275,7 @@ final class Entries_Table extends WP_List_Table {
 	 *
 	 * @param array<string, mixed> $item The entry.
 	 */
-	protected function column_button( array $item ): string {
+	protected function column_on_button( array $item ): string {
 		if ( '' === $item['classes'] ) {
 			return '';
 		}

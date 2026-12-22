@@ -16,7 +16,8 @@
 		"env:start": "node tests/browser/env.mjs start",
 		"env:stop": "node tests/browser/env.mjs stop",
 		"env:run": "node tests/browser/env.mjs run",
-		"env:destroy": "node tests/browser/env.mjs destroy"
+		"env:destroy": "node tests/browser/env.mjs destroy",
+		"test:browser": "node tests/browser/run.mjs"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",

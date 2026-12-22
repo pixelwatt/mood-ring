@@ -206,12 +206,12 @@ return static function ( string $address ): void {
 						),
 						'required'        => array(
 							'type'     => 'text',
-							'label'    => 'Required',
+							'label'    => 'Text to fill in',
 							'required' => true,
 						),
 						'required_radio'  => array(
 							'type'     => 'radio',
-							'label'    => 'Required radio',
+							'label'    => 'Radio to choose from',
 							'required' => true,
 							'options'  => $choices,
 						),
