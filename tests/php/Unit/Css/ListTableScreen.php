@@ -84,6 +84,89 @@ final class ListTableScreen {
 	public const EVERY_STATE = array( 'focus-visible', 'focus', 'focus-within', 'hover', 'active', 'checked', 'disabled', '-moz-focusring' );
 
 	/**
+	 * Every class WordPress itself prints for a list table, at either version, beside its button
+	 * classes, which are in BUTTONS. Written out and not found in the markup, since the markup's
+	 * sample has names of its own.
+	 */
+	public const WORDPRESS_CLASSES = array(
+		'action',
+		'actions',
+		'alignleft',
+		'asc',
+		'bottom',
+		'bulkactions',
+		'button-compact',
+		'check-column',
+		'clear',
+		'colspanchange',
+		'column-cb',
+		'column-primary',
+		'count',
+		'current',
+		'current-page',
+		'desc',
+		'disabled',
+		'displaying-num',
+		'first-page',
+		'fixed',
+		'has-row-actions',
+		'hidden',
+		'is-expanded',
+		'last-page',
+		'manage-column',
+		'next-page',
+		'no-items',
+		'no-pages',
+		'num',
+		'one-page',
+		'pagination-links',
+		'paging-input',
+		'prev-page',
+		'screen-reader-text',
+		'search-box',
+		'sortable',
+		'sorted',
+		'sorting-indicator',
+		'sorting-indicators',
+		'striped',
+		'subsubsub',
+		'table-view-list',
+		'tablenav',
+		'tablenav-pages',
+		'tablenav-pages-navspan',
+		'tablenav-paging-text',
+		'toggle-row',
+		'top',
+		'total-pages',
+		'widefat',
+		'wp-list-table',
+	);
+
+	/**
+	 * The classes in the markup that come from the sample table's own names: the plural it gives its
+	 * table, its columns' ids, and its views' keys. WordPress prints them for no other table, so the
+	 * adapter may name none (review of pull request 49, follow-up 6). Two of its columns are called num
+	 * and actions, which are WordPress's own classes too, and stay in the list above.
+	 */
+	public const SAMPLES_CLASSES = array(
+		'all',
+		'column-actions',
+		'column-date',
+		'column-note',
+		'column-num',
+		'column-posts',
+		'column-status',
+		'column-title',
+		'date',
+		'draft',
+		'events',
+		'note',
+		'posts',
+		'status',
+		'title',
+	);
+
+	/**
 	 * The stylesheets read, by what stands beside them and then by side.
 	 *
 	 * @var array<string, array<string, Stylesheet>>
@@ -352,25 +435,28 @@ final class ListTableScreen {
 
 	/**
 	 * Every class WordPress prints for a list table, at either version, and its button classes,
-	 * which a product may print in a cell. What a product or Mood Ring puts in a cell is not here.
+	 * which a product may print in a cell. What a product or Mood Ring puts in a cell is not here,
+	 * and neither are the sample table's own names.
 	 *
 	 * @return array<string, true>
 	 */
 	public static function wordpress_classes(): array {
-		static $classes = null;
-		if ( null === $classes ) {
-			$classes = array();
-			$words   = array_keys( self::BUTTONS );
-			foreach ( self::VERSIONS as $version ) {
-				preg_match_all( '/\bclass=(["\'])(.*?)\1/', (string) file_get_contents( __DIR__ . "/wp-admin-list-table/$version.html" ), $found );
-				$words = array_merge( $words, $found[2] );
-			}
-			foreach ( explode( ' ', implode( ' ', $words ) ) as $class ) {
-				if ( '' !== $class ) {
-					$classes[ $class ] = true;
-				}
-			}
+		return array_fill_keys( array_merge( self::WORDPRESS_CLASSES, explode( ' ', implode( ' ', array_keys( self::BUTTONS ) ) ) ), true );
+	}
+
+	/**
+	 * Every class in the markup of both versions, before the cells are filled.
+	 *
+	 * @return list<string>
+	 */
+	public static function classes_in_the_markup(): array {
+		$words = array();
+		foreach ( self::VERSIONS as $version ) {
+			preg_match_all( '/\bclass=(["\'])(.*?)\1/', (string) file_get_contents( __DIR__ . "/wp-admin-list-table/$version.html" ), $found );
+			$words = array_merge( $words, $found[2] );
 		}
+		$classes = array_values( array_unique( array_filter( explode( ' ', implode( ' ', $words ) ) ) ) );
+		sort( $classes );
 		return $classes;
 	}
 

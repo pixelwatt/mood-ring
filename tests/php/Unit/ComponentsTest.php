@@ -1116,6 +1116,11 @@ final class ComponentsTest extends TestCase {
 		) as $refused => $why ) {
 			$this->assertFalse( self::is_the_list_table_adapters( $refused ), "\"$refused\" is not the adapter's: $why." );
 		}
+		foreach ( ListTableScreen::SAMPLES_CLASSES as $name ) {
+			foreach ( array( ".moodring .moodring-list-table .$name", ".moodring .moodring-list-table .wp-list-table .manage-column.$name", ".moodring .moodring-list-table .$name a" ) as $refused ) {
+				$this->assertFalse( self::is_the_list_table_adapters( $refused ), "\"$refused\" is not the adapter's: a name of the sample table's own." );
+			}
+		}
 
 		// Over dist/: what is left out is every selector inside the wrapper, and each that is not is a
 		// shape the rule for Mood Ring's own selectors allows.
@@ -3213,11 +3218,20 @@ final class ComponentsTest extends TestCase {
 	 * Nothing else in a field row, and no button, changes its size at 782px: every element that
 	 * holds words, and every other control and its mark, has one size on both sides. And under the
 	 * condition no rule of the stylesheet sets a size on anything but those three controls (issue 27,
-	 * "Settled": text controls, textareas and selects. Decision 32).
+	 * "Settled": text controls, textareas and selects. Decision 32). In a list table the three are
+	 * WordPress's own: the search field, the page field and the selects in the bars, each named here,
+	 * so no other selector of the adapter's sets one (review of pull request 49, follow-up 2). What a
+	 * token does to the rest of the table is for ListTableStylesTest.
 	 */
 	public function test_no_words_but_a_text_controls_change_size_at_782px(): void {
-		$ours  = array( 'moodring-input', 'moodring-select', 'moodring-textarea' );
-		$found = array();
+		$ours   = array( 'moodring-input', 'moodring-select', 'moodring-textarea' );
+		$theirs = array(
+			'.moodring .moodring-list-table .search-box [type=search]',
+			'.moodring .moodring-list-table .tablenav .current-page',
+			'.moodring .moodring-list-table .tablenav select',
+		);
+		$found  = array();
+		$beside = array();
 		foreach ( self::dist()->rules as $rule ) {
 			if ( '' === $rule['within'] ) {
 				continue;
@@ -3228,6 +3242,7 @@ final class ComponentsTest extends TestCase {
 				}
 				foreach ( $rule['selectors'] as $selector ) {
 					if ( self::is_the_list_table_adapters( $selector ) ) {
+						$beside[] = $selector;
 						continue;
 					}
 					$steps = Stylesheet::parse_selector( $selector );
@@ -3240,6 +3255,9 @@ final class ComponentsTest extends TestCase {
 		$found = array_values( array_unique( $found ) );
 		sort( $found );
 		$this->assertSame( $ours, $found, 'All three take a size under the condition.' );
+		$beside = array_values( array_unique( $beside ) );
+		sort( $beside );
+		$this->assertSame( $theirs, $beside, 'In a list table, its text fields and its selects take one, and nothing else.' );
 
 		$sizes = array(
 			self::SMALL => array(),

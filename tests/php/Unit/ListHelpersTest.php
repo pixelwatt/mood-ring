@@ -1,7 +1,8 @@
 <?php
 /**
  * Tests that hold the helpers a list and a wizard use to brief MR-06 (issue 6), and to what was
- * settled on it: "Answers", "Answers after the build" and "Answers to the two questions".
+ * settled on it: "Answers", "Answers after the build", "Answers to the two questions" and "Settled
+ * after the review of #49".
  *
  * They read the markup, parsed as a browser reads it. What the stylesheet does with it is held in
  * ListTableStylesTest, and what only a browser can show waits for MR-08, as the pull request names.
@@ -374,10 +375,10 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
-	 * What a product writes in its code throws when it is wrong: an action that is not an array, a
-	 * label or an address that is missing, blank or not a string, and an address esc_url() empties.
-	 * It throws wherever the action sits, so a mistake in the last is seen too (issue 6, "Answers",
-	 * 2, and "Answers after the build", 1).
+	 * What a product writes in its code throws when it is wrong: an action that is not an array, and a
+	 * label or an address that is missing, blank or not a string. It throws wherever the action sits,
+	 * so a mistake in the last is seen too, and beside an action whose address esc_url() empties, which
+	 * is left out and hides no mistake (issue 6, "Answers", 2, and "Settled after the review of #49").
 	 *
 	 * @dataProvider wrong_actions
 	 *
@@ -385,8 +386,10 @@ final class ListHelpersTest extends TestCase {
 	 */
 	public function test_a_wrong_action_is_refused( mixed $action ): void {
 		foreach ( array(
-			'alone' => array( $action ),
-			'last'  => array( self::action(), $action ),
+			'alone'                       => array( $action ),
+			'last'                        => array( self::action(), $action ),
+			'after one that is left out'  => array( self::action( array( 'url' => 'javascript:void(0)' ) ), $action ),
+			'before one that is left out' => array( $action, self::action( array( 'url' => 'javascript:void(0)' ) ) ),
 		) as $where => $actions ) {
 			try {
 				Page::get_row_actions( $actions );
@@ -404,17 +407,20 @@ final class ListHelpersTest extends TestCase {
 	 */
 	public static function wrong_actions(): array {
 		$out = array(
-			'a string'                      => array( 'Edit' ),
-			'null'                          => array( null ),
-			'markup, as WordPress takes'    => array( '<a href="#">Edit</a>' ),
-			'an object'                     => array( (object) self::action() ),
-			'empty'                         => array( array() ),
-			'no label'                      => array( array( 'url' => self::URL ) ),
-			'no url'                        => array( array( 'label' => 'Edit' ) ),
-			'javascript:'                   => array( self::action( array( 'url' => 'javascript:void(0)' ) ) ),
-			'JavaScript: after a space'     => array( self::action( array( 'url' => ' JavaScript:alert(1)' ) ) ),
-			'data:'                         => array( self::action( array( 'url' => 'data:text/html,x' ) ) ),
-			'only characters none may hold' => array( self::action( array( 'url' => '"<>"' ) ) ),
+			'a string'                     => array( 'Edit' ),
+			'null'                         => array( null ),
+			'markup, as WordPress takes'   => array( '<a href="#">Edit</a>' ),
+			'an object'                    => array( (object) self::action() ),
+			'empty'                        => array( array() ),
+			'no label'                     => array( array( 'url' => self::URL ) ),
+			'no url'                       => array( array( 'label' => 'Edit' ) ),
+			'no label, and an emptied url' => array( array( 'url' => 'javascript:void(0)' ) ),
+			'a blank label, and one'       => array(
+				array(
+					'label' => ' ',
+					'url'   => '?page=events&from=10:30',
+				),
+			),
 		);
 		foreach ( array( 'label', 'url' ) as $key ) {
 			foreach ( array(
@@ -435,22 +441,91 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
-	 * The refusal of an address names the action by its key, in the words the pull request gives, so
-	 * a developer can find it.
+	 * An action whose address esc_url() empties is left out, and nothing throws: what is returned is
+	 * what the other actions give without it, wherever it sits and whatever else it holds, and nothing
+	 * at all when no action is left (issue 6, "Settled after the review of #49").
+	 *
+	 * @dataProvider emptied_addresses
+	 *
+	 * @param string $url The address.
 	 */
-	public function test_the_refusal_of_an_address_names_its_action(): void {
-		$this->expectException( InvalidArgumentException::class );
-		$this->expectExceptionMessage( 'Row action "remove" has a "url" that WordPress does not allow.' );
-		Page::get_row_actions(
-			array(
-				'edit'   => self::action(),
-				'remove' => self::action( array( 'url' => 'javascript:void(0)' ) ),
-			)
+	public function test_an_action_whose_address_is_emptied_is_left_out( string $url ): void {
+		$edit = self::action();
+		$view = self::action( array( 'label' => 'View' ) );
+		$both = Page::get_row_actions( array( $edit, $view ) );
+		$this->assertCount( 2, ( new Form( $both, 'moodring' ) )->all( '//li/a' ) );
+		foreach ( array(
+			'plain'       => array(),
+			'destructive' => array( 'destructive' => true ),
+			'named'       => array( 'name' => 'Edit "Gala"' ),
+		) as $kind => $extra ) {
+			$gone = self::action( array( 'url' => $url ) + $extra );
+			$this->assertSame( '', Page::get_row_actions( array( $gone ) ), "$kind, alone." );
+			$this->assertSame( '', Page::get_row_actions( array( $gone, $gone ) ), "$kind, twice, and no other." );
+			$this->assertSame( $both, Page::get_row_actions( array( $gone, $edit, $view ) ), "$kind, first." );
+			$this->assertSame( $both, Page::get_row_actions( array( $edit, $gone, $view ) ), "$kind, between." );
+			$this->assertSame(
+				$both,
+				Page::get_row_actions(
+					array(
+						$edit,
+						$view,
+						'gone' => $gone,
+					)
+				),
+				"$kind, last."
+			);
+		}
+	}
+
+	/**
+	 * Addresses WordPress's esc_url() empties: a scheme it does not allow, nothing an address may
+	 * hold, and a colon in the query of an address with no scheme and no leading slash.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function emptied_addresses(): array {
+		return array(
+			'javascript:'                   => array( 'javascript:void(0)' ),
+			'JavaScript: after a space'     => array( ' JavaScript:alert(1)' ),
+			'data:'                         => array( 'data:text/html,x' ),
+			'only characters none may hold' => array( '"<>"' ),
+			'a time in the query'           => array( '?page=events&from=10:30' ),
+			'a colon after a PHP file'      => array( 'admin.php?page=events&type=helm:org' ),
 		);
 	}
 
 	/**
-	 * An action's key in the message of a refusal is escaped, for each of the four refusals, since
+	 * An address esc_url() keeps is printed, and the action is not left out for a colon in it: with a
+	 * leading slash, with a scheme, with the colon encoded, and with a scheme other than a page's
+	 * (issue 6, the table in "Settled after the review of #49").
+	 */
+	public function test_an_action_whose_address_is_kept_is_drawn(): void {
+		foreach ( array(
+			'/wp-admin/admin.php?page=events&from=10:30',
+			'https://example.org/wp-admin/admin.php?page=events&from=10:30',
+			'?page=events&from=10%3A30',
+			'mailto:box@example.org',
+			'#edit',
+		) as $url ) {
+			$html = Page::get_row_actions( array( self::action( array( 'url' => $url ) ) ) );
+			$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $html );
+			$this->assertSame( $url, ( new Form( $html, 'moodring' ) )->all( '//ul/li/a' )[0]->getAttribute( 'href' ) );
+		}
+	}
+
+	/**
+	 * The row actions' list carries the list role, as the steps' list does: Safari drops a list's
+	 * meaning when the CSS draws it with no markers (issue 6, "Settled after the review of #49").
+	 */
+	public function test_the_row_actions_list_carries_the_list_role(): void {
+		$lists = self::actions( array( self::action(), self::action( array( 'destructive' => true ) ) ) )->all( '//ul' );
+		$this->assertCount( 1, $lists );
+		$this->assertSame( 'list', $lists[0]->getAttribute( 'role' ) );
+	}
+
+	/**
+	 * An action's key in the message of a refusal is escaped, for each of the three refusals, since
 	 * WordPress may print the message (AGENTS.md rule 11).
 	 */
 	public function test_the_key_in_a_refusal_is_escaped(): void {
@@ -458,10 +533,6 @@ final class ListHelpersTest extends TestCase {
 			'words',
 			array( 'url' => '#go' ),
 			array( 'label' => 'Go' ),
-			array(
-				'label' => 'Go',
-				'url'   => 'javascript:void(0)',
-			),
 		) as $at => $action ) {
 			$message = '';
 			try {
@@ -474,15 +545,16 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
-	 * The docblock tells a product the two things the helper does not check: a name holds the words
-	 * of its label, as WCAG 2.5.3 asks, and an address from data is the product's to check first
-	 * (issue 6, "Answers", 2, and "Answers after the build", 1).
+	 * The docblock tells a product what a person would not see from the code that calls it: a name
+	 * holds the words of its label, as WCAG 2.5.3 asks, which the helper does not check, and an action
+	 * whose address esc_url() empties is left out (issue 6, "Answers", 2, and "Settled after the review
+	 * of #49").
 	 */
-	public function test_the_docblock_says_what_the_helper_does_not_check(): void {
+	public function test_the_docblock_says_what_a_name_holds_and_that_an_emptied_address_leaves_its_action_out(): void {
 		$doc = (string) preg_replace( '/\s*\n\s*\*\s*/', ' ', (string) ( new \ReflectionMethod( Page::class, 'get_row_actions' ) )->getDocComment() );
 		$this->assertStringContainsString( '2.5.3', $doc );
 		$this->assertMatchesRegularExpression( '/\bname\b[^.]*\blabel/', $doc, 'It says what a name holds.' );
-		$this->assertMatchesRegularExpression( '/\bdata\b[^.]*\bcheck|\bcheck[^.]*\bdata\b/', $doc, 'It says who checks an address from data.' );
+		$this->assertMatchesRegularExpression( '/\besc_url\(\)[^.]*\bleft out\b|\bleft out\b[^.]*\besc_url\(\)/', $doc, 'It says what becomes of an emptied address.' );
 	}
 
 	// The steps.

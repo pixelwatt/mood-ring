@@ -2,7 +2,8 @@
 /**
  * Tests that hold the list table's skin, the row actions and the wizard's steps to brief MR-06
  * (issue 6), and to what was settled on it: "Answers", "Answers after the build", "Answers to the
- * two questions", "Found in the preview", and "Answer: button-link and button-link-delete in a cell".
+ * two questions", "Found in the preview", "Answer: button-link and button-link-delete in a cell", and
+ * "Settled after the review of #49".
  *
  * They read dist/mood-ring.css, which is what a product ships, through the CSS stand-in, over the
  * markup WordPress's own list table prints at the oldest supported version and at the newest
@@ -31,12 +32,6 @@ use PHPUnit\Framework\TestCase;
  * @phpstan-import-type Node from Stylesheet
  */
 final class ListTableStylesTest extends TestCase {
-
-	/**
-	 * What wp-admin sets with !important on a disabled .button, .button-primary and .button-secondary,
-	 * at 6.6 and at 7.2.0, so that nothing the skin gives them shows (buttons.css).
-	 */
-	private const WP_ADMINS_WHEN_DISABLED = array( 'color', 'border-color', 'background-color', 'background-image', 'box-shadow' );
 
 	/**
 	 * The shorthands the stand-in splits, and the longhands a test reads in their place.
@@ -831,9 +826,10 @@ final class ListTableStylesTest extends TestCase {
 	 * draw Mood Ring's whole button: every property Mood Ring's own button has in that state, at the
 	 * value it has there, on a link and on a button element, alone and beside wp-admin's rules. How a
 	 * long word breaks, and a width of at most 100%, are left out: WordPress's cell breaks one already. A
-	 * disabled button element is read alone, and without the colors and the shadow wp-admin sets on it
-	 * with !important, which the copies leave out (issue 6,
-	 * "Answers to the two questions", 1, and "Answer: button-link and button-link-delete in a cell").
+	 * disabled button element is read alone, with its colors: wp-admin sets them with !important, which
+	 * the copies leave out, and the skin gives Mood Ring's own under it (issue 6, "Answers to the two
+	 * questions", 1, "Answer: button-link and button-link-delete in a cell", and "Settled after the
+	 * review of #49", follow-up 4).
 	 *
 	 * @dataProvider screens
 	 *
@@ -859,7 +855,7 @@ final class ListTableStylesTest extends TestCase {
 					$its  = Screen::path( $element, $scope, null, $on );
 
 					$disabled = in_array( 'disabled', $on, true );
-					$this->assert_drawn_the_same( $alone, $ours, $its, $disabled ? null : Screen::sheet( $version, $side ), "{$element->tagName}.$classes, $state, as $drawn", array_merge( array( 'overflow-wrap', 'max-inline-size' ), $disabled ? self::WP_ADMINS_WHEN_DISABLED : array() ) );
+					$this->assert_drawn_the_same( $alone, $ours, $its, $disabled ? null : Screen::sheet( $version, $side ), "{$element->tagName}.$classes, $state, as $drawn", array( 'overflow-wrap', 'max-inline-size' ) );
 					++$read;
 				}
 			}
@@ -1032,6 +1028,111 @@ final class ListTableStylesTest extends TestCase {
 			}
 		}
 		$this->assertGreaterThan( 50, $read );
+	}
+
+	/**
+	 * A disabled button in a cell looks the same hovered and pressed as at rest, with each of
+	 * WordPress's button classes, whole button and text alike. Every property a rule sets on it in any
+	 * of those states is read, the colors with them, from the skin alone, and again beside wp-admin's
+	 * rules, whose copies leave out the !important that would hide a hover color of the skin's. So it
+	 * is the skin that holds it, whatever wp-admin does (issue 6, "Settled after the review of #49",
+	 * follow-up 4. Decision 28).
+	 *
+	 * @dataProvider screens
+	 *
+	 * @param string $version The version.
+	 * @param string $side    The side of 782px.
+	 */
+	public function test_a_disabled_button_in_a_cell_takes_no_hover_look( string $version, string $side ): void {
+		$read = 0;
+		foreach ( self::schemes() as $scheme ) {
+			$scope = Screen::scope( $scheme );
+			foreach ( self::buttons( $version ) as [ $element, $classes ] ) {
+				if ( 'button' !== $element->tagName ) {
+					continue;
+				}
+				foreach ( self::sheets( $version, $side ) as $sheet => $css ) {
+					$rest = Screen::path( $element, $scope, null, array( 'disabled' ) );
+					foreach ( array( array( 'disabled', 'hover' ), array( 'disabled', 'active' ), array( 'disabled', 'hover', 'active' ) ) as $states ) {
+						$path  = Screen::path( $element, $scope, null, $states );
+						$names = self::names_set( $css, $rest, $path );
+						$this->assertContains( 'background-color', $names );
+						$this->assertContains( 'color', $names );
+						$looks = array();
+						foreach ( array( $rest, $path ) as $at ) {
+							$look = self::look( $css, $at, $names );
+							foreach ( array( 'background-image', 'box-shadow' ) as $drawn ) {
+								if ( array_key_exists( $drawn, $look ) ) {
+									$look[ $drawn ] ??= 'none'; // What each is when no rule sets it.
+								}
+							}
+							$looks[] = $look;
+						}
+						$this->assertSame( $looks[0], $looks[1], "$classes, " . implode( ' and ', $states ) . ", $sheet, " . ( $scheme ?? 'no scheme' ) );
+						++$read;
+					}
+				}
+			}
+		}
+		$this->assertSame( count( self::schemes() ) * count( Screen::BUTTONS ) * 2 * 3, $read );
+	}
+
+	/**
+	 * Every property the rules set on any of some elements, but custom ones, with a shorthand the
+	 * stand-in splits as its longhands.
+	 *
+	 * @param Stylesheet $css      The stylesheet.
+	 * @param array      ...$paths The nodes of each.
+	 * @phpstan-param list<Node> ...$paths
+	 * @return list<string>
+	 */
+	private static function names_set( Stylesheet $css, array ...$paths ): array {
+		$names = array();
+		foreach ( $paths as $path ) {
+			foreach ( $css->matching_rules( $path ) as $rule ) {
+				foreach ( $rule['declarations'] as [ $name ] ) {
+					foreach ( str_starts_with( $name, '--' ) ? array() : ( self::LONGHANDS[ $name ] ?? array( $name ) ) as $longhand ) {
+						$names[ $longhand ] = true;
+					}
+				}
+			}
+		}
+		return array_keys( $names );
+	}
+
+	/**
+	 * A page link with nowhere to go, which WordPress prints as a span with the class disabled, has
+	 * wp-admin's default cursor and not the button's pointer, at rest and under the mouse, in every
+	 * table that prints one. A page link that goes somewhere, and every button in the bars, keeps the
+	 * pointer (issue 6, "Settled after the review of #49", follow-up 1).
+	 *
+	 * @dataProvider screens
+	 *
+	 * @param string $version The version.
+	 * @param string $side    The side of 782px.
+	 */
+	public function test_a_page_link_with_nowhere_to_go_has_the_default_cursor( string $version, string $side ): void {
+		$scope = Screen::scope( null );
+		$dead  = 0;
+		$live  = 0;
+		foreach ( Screen::tables( $version ) as $table => $form ) {
+			foreach ( self::sheets( $version, $side ) as $sheet => $css ) {
+				foreach ( array( array(), array( 'hover' ), array( 'hover', 'active' ) ) as $states ) {
+					$what = "$table, " . ( implode( ' and ', $states ) ?: 'at rest' ) . ", $sheet"; // phpcs:ignore Universal.Operators.DisallowShortTernary -- A test's message.
+					foreach ( $form->all( '//span[contains(@class, "tablenav-pages-navspan")]' ) as $span ) {
+						$this->assertContains( 'disabled', Screen::classes( $span ) );
+						$this->assertSame( 'default', $css->value( Screen::path( $span, $scope, null, $states ), 'cursor' ), "$what: a page link with nowhere to go." );
+						++$dead;
+					}
+					foreach ( $form->all( '//*[contains(@class, "tablenav")]//a[contains(@class, "button")] | //*[contains(@class, "tablenav")]//input[@type="submit"]' ) as $button ) {
+						$this->assertSame( 'pointer', $css->value( Screen::path( $button, $scope, null, $states ), 'cursor' ), "$what: {$button->tagName}.{$button->getAttribute( 'class' )}." );
+						++$live;
+					}
+				}
+			}
+		}
+		$this->assertGreaterThan( 20, $dead );
+		$this->assertGreaterThan( 20, $live );
 	}
 
 	/**
@@ -1667,6 +1768,55 @@ final class ListTableStylesTest extends TestCase {
 	}
 
 	/**
+	 * In the list table the text fields and the selects alone change the size of their words at
+	 * 782px: everything else, every mark on it and every word a cell holds, has one size on both
+	 * sides, however a rule sets it, a token included. Read from the skin alone, since wp-admin
+	 * changes sizes of its own there (decision 32, and review of pull request 49, follow-up 2).
+	 */
+	public function test_only_the_tables_fields_and_selects_change_size_at_782px(): void {
+		$scope = Screen::scope( null );
+		$small = Screen::sheet( 'alone', Screen::SMALL );
+		$wide  = Screen::sheet( 'alone', Screen::WIDE );
+		$read  = 0;
+		foreach ( Screen::VERSIONS as $version ) {
+			$changed = array();
+			foreach ( Screen::tables( $version ) as $table => $form ) {
+				foreach ( $form->elements() as $element ) {
+					$path = Screen::path( $element, $scope );
+					foreach ( array(
+						''               => $path,
+						', its ::before' => array_merge( $path, array( Stylesheet::node( '::before' ) ) ),
+						', its ::after'  => array_merge( $path, array( Stylesheet::node( '::after' ) ) ),
+					) as $mark => $at ) {
+						if ( $small->inherited_value( $at, 'font-size' ) !== $wide->inherited_value( $at, 'font-size' ) ) {
+							$type             = $element->getAttribute( 'type' );
+							$kind             = 'option' === $element->tagName ? 'select' : $element->tagName . ( '' === $type ? '' : " $type" );
+							$changed[ $kind ] = true;
+							$this->assertContains( $kind, array( 'select', 'input search', 'input text' ), "$version, $table: {$element->tagName}.{$element->getAttribute( 'class' )}$mark has one size on both sides." );
+						}
+						++$read;
+					}
+				}
+			}
+			$this->assertCount( 3, $changed, 'The search field, the page field and the selects each change.' );
+		}
+		$this->assertGreaterThan( 1000, $read );
+	}
+
+	/**
+	 * What the adapter may name of WordPress's is what WordPress prints for any list table. Every
+	 * class in the copied markup is sorted: WordPress's own, a button's, or a name of the sample
+	 * table's own, which the adapter may not name. So a class new to the markup has to be put on one
+	 * side by hand (issue 6, "Answers", 1. Review of pull request 49, follow-up 6).
+	 */
+	public function test_every_class_in_the_copied_markup_is_wordpress_own_or_the_samples(): void {
+		$this->assertSame( array(), array_values( array_intersect( Screen::SAMPLES_CLASSES, array_keys( Screen::wordpress_classes() ) ) ), 'No class is both.' );
+		$sorted = array_values( array_unique( array_merge( Screen::WORDPRESS_CLASSES, Screen::SAMPLES_CLASSES, array( 'button' ) ) ) );
+		sort( $sorted );
+		$this->assertSame( $sorted, Screen::classes_in_the_markup() );
+	}
+
+	/**
 	 * Every word WordPress and a product show in the skinned table passes 4.5:1 on what it sits on, in
 	 * every scheme and with none, beside wp-admin's rules: the views, the bars, the headers, every
 	 * cell and the message of an empty table. Each link's words are read in every state too, and each
@@ -1884,6 +2034,38 @@ final class ListTableStylesTest extends TestCase {
 						}
 					}
 					$this->assertSame( array( '400', '600', '400' ), $weights, $what );
+				}
+			}
+		}
+	}
+
+	/**
+	 * A step's marker is a 24 pixel square, done, current or still to come: at least 24 along and
+	 * across, its border within them, in a box that takes a size, with nothing that makes it another
+	 * size (review of pull request 49, follow-up 5; the size is the one Rob judged from the preview).
+	 * Whether what it holds fits inside them is for a browser to show.
+	 */
+	public function test_a_steps_marker_is_24_pixels_square(): void {
+		$form  = self::wizard();
+		$items = $form->all( '//li' );
+		$this->assertCount( 3, $items );
+		foreach ( array( Screen::SMALL, Screen::WIDE ) as $side ) {
+			foreach ( array( 'alone', '6.6', '7.2.0' ) as $sheet ) {
+				$css = Screen::sheet( $sheet, $side );
+				foreach ( $items as $at => $item ) {
+					$path = Screen::path( $form->all( './/*[@aria-hidden="true"]', $item )[0], Screen::scope( null ) );
+					$what = "step $at, $sheet, $side";
+					$this->assertSame( 24.0, self::px( self::last( $css, $path, 'min-inline-size', 'min-width' ) ), "$what: at least 24 pixels wide." );
+					$this->assertSame( 24.0, self::px( self::last( $css, $path, 'min-block-size', 'min-height' ) ), "$what: at least 24 pixels tall." );
+					$this->assertSame( 'border-box', $css->value( $path, 'box-sizing' ), "$what: its border is within them." );
+					$this->assertContains( $css->value( $path, 'display' ), array( 'flex', 'inline-flex', 'grid', 'inline-grid', 'block', 'inline-block' ), "$what: a box that takes a size." );
+					foreach ( array( array( 'inline-size', 'width' ), array( 'block-size', 'height' ), array( 'max-inline-size', 'max-width' ), array( 'max-block-size', 'max-height' ) ) as $size ) {
+						$this->assertContains( self::last( $css, $path, ...$size ), array( null, 'auto', 'none', '24px' ), "$what: {$size[0]}." );
+					}
+					$this->assertContains( self::last( $css, $path, 'flex', 'flex-grow' ), array( null, 'none', '0', '0 0 auto' ), "$what: it does not grow along its step." );
+					foreach ( array( 'transform', 'scale', 'zoom' ) as $other ) {
+						$this->assertContains( $css->value( $path, $other ), array( null, 'none', '1' ), "$what: $other." );
+					}
 				}
 			}
 		}

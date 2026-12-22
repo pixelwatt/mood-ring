@@ -40,6 +40,40 @@ final class StandInsTest extends TestCase {
 	}
 
 	/**
+	 * The stand-in for esc_url() empties what WordPress's own empties, and keeps what it keeps. Each
+	 * result is what esc_url() gave when WordPress 6.6's own function was run on the address; the first
+	 * five are the table in "Settled after the review of #49" on issue 6.
+	 */
+	public function test_the_address_stand_in_answers_as_wordpress_does(): void {
+		foreach ( array(
+			array( '?page=events&from=10:30', '' ),
+			array( 'admin.php?page=events&type=helm:org', '' ),
+			array( '/wp-admin/admin.php?page=events&from=10:30', '/wp-admin/admin.php?page=events&#038;from=10:30' ),
+			array( 'https://example.org/wp-admin/admin.php?page=events&from=10:30', 'https://example.org/wp-admin/admin.php?page=events&#038;from=10:30' ),
+			array( '?page=events&from=10%3A30', '?page=events&#038;from=10%3A30' ),
+			array( '#a:b', '' ),
+			array( '?page=events&from=10&#58;30', '' ),
+			array( 'admin.php/?a=b:c', 'admin.php/?a=b:c' ),
+			array( '//example.org/a:b', '//example.org/a:b' ),
+			array( 'javascript:void(0)', '' ),
+			array( ' JavaScript:alert(1)', '' ),
+			array( 'java script:x', '' ),
+			array( 'data:text/html,x', '' ),
+			array( '"<>"', '' ),
+			array( '', '' ),
+			array( ' ', '' ),
+			array( 'mailto:a@b.test', 'mailto:a@b.test' ),
+			array( 'tel:123', 'tel:123' ),
+			array( '#edit', '#edit' ),
+			array( 'edit.php?post=1&amp;action=edit', 'edit.php?post=1&#038;action=edit' ),
+			array( 'example.org', 'http://example.org' ),
+			array( "https://example.test/?a=1&b=2'\"><b x", 'https://example.test/?a=1&#038;b=2&#039;b%20x' ),
+		) as [ $address, $result ] ) {
+			$this->assertSame( $result, esc_url( $address ), "\"$address\"" );
+		}
+	}
+
+	/**
 	 * The two text stand-ins give different answers for text with a line break, so a test can tell
 	 * which one cleaned a value.
 	 */
