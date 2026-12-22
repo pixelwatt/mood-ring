@@ -16,11 +16,18 @@ jobs:
   styles:
     name: Styles
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 is the oldest Node the README names. 24.11.1 runs beside the newest 24 because its
+        # rmSync() looks through a link, as every Node from 23.0.0 to 24.13.0 does. The newest
+        # 24's does not, so it cannot show that copy-release.mjs removes a link safely.
+        node: ['22', '24', '24.11.1']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       # Stylelint, then the Sass build.
@@ -106,13 +113,43 @@ jobs:
       # Every test in tests/php/Unit ran, each data set included, and the script ran some at all.
       - run: composer suite
 
+  release:
+    name: Release scripts
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 is the oldest Node the README names.
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # What a release of this commit would be: the commit's files in a scratch repository, tagged
+      # with v and the version its mood-ring.php states. The zip is built as release.yml builds it,
+      # by copy-release.mjs, and check-copy.mjs passes on the copy and on the zip unzipped.
+      - name: Build a release in a scratch repository
+        run: |
+          scratch="$RUNNER_TEMP/scratch"
+          mkdir "$scratch"
+          git archive HEAD | tar -x -C "$scratch"
+          cd "$scratch"
+          git init -q
+          git -c user.name=CI -c user.email=ci@example.invalid add -A
+          git -c user.name=CI -c user.email=ci@example.invalid commit -q -m "Scratch release"
+          # The header is read as the loader reads it, by the function copy-release.mjs uses.
+          version=$(node --input-type=module -e "import { readFileSync } from 'node:fs'; import { versionOfHeader } from './scripts/release-files.mjs'; process.stdout.write( versionOfHeader( readFileSync( 'mood-ring.php' ) ) );")
+          git tag "v$version"
+          sh scripts/release-zip.sh "v$version" "$RUNNER_TEMP/release"
+
   passed:
     # The one check the branch ruleset requires, so that the ruleset never lists job names.
     # It runs even when a job above fails or is cancelled: GitHub counts a skipped check as
     # passed. Add every new job to `needs`, or the ruleset will not wait for it.
     name: CI passed
     if: always()
-    needs: [styles, static, entry, unit]
+    needs: [styles, static, entry, unit, release]
     runs-on: ubuntu-latest
     steps:
       - name: Every job above succeeded

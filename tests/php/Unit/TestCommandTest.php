@@ -1,7 +1,7 @@
 <?php
 /**
- * Tests that hold the test command, phpunit.xml.dist and CI's workflow to issues #18 and #39 as
- * Rob settled them.
+ * Tests that hold the test command, phpunit.xml.dist and CI's workflow to issues #18 and #39, and
+ * to item 13 on #9, as Rob settled them.
  *
  * The workflow is read by a reader of its own, which knows only the block style the file is
  * written in: a job is a key indented two spaces under `jobs:`, a step is an item indented six,
@@ -136,6 +136,21 @@ final class TestCommandTest extends TestCase {
 	 */
 	public function test_composer_test_is_phpunit_with_nothing_added(): void {
 		$this->assertSame( 'phpunit', self::scripts()['test'] ?? null );
+	}
+
+	/**
+	 * Composer stops no script of this repository's for taking long, so `composer test` runs PHPUnit to
+	 * its end and `composer check` goes on to the suite check. Composer's own limit is 300 seconds;
+	 * `process-timeout` 0 is none. COMPOSER_PROCESS_TIMEOUT outweighs it, so CI sets none (Rob's
+	 * item 13 on #9).
+	 */
+	public function test_composer_does_not_stop_the_tests_for_taking_long(): void {
+		$composer = json_decode( (string) file_get_contents( self::root() . '/composer.json' ), true, 512, JSON_THROW_ON_ERROR );
+		$this->assertIsArray( $composer );
+		$this->assertSame( 0, $composer['config']['process-timeout'] ?? null );
+		foreach ( (array) glob( self::root() . '/.github/workflows/*' ) as $file ) {
+			$this->assertStringNotContainsString( 'COMPOSER_PROCESS_TIMEOUT', (string) file_get_contents( (string) $file ), basename( (string) $file ) );
+		}
 	}
 
 	/**
