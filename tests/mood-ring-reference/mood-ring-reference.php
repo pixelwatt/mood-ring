@@ -58,6 +58,9 @@ function screens(): array {
 	return $screens;
 }
 
+// The admin bar's picture of the person signed in would come from another site, which a test cannot wait on.
+add_filter( 'pre_option_show_avatars', '__return_zero' );
+
 add_action(
 	'mood_ring_1_loaded',
 	static function (): void {

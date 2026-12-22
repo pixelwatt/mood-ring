@@ -32,8 +32,60 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 
 | Missing | Arrives with |
 | --- | --- |
-| A local WordPress, the reference screen and browser tests | MR-08 |
 | Tagged releases, and the script a product uses to take a pinned copy | MR-09 |
+
+## The reference screen and the browser tests
+
+`tests/mood-ring-reference/` is a plugin that shows every component in every scheme, drawn through the helpers alone. It is on the local sites only and in no release. Two components are not on it yet: the repeatable group, which arrives with MR-07 (#7), and the four buttons outside a list table, which wait for a helper that draws them (#57).
+
+### The local sites
+
+There are two, `oldest` and `newest`. [`tests/browser/sites.json`](../tests/browser/sites.json) pins the WordPress release, the PHP version and the port of each. The commands and the CI job read it, and no version is written anywhere else.
+
+| Command | What it does |
+| --- | --- |
+| `npm run env:start` | Starts both sites, and prints each one's address and sign-in |
+| `npm run env:stop` | Stops both. What is on them is kept |
+| `npm run env:run -- newest cli wp option list` | Runs a command in a site's container, through `wp-env run` |
+| `npm run env:destroy` | Removes both, with their databases |
+| `npm run test:browser` | Runs the browser tests on both, one after the other |
+
+- **One site.** Each command takes `oldest` or `newest` after `--`, as in `npm run env:start -- newest`. With neither it takes both. What follows the names goes on to `wp-env` or to `playwright test`, as in `npm run test:browser -- newest --project=firefox`.
+- **Ports.** The sites have ports of their own, beside Capstan's, which has wp-env's default. For a second worktree at the same time, set `WP_ENV_PORT` for `env:start` and for `test:browser`, and name one site: `WP_ENV_PORT=8910 npm run test:browser -- newest`.
+- **A new version.** Change the number in `sites.json`, run `npm run env:start -- newest --update`, then accept the screenshots that change. The tests refuse a site that does not run what `sites.json` pins.
+
+### The tests
+
+The tests run on this machine, and the browsers run in Playwright's Linux image, here and in CI, so that both draw with the same fonts. Each engine opens every view without an error. The accessibility check and the screenshots run in Chromium. Results are in `tests/browser/results/`, which git ignores: `results/<site>/report/index.html` is the report.
+
+### Adding a view
+
+1. Add the view to `tests/mood-ring-reference/views.json`: its id, a `title`, and `schemes`. `all` draws it once for each scheme in `tokens/schemes.json` and once with no scheme. `none` draws it once, with no scheme.
+2. Write `tests/mood-ring-reference/views/<id>.php`. It returns a function that prints the view through the helpers, and is given the screen's address.
+3. Run `npm run test:browser -- --update-snapshots=missing` to make its reference images, look at them, and commit them.
+
+Each view is a screen of its own in the admin menu, so no other view's screenshot changes. The tests take it up from `views.json`.
+
+### Accepting a screenshot
+
+The reference images are in `tests/browser/screenshots/<site>/`, one for each view at 1200 and at 320 pixels wide. They are the last release's until a pull request replaces one, and what changed since a release is that folder's history since its tag. No pixel may differ.
+
+1. When an image differs, look at the three in the report: what was drawn, the reference, and the difference. In CI they are in the job's artifact, `browser-tests-oldest` or `browser-tests-newest`.
+2. When the change is meant, run `npm run test:browser -- --update-snapshots`, look at each image that git shows as changed, and commit them.
+3. List each changed image and why in the pull request's description. A person accepts them by merging it.
+
+### Listing a known failure
+
+The accessibility check is axe-core, with its rules for WCAG 2.0, 2.1 and 2.2 at levels A and AA, on what is inside Mood Ring's scope. A failure in a component that a pull request does not fix gets an issue and a line in `tests/browser/known-failures.json`:
+
+```json
+{ "rule": "color-contrast", "element": ".example > a", "view": "components-none", "issue": 50 }
+```
+
+- `rule` and `element` are as the failing test prints them, and `view` is the id of a screen: the view's id and the scheme's name, or `none`.
+- Add `"site": "newest"` or `"width": 320` when the failure is on one site or at one width only. Without them the line stands for both.
+- The run fails on a failure that is not in the file, and on a line that no longer fails, so a line goes when its issue is fixed.
+- axe-core cannot decide everything. What it leaves to a person is attached to each test in the report, as `undecided.json`, and fails nothing.
 
 ## Checks in CI
 
@@ -44,6 +96,7 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 | Entry file | On PHP 7.4 and 8.0, the versions below the 8.1 floor: `php -l mood-ring.php`, the one file a site below PHP 8.1 reads, and `php tests/php/Loader/old-php.php`, which fails if that file does anything there. That check runs twice, without `WP_SANDBOX_SCRAPING` and, with the argument `sandbox`, with it |
 | Unit tests | `composer test` and then `composer suite`, on every PHP version from 8.1 to 8.6. The second reads the log the first wrote, and fails when a test file, a test method or a data set in `tests/php/Unit` did not run, when nothing did, or when a test failed or raised an error, so that a `test` script that swallows the exit code does not pass. A job that runs `composer test` runs `composer suite` after it |
 | Release scripts | On the newest Node 22 and the newest Node 24: builds the zip a release of the commit would carry, in a scratch repository, and holds the copy and the unzipped zip to their manifest |
+| Browser tests | One job for each site of `tests/browser/sites.json`: `npm run env:start` and `npm run test:browser` on it. When it fails, it keeps the report, with every image it drew that differs, for 14 days |
 | CI passed | Passes only when every job above succeeded. A new job must be added to its `needs` list |
 
 ## Branch rules
