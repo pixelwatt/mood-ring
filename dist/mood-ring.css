@@ -1437,6 +1437,12 @@
 .moodring .moodring-list-table .wp-list-table tbody .button-link-delete:hover {
   --moodring-on-row-action: var(--moodring-status-error);
 }
+.moodring .moodring-list-table .wp-list-table tbody .button-primary.button-link,
+.moodring .moodring-list-table .wp-list-table tbody .button-primary.button-link-delete,
+.moodring .moodring-list-table .wp-list-table tbody .button-secondary.button-link,
+.moodring .moodring-list-table .wp-list-table tbody .button-secondary.button-link-delete {
+  white-space: normal;
+}
 .moodring .moodring-list-table .wp-list-table tbody .button-link:disabled,
 .moodring .moodring-list-table .wp-list-table tbody .button-link-delete:disabled {
   --moodring-on-row-action: var(--moodring-on-disabled);

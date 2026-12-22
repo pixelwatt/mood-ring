@@ -206,6 +206,19 @@
 		)
 	);
 
+	// Beside button-primary or button-secondary its words wrap and break as they do without them
+	// (settled on issue 6, "Settled after the second round of tests", 1). wp-admin keeps the words of
+	// those two on one line, with white-space: nowrap (.wp-core-ui .button-primary, 0,2,0). The rule
+	// names each pair and not the text form alone, because button button-link, the whole button,
+	// carries button-link too and keeps its own white space. A whole button that carries one of
+	// these pairs beside button is still reached, and its words wrap.
+	.wp-list-table tbody .button-primary.button-link,
+	.wp-list-table tbody .button-primary.button-link-delete,
+	.wp-list-table tbody .button-secondary.button-link,
+	.wp-list-table tbody .button-secondary.button-link-delete {
+		white-space: normal;
+	}
+
 	// Disabled, its words are gray and hovering changes nothing, as with every button (decision 28).
 	// It comes after both hovers, at the same specificity.
 	.wp-list-table tbody .button-link:disabled,
@@ -229,7 +242,9 @@
 
 	// The text form is no wider than its line, so its words break. A whole button that carries
 	// button-link or button-link-delete as well is not the text form, and has no such limit. (The
-	// button's own rule takes back the text form's align-content.)
+	// button's own rule takes back the text form's align-content.) With the limit, a label longer
+	// than the cell, which wp-admin keeps on one line, would run out of the button at both ends, and
+	// its first words could be cut off at the screen's edge.
 	.wp-list-table tbody .button {
 		max-inline-size: none;
 	}
