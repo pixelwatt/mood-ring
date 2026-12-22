@@ -1493,33 +1493,33 @@
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
   outline-offset: var(--moodring-focus-ring-offset);
 }
-.moodring .moodring-list-table .wp-list-table tbody .button-primary {
+.moodring .moodring-list-table tbody .button.button-primary {
   --moodring-button-fill: var(--moodring-fill);
   --moodring-on-button-fill: var(--moodring-on-fill);
   --moodring-button-border: var(--moodring-fill);
 }
-.moodring .moodring-list-table .wp-list-table tbody .button-primary:hover {
+.moodring .moodring-list-table tbody .button.button-primary:hover {
   --moodring-button-fill: var(--moodring-lead-700);
   --moodring-on-button-fill: var(--moodring-text-light);
   --moodring-button-border: var(--moodring-lead-700);
 }
-.moodring .moodring-list-table .wp-list-table tbody .button-secondary {
+.moodring .moodring-list-table tbody .button.button-secondary {
   --moodring-button-fill: var(--moodring-surface);
   --moodring-on-button-fill: var(--moodring-lead-600);
   --moodring-button-border: var(--moodring-lead-600);
 }
-.moodring .moodring-list-table .wp-list-table tbody .button-secondary:hover {
+.moodring .moodring-list-table tbody .button.button-secondary:hover {
   --moodring-button-fill: var(--moodring-lead-50);
   --moodring-on-button-fill: var(--moodring-lead-700);
   --moodring-button-border: var(--moodring-lead-700);
 }
-.moodring .moodring-list-table .wp-list-table tbody .button-link {
+.moodring .moodring-list-table tbody .button.button-link {
   --moodring-button-fill: var(--moodring-surface);
   --moodring-on-button-fill: var(--moodring-lead-600);
   --moodring-button-border: var(--moodring-surface);
   text-decoration-line: underline;
 }
-.moodring .moodring-list-table .wp-list-table tbody .button-link:hover {
+.moodring .moodring-list-table tbody .button.button-link:hover {
   --moodring-button-fill: var(--moodring-surface);
   --moodring-on-button-fill: var(--moodring-lead-700);
   --moodring-button-border: var(--moodring-surface);
@@ -2088,6 +2088,9 @@
 }
 .moodring .moodring-list-table .tablenav-pages .button {
   font-size: var(--moodring-font-size-4);
+}
+.moodring .moodring-list-table .tablenav-pages .button.disabled {
+  cursor: default;
 }
 @media screen and (max-width: 782px) {
   .moodring .moodring-list-table .wp-list-table .column-primary {

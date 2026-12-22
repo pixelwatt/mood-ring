@@ -227,16 +227,19 @@
 		cursor: default;
 	}
 
-	// 3. button, alone or with any of the other four: the whole button. The destructive part names
-	// button as well, because it takes the underline away, which the text form keeps. It leaves out
-	// .wp-list-table to stay at 0,4,1; tbody holds it to a table's body.
+	// 3. button, alone or with any of the other four: the whole button. Each of the other parts
+	// names button as well, so it reaches no button that blocks 1 and 2 draw. Without it, the hover
+	// of button-primary and button-secondary here would come after block 1's disabled rule and put
+	// the lead back on a disabled button (settled on issue 6, "Settled after the review of #49"),
+	// and the destructive part would take away the underline that the text form keeps. They leave
+	// out .wp-list-table to stay at 0,4,1; tbody holds them to a table's body.
 	@include components.button(
 		(
 			"button": ".wp-list-table tbody .button",
-			"primary": ".wp-list-table tbody .button-primary",
-			"secondary": ".wp-list-table tbody .button-secondary",
+			"primary": "tbody .button.button-primary",
+			"secondary": "tbody .button.button-secondary",
 			"destructive": "tbody .button.button-link-delete",
-			"link": ".wp-list-table tbody .button-link",
+			"link": "tbody .button.button-link",
 		)
 	);
 
@@ -486,6 +489,14 @@
 	// A page link's arrow is a character: it takes a larger size, as WordPress gives it.
 	.tablenav-pages .button {
 		font-size: var(--moodring-font-size-4);
+	}
+
+	// A page link with nowhere to go, such as the first two on the first page. WordPress prints a
+	// span with the class disabled, which :disabled does not match, so the button's pointer above
+	// outweighs the cursor of .wp-core-ui .button.disabled (0,3,0). It is set again here
+	// (settled on issue 6, "Settled after the review of #49").
+	.tablenav-pages .button.disabled {
+		cursor: default;
 	}
 
 	// On a small screen WordPress places the button that shows a row's hidden columns at the end of

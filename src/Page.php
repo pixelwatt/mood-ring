@@ -356,7 +356,8 @@ final class Page {
 
 	/**
 	 * Returns a row's actions, escaped, for a list table's cell: a link for each action, always
-	 * shown. An empty string when there are none.
+	 * shown. An empty string when no action is given, and when every one is left out for its
+	 * address (see `url`).
 	 *
 	 * A column method of the product's list table appends them to the cell:
 	 *
@@ -377,9 +378,11 @@ final class Page {
 	 * Each action is an array:
 	 *
 	 * - `label` (string): required. The link's words.
-	 * - `url` (string): required. Where the link goes. An address that `esc_url()` empties,
-	 *   such as one whose scheme WordPress does not allow, throws as a missing one does. An
-	 *   address that comes from data is the product's to check before it hands it over.
+	 * - `url` (string): required. Where the link goes. An action whose address `esc_url()` empties
+	 *   is left out, and nothing throws, because such an address may come from data. WordPress
+	 *   empties one whose scheme it does not allow, such as `javascript:void(0)`, and it empties
+	 *   `?page=events&from=10:30`, for the colon in its query. It keeps that one with the colon
+	 *   encoded, as `%3A`, and as a full address, as `admin_url()` returns.
 	 * - `destructive` (bool): whether the action destroys something, such as Delete or Trash. It
 	 *   is then drawn in the error red.
 	 * - `name` (string): the link's accessible name, where the label alone does not say which
@@ -392,8 +395,7 @@ final class Page {
 	 *
 	 * @param array<array-key,mixed> $actions The actions, in order.
 	 * @throws InvalidArgumentException When an action is not an array, or its `label` or `url` is
-	 *                                  missing, blank or not a string, or its `url` is one that
-	 *                                  `esc_url()` empties.
+	 *                                  missing, blank or not a string.
 	 */
 	public static function get_row_actions( array $actions ): string {
 		$items = '';
@@ -416,8 +418,10 @@ final class Page {
 
 			$href = esc_url( $url );
 
+			// The address may come from data, so it never throws, and a link to nowhere is not drawn
+			// (settled on issue 6 of the mood-ring repository, "Settled after the review of #49").
 			if ( '' === $href ) {
-				throw new InvalidArgumentException( sprintf( 'Row action "%s" has a "url" that WordPress does not allow.', esc_html( (string) $key ) ) );
+				continue;
 			}
 
 			$name   = self::words( $action, 'name' );
@@ -427,7 +431,8 @@ final class Page {
 				. '</a></li>';
 		}
 
-		return '' === $items ? '' : '<ul class="moodring-row-actions">' . $items . '</ul>';
+		// role="list" for the same reason as the steps' list: see steps().
+		return '' === $items ? '' : '<ul class="moodring-row-actions" role="list">' . $items . '</ul>';
 	}
 
 	/**
