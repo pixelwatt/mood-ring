@@ -5,6 +5,7 @@ parameters:
 		- mood-ring.php
 		- src
 		- tests/php
+		- tests/mood-ring-reference
 	excludePaths:
 		- */vendor/*
 		- */node_modules/*

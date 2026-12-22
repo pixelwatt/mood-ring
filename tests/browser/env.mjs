@@ -2,14 +2,15 @@
 //
 //     node tests/browser/env.mjs <command> [oldest] [newest] [<argument>…]
 //
-// The command is one of wp-env's own, such as start, stop, run or destroy. With no site named it runs on
-// both. wp-env keeps one site for each configuration file, so each site gets its own, which this
-// writes from sites.json and git ignores: .wp-env.oldest.json and .wp-env.newest.json.
+// The command is one of wp-env's own, such as start, stop, run or destroy. With no site named it
+// runs on both. wp-env keeps one site for each configuration file, so each site gets its own, which
+// this writes from sites.json and git ignores: .wp-env.oldest.json and .wp-env.newest.json.
 
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACCOUNT, ROOT, SITES, addressOf, configOf, readArguments } from './sites.mjs';
+import { VIEWS } from './views.mjs';
 
 const [ command, ...args ] = process.argv.slice( 2 );
 
@@ -45,7 +46,7 @@ for ( const name of sites.names ) {
 
 	if ( command === 'start' ) {
 		console.log(
-			`\nThe ${ name } site, WordPress ${ SITES[ name ].wordpress } on PHP ${ SITES[ name ].php }: ${ addressOf( name ) }/wp-admin/admin.php?page=mood-ring-reference\n` +
+			`\nThe ${ name } site, WordPress ${ SITES[ name ].wordpress } on PHP ${ SITES[ name ].php }: ${ addressOf( name ) }${ VIEWS[ 0 ].path }\n` +
 				`Sign in as ${ ACCOUNT.name } with the password ${ ACCOUNT.password }.\n`
 		);
 	}
