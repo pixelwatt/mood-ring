@@ -12,9 +12,16 @@
 		"lint:css": "stylelint \"scss/**/*.scss\" --allow-empty-input",
 		"lint:dist": "stylelint \"dist/mood-ring.css\"",
 		"check": "npm run lint:css && npm run build",
-		"postcheck": "npm run lint:dist"
+		"postcheck": "npm run lint:dist",
+		"env:start": "node tests/browser/env.mjs start",
+		"env:stop": "node tests/browser/env.mjs stop",
+		"env:run": "node tests/browser/env.mjs run",
+		"env:destroy": "node tests/browser/env.mjs destroy"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
+		"@playwright/test": "^1.66.1",
+		"@wordpress/env": "^12.4.1",
 		"@wordpress/stylelint-config": "^27.3.0",
 		"sass": "^1.108.2",
 		"stylelint": "^17.16.0",
