@@ -1,0 +1,227 @@
+<!--
+A list table as WordPress 7.2.0 prints it: WP_List_Table itself, from wordpress-develop at that tag, run
+on 21 December 2026 with a small subclass and stand-ins for the functions it calls. It holds the
+views, the search box and the whole of display(), for four tables. Each {{…}} is a cell that
+ListTableScreen fills with what a product puts there. GPL-2.0-or-later, as WordPress is.
+-->
+<!-- table: sorted ascending, page 2 of 5 -->
+<h2 class='screen-reader-text'>Events list</h2><ul class='subsubsub'>
+	<li class='all'><a href="#all" class="current" aria-current="page">All <span class="count">(100)</span></a> |</li>
+	<li class='draft'><a href="#draft">Drafts <span class="count">(3)</span></a></li>
+</ul><form method="get"><input type="hidden" name="orderby" value="title" /><input type="hidden" name="order" value="asc" /><p class="search-box">
+	<label class="screen-reader-text" for="event-search-input">Search events:</label>
+	<input type="search" id="event-search-input" name="s" value="" />
+		<input type="submit" id="search-submit" class="button button-compact" value="Search events"  /></p>
+		<input type="hidden" id="_wpnonce" name="_wpnonce" value="0" />	<div class="tablenav top">
+
+				<div class="alignleft actions bulkactions">
+			<label for="bulk-action-selector-top" class="screen-reader-text">Select bulk action</label><select name="action" id="bulk-action-selector-top">
+<option value="-1">Bulk actions</option>
+	<option value="trash">Move to Trash</option>
+</select>
+<input type="submit" name="bulk_action" id="doaction" class="button action button-compact" value="Apply"  />
+		</div>
+		<div class="alignleft actions"><label for="filter" class="screen-reader-text">Venue</label><select name="venue" id="filter"><option value="">All venues</option></select><input type="submit" name="filter_action" id="post-query-submit" class="button" value="Filter"  /></div><h2 class='screen-reader-text'>Events list</h2><div class='tablenav-pages'><span class="displaying-num">100 items</span>
+<span class='pagination-links'><a class='first-page button' href='http://example.test/wp-admin/admin.php?page=example'><span class='screen-reader-text'>First page</span><span aria-hidden='true'>&laquo;</span></a>
+<a class='prev-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=1'><span class='screen-reader-text'>Previous page</span><span aria-hidden='true'>&lsaquo;</span></a>
+<span class="paging-input"><label for="current-page-selector" class="screen-reader-text">Current Page</label><input class='current-page' id='current-page-selector' type='text'
+					name='paged' value='2' size='1' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of <span class='total-pages'>5</span></span></span>
+<a class='next-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=3'><span class='screen-reader-text'>Next page</span><span aria-hidden='true'>&rsaquo;</span></a>
+<a class='last-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=5'><span class='screen-reader-text'>Last page</span><span aria-hidden='true'>&raquo;</span></a></span></div>
+		<br class="clear" />
+	</div>
+		<h2 class='screen-reader-text'>Events list</h2><table class="wp-list-table widefat fixed striped table-view-list events">
+		<caption class="screen-reader-text">Table ordered by Title. Ascending.</caption>	<thead>
+	<tr>
+		<td  id='cb' class='manage-column column-cb check-column'  ><input id="cb-select-all-1" type="checkbox" />
+			<label for="cb-select-all-1"><span class="screen-reader-text">Select All</span></label></td><th scope="col" id='title' class='manage-column column-title column-primary sorted asc'  aria-sort="ascending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=desc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col" id='status' class='manage-column column-status'  >Status</th><th scope="col" id='actions' class='manage-column column-actions'  >Actions</th><th scope="col" id='date' class='manage-column column-date sortable asc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=desc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort descending.</span></a></th><th scope="col" id='posts' class='manage-column column-posts num'  >Posts</th><th scope="col" id='num' class='manage-column column-num'  >Seats</th><th scope="col" id='note' class='manage-column column-note hidden'  >Note</th>	</tr>
+	</thead>
+
+	<tbody id="the-list"
+		 data-wp-lists='list:event'		>
+		<tr><td class="check-column"><input type="checkbox" id="cb-1" name="event[]" value="1" /><label for="cb-1"><span class="screen-reader-text">Select 1</span></label></td><th class='title column-title has-row-actions column-primary' data-colname="Title" scope="row">{{title}}<button type="button" class="toggle-row"><span class="screen-reader-text">Show more details</span></button></th><td class='status column-status' data-colname="Status">{{status}}</td><td class='actions column-actions' data-colname="Actions">{{actions}}</td><td class='date column-date' data-colname="Date">{{date}}</td><td class='posts column-posts' data-colname="Posts">42</td><td class='num column-num' data-colname="Seats">42</td><td class='note column-note hidden' data-colname="Note">A note</td></tr><tr class="is-expanded"><td class="check-column"><input type="checkbox" id="cb-2" name="event[]" value="2" /><label for="cb-2"><span class="screen-reader-text">Select 2</span></label></td><th class='title column-title has-row-actions column-primary' data-colname="Title" scope="row">{{title}}<button type="button" class="toggle-row"><span class="screen-reader-text">Show more details</span></button></th><td class='status column-status' data-colname="Status">{{status}}</td><td class='actions column-actions' data-colname="Actions">{{actions}}</td><td class='date column-date' data-colname="Date">{{date}}</td><td class='posts column-posts' data-colname="Posts">42</td><td class='num column-num' data-colname="Seats">42</td><td class='note column-note hidden' data-colname="Note">A note</td></tr><tr><td class="check-column"><input type="checkbox" id="cb-3" name="event[]" value="3" /><label for="cb-3"><span class="screen-reader-text">Select 3</span></label></td><th class='title column-title has-row-actions column-primary' data-colname="Title" scope="row">{{title}}<button type="button" class="toggle-row"><span class="screen-reader-text">Show more details</span></button></th><td class='status column-status' data-colname="Status">{{status}}</td><td class='actions column-actions' data-colname="Actions">{{actions}}</td><td class='date column-date' data-colname="Date">{{date}}</td><td class='posts column-posts' data-colname="Posts">42</td><td class='num column-num' data-colname="Seats">42</td><td class='note column-note hidden' data-colname="Note">A note</td></tr>	</tbody>
+
+	<tfoot>
+	<tr>
+		<td   class='manage-column column-cb check-column'  ><input id="cb-select-all-2" type="checkbox" />
+			<label for="cb-select-all-2"><span class="screen-reader-text">Select All</span></label></td><th scope="col"  class='manage-column column-title column-primary sorted asc'  aria-sort="ascending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=desc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col"  class='manage-column column-status'  >Status</th><th scope="col"  class='manage-column column-actions'  >Actions</th><th scope="col"  class='manage-column column-date sortable asc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=desc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort descending.</span></a></th><th scope="col"  class='manage-column column-posts num'  >Posts</th><th scope="col"  class='manage-column column-num'  >Seats</th><th scope="col"  class='manage-column column-note hidden'  >Note</th>	</tr>
+	</tfoot>
+
+</table>
+			<div class="tablenav bottom">
+
+				<div class="alignleft actions bulkactions">
+			<label for="bulk-action-selector-bottom" class="screen-reader-text">Select bulk action</label><select name="action2" id="bulk-action-selector-bottom">
+<option value="-1">Bulk actions</option>
+	<option value="trash">Move to Trash</option>
+</select>
+<input type="submit" name="bulk_action" id="doaction2" class="button action button-compact" value="Apply"  />
+		</div>
+		<div class='tablenav-pages'><span class="displaying-num">100 items</span>
+<span class='pagination-links'><a class='first-page button' href='http://example.test/wp-admin/admin.php?page=example'><span class='screen-reader-text'>First page</span><span aria-hidden='true'>&laquo;</span></a>
+<a class='prev-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=1'><span class='screen-reader-text'>Previous page</span><span aria-hidden='true'>&lsaquo;</span></a>
+<span class="screen-reader-text">Current Page</span><span id="table-paging" class="paging-input"><span class="tablenav-paging-text">2 of <span class='total-pages'>5</span></span></span>
+<a class='next-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=3'><span class='screen-reader-text'>Next page</span><span aria-hidden='true'>&rsaquo;</span></a>
+<a class='last-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=5'><span class='screen-reader-text'>Last page</span><span aria-hidden='true'>&raquo;</span></a></span></div>
+		<br class="clear" />
+	</div>
+		</form>
+<!-- table: sorted descending, page 1 of 5 -->
+<h2 class='screen-reader-text'>Events list</h2><ul class='subsubsub'>
+	<li class='all'><a href="#all" class="current" aria-current="page">All <span class="count">(100)</span></a> |</li>
+	<li class='draft'><a href="#draft">Drafts <span class="count">(3)</span></a></li>
+</ul><form method="get"><input type="hidden" name="orderby" value="title" /><input type="hidden" name="order" value="desc" /><p class="search-box">
+	<label class="screen-reader-text" for="event-search-input">Search events:</label>
+	<input type="search" id="event-search-input" name="s" value="" />
+		<input type="submit" id="search-submit" class="button button-compact" value="Search events"  /></p>
+		<input type="hidden" id="_wpnonce" name="_wpnonce" value="0" />	<div class="tablenav top">
+
+				<div class="alignleft actions bulkactions">
+			<label for="bulk-action-selector-top" class="screen-reader-text">Select bulk action</label><select name="action" id="bulk-action-selector-top">
+<option value="-1">Bulk actions</option>
+	<option value="trash">Move to Trash</option>
+</select>
+<input type="submit" name="bulk_action" id="doaction" class="button action button-compact" value="Apply"  />
+		</div>
+		<div class="alignleft actions"><label for="filter" class="screen-reader-text">Venue</label><select name="venue" id="filter"><option value="">All venues</option></select><input type="submit" name="filter_action" id="post-query-submit" class="button" value="Filter"  /></div><h2 class='screen-reader-text'>Events list</h2><div class='tablenav-pages'><span class="displaying-num">100 items</span>
+<span class='pagination-links'><span class="tablenav-pages-navspan button disabled" aria-hidden="true">&laquo;</span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&lsaquo;</span>
+<span class="paging-input"><label for="current-page-selector" class="screen-reader-text">Current Page</label><input class='current-page' id='current-page-selector' type='text'
+					name='paged' value='1' size='1' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of <span class='total-pages'>5</span></span></span>
+<a class='next-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=2'><span class='screen-reader-text'>Next page</span><span aria-hidden='true'>&rsaquo;</span></a>
+<a class='last-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=5'><span class='screen-reader-text'>Last page</span><span aria-hidden='true'>&raquo;</span></a></span></div>
+		<br class="clear" />
+	</div>
+		<h2 class='screen-reader-text'>Events list</h2><table class="wp-list-table widefat fixed striped table-view-list events">
+		<caption class="screen-reader-text">Table ordered by Title. Descending.</caption>	<thead>
+	<tr>
+		<td  id='cb' class='manage-column column-cb check-column'  ><input id="cb-select-all-3" type="checkbox" />
+			<label for="cb-select-all-3"><span class="screen-reader-text">Select All</span></label></td><th scope="col" id='title' class='manage-column column-title column-primary sorted desc'  aria-sort="descending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=asc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col" id='status' class='manage-column column-status'  >Status</th><th scope="col" id='actions' class='manage-column column-actions'  >Actions</th><th scope="col" id='date' class='manage-column column-date sortable asc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=desc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort descending.</span></a></th><th scope="col" id='posts' class='manage-column column-posts num'  >Posts</th><th scope="col" id='num' class='manage-column column-num'  >Seats</th><th scope="col" id='note' class='manage-column column-note hidden'  >Note</th>	</tr>
+	</thead>
+
+	<tbody id="the-list"
+		 data-wp-lists='list:event'		>
+		<tr><td class="check-column"><input type="checkbox" id="cb-1" name="event[]" value="1" /><label for="cb-1"><span class="screen-reader-text">Select 1</span></label></td><th class='title column-title has-row-actions column-primary' data-colname="Title" scope="row">{{title}}<button type="button" class="toggle-row"><span class="screen-reader-text">Show more details</span></button></th><td class='status column-status' data-colname="Status">{{status}}</td><td class='actions column-actions' data-colname="Actions">{{actions}}</td><td class='date column-date' data-colname="Date">{{date}}</td><td class='posts column-posts' data-colname="Posts">42</td><td class='num column-num' data-colname="Seats">42</td><td class='note column-note hidden' data-colname="Note">A note</td></tr><tr class="is-expanded"><td class="check-column"><input type="checkbox" id="cb-2" name="event[]" value="2" /><label for="cb-2"><span class="screen-reader-text">Select 2</span></label></td><th class='title column-title has-row-actions column-primary' data-colname="Title" scope="row">{{title}}<button type="button" class="toggle-row"><span class="screen-reader-text">Show more details</span></button></th><td class='status column-status' data-colname="Status">{{status}}</td><td class='actions column-actions' data-colname="Actions">{{actions}}</td><td class='date column-date' data-colname="Date">{{date}}</td><td class='posts column-posts' data-colname="Posts">42</td><td class='num column-num' data-colname="Seats">42</td><td class='note column-note hidden' data-colname="Note">A note</td></tr>	</tbody>
+
+	<tfoot>
+	<tr>
+		<td   class='manage-column column-cb check-column'  ><input id="cb-select-all-4" type="checkbox" />
+			<label for="cb-select-all-4"><span class="screen-reader-text">Select All</span></label></td><th scope="col"  class='manage-column column-title column-primary sorted desc'  aria-sort="descending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=asc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col"  class='manage-column column-status'  >Status</th><th scope="col"  class='manage-column column-actions'  >Actions</th><th scope="col"  class='manage-column column-date sortable asc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=desc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort descending.</span></a></th><th scope="col"  class='manage-column column-posts num'  >Posts</th><th scope="col"  class='manage-column column-num'  >Seats</th><th scope="col"  class='manage-column column-note hidden'  >Note</th>	</tr>
+	</tfoot>
+
+</table>
+			<div class="tablenav bottom">
+
+				<div class="alignleft actions bulkactions">
+			<label for="bulk-action-selector-bottom" class="screen-reader-text">Select bulk action</label><select name="action2" id="bulk-action-selector-bottom">
+<option value="-1">Bulk actions</option>
+	<option value="trash">Move to Trash</option>
+</select>
+<input type="submit" name="bulk_action" id="doaction2" class="button action button-compact" value="Apply"  />
+		</div>
+		<div class='tablenav-pages'><span class="displaying-num">100 items</span>
+<span class='pagination-links'><span class="tablenav-pages-navspan button disabled" aria-hidden="true">&laquo;</span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&lsaquo;</span>
+<span class="screen-reader-text">Current Page</span><span id="table-paging" class="paging-input"><span class="tablenav-paging-text">1 of <span class='total-pages'>5</span></span></span>
+<a class='next-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=2'><span class='screen-reader-text'>Next page</span><span aria-hidden='true'>&rsaquo;</span></a>
+<a class='last-page button' href='http://example.test/wp-admin/admin.php?page=example&#038;paged=5'><span class='screen-reader-text'>Last page</span><span aria-hidden='true'>&raquo;</span></a></span></div>
+		<br class="clear" />
+	</div>
+		</form>
+<!-- table: one page -->
+<h2 class='screen-reader-text'>Events list</h2><ul class='subsubsub'>
+	<li class='all'><a href="#all" class="current" aria-current="page">All <span class="count">(100)</span></a> |</li>
+	<li class='draft'><a href="#draft">Drafts <span class="count">(3)</span></a></li>
+</ul><form method="get"><input type="hidden" name="orderby" value="date" /><input type="hidden" name="order" value="desc" /><p class="search-box">
+	<label class="screen-reader-text" for="event-search-input">Search events:</label>
+	<input type="search" id="event-search-input" name="s" value="" />
+		<input type="submit" id="search-submit" class="button button-compact" value="Search events"  /></p>
+		<input type="hidden" id="_wpnonce" name="_wpnonce" value="0" />	<div class="tablenav top">
+
+				<div class="alignleft actions bulkactions">
+			<label for="bulk-action-selector-top" class="screen-reader-text">Select bulk action</label><select name="action" id="bulk-action-selector-top">
+<option value="-1">Bulk actions</option>
+	<option value="trash">Move to Trash</option>
+</select>
+<input type="submit" name="bulk_action" id="doaction" class="button action button-compact" value="Apply"  />
+		</div>
+		<div class="alignleft actions"><label for="filter" class="screen-reader-text">Venue</label><select name="venue" id="filter"><option value="">All venues</option></select><input type="submit" name="filter_action" id="post-query-submit" class="button" value="Filter"  /></div><div class='tablenav-pages one-page'><span class="displaying-num">1 item</span>
+<span class='pagination-links'><span class="tablenav-pages-navspan button disabled" aria-hidden="true">&laquo;</span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&lsaquo;</span>
+<span class="paging-input"><label for="current-page-selector" class="screen-reader-text">Current Page</label><input class='current-page' id='current-page-selector' type='text'
+					name='paged' value='1' size='1' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of <span class='total-pages'>1</span></span></span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&rsaquo;</span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&raquo;</span></span></div>
+		<br class="clear" />
+	</div>
+		<h2 class='screen-reader-text'>Events list</h2><table class="wp-list-table widefat fixed striped table-view-list events">
+		<caption class="screen-reader-text">Table ordered by Date. Descending.</caption>	<thead>
+	<tr>
+		<td  id='cb' class='manage-column column-cb check-column'  ><input id="cb-select-all-5" type="checkbox" />
+			<label for="cb-select-all-5"><span class="screen-reader-text">Select All</span></label></td><th scope="col" id='title' class='manage-column column-title column-primary sortable desc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=asc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort ascending.</span></a></th><th scope="col" id='status' class='manage-column column-status'  >Status</th><th scope="col" id='actions' class='manage-column column-actions'  >Actions</th><th scope="col" id='date' class='manage-column column-date sorted desc'  aria-sort="descending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=asc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col" id='posts' class='manage-column column-posts num'  >Posts</th><th scope="col" id='num' class='manage-column column-num'  >Seats</th><th scope="col" id='note' class='manage-column column-note hidden'  >Note</th>	</tr>
+	</thead>
+
+	<tbody id="the-list"
+		 data-wp-lists='list:event'		>
+		<tr><td class="check-column"><input type="checkbox" id="cb-1" name="event[]" value="1" /><label for="cb-1"><span class="screen-reader-text">Select 1</span></label></td><th class='title column-title has-row-actions column-primary' data-colname="Title" scope="row">{{title}}<button type="button" class="toggle-row"><span class="screen-reader-text">Show more details</span></button></th><td class='status column-status' data-colname="Status">{{status}}</td><td class='actions column-actions' data-colname="Actions">{{actions}}</td><td class='date column-date' data-colname="Date">{{date}}</td><td class='posts column-posts' data-colname="Posts">42</td><td class='num column-num' data-colname="Seats">42</td><td class='note column-note hidden' data-colname="Note">A note</td></tr>	</tbody>
+
+	<tfoot>
+	<tr>
+		<td   class='manage-column column-cb check-column'  ><input id="cb-select-all-6" type="checkbox" />
+			<label for="cb-select-all-6"><span class="screen-reader-text">Select All</span></label></td><th scope="col"  class='manage-column column-title column-primary sortable desc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=asc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort ascending.</span></a></th><th scope="col"  class='manage-column column-status'  >Status</th><th scope="col"  class='manage-column column-actions'  >Actions</th><th scope="col"  class='manage-column column-date sorted desc'  aria-sort="descending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=asc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col"  class='manage-column column-posts num'  >Posts</th><th scope="col"  class='manage-column column-num'  >Seats</th><th scope="col"  class='manage-column column-note hidden'  >Note</th>	</tr>
+	</tfoot>
+
+</table>
+			<div class="tablenav bottom">
+
+				<div class="alignleft actions bulkactions">
+			<label for="bulk-action-selector-bottom" class="screen-reader-text">Select bulk action</label><select name="action2" id="bulk-action-selector-bottom">
+<option value="-1">Bulk actions</option>
+	<option value="trash">Move to Trash</option>
+</select>
+<input type="submit" name="bulk_action" id="doaction2" class="button action button-compact" value="Apply"  />
+		</div>
+		<div class='tablenav-pages one-page'><span class="displaying-num">1 item</span>
+<span class='pagination-links'><span class="tablenav-pages-navspan button disabled" aria-hidden="true">&laquo;</span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&lsaquo;</span>
+<span class="screen-reader-text">Current Page</span><span id="table-paging" class="paging-input"><span class="tablenav-paging-text">1 of <span class='total-pages'>1</span></span></span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&rsaquo;</span>
+<span class="tablenav-pages-navspan button disabled" aria-hidden="true">&raquo;</span></span></div>
+		<br class="clear" />
+	</div>
+		</form>
+<!-- table: empty -->
+<h2 class='screen-reader-text'>Events list</h2><ul class='subsubsub'>
+	<li class='all'><a href="#all" class="current" aria-current="page">All <span class="count">(100)</span></a> |</li>
+	<li class='draft'><a href="#draft">Drafts <span class="count">(3)</span></a></li>
+</ul><form method="get"><input type="hidden" id="_wpnonce" name="_wpnonce" value="0" />	<div class="tablenav top">
+
+				<div class="alignleft actions bulkactions hidden">
+			<label for="bulk-action-selector-top" class="screen-reader-text">Select bulk action</label><select name="action" id="bulk-action-selector-top">
+<option value="-1">Bulk actions</option>
+	<option value="trash">Move to Trash</option>
+</select>
+<input type="submit" name="bulk_action" id="doaction" class="button action button-compact" value="Apply"  />
+		</div>
+		<div class="alignleft actions"><label for="filter" class="screen-reader-text">Venue</label><select name="venue" id="filter"><option value="">All venues</option></select><input type="submit" name="filter_action" id="post-query-submit" class="button" value="Filter"  /></div><div class="tablenav-pages no-pages"><span class="displaying-num">0 items</span></div>
+		<br class="clear" />
+	</div>
+		<h2 class='screen-reader-text'>Events list</h2><table class="wp-list-table widefat fixed striped table-view-list events">
+		<caption class="screen-reader-text">Table ordered by Title. Ascending.</caption>	<thead>
+	<tr>
+		<td  id='cb' class='manage-column column-cb check-column'  ><input id="cb-select-all-7" type="checkbox" />
+			<label for="cb-select-all-7"><span class="screen-reader-text">Select All</span></label></td><th scope="col" id='title' class='manage-column column-title column-primary sorted asc'  aria-sort="ascending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=desc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col" id='status' class='manage-column column-status'  >Status</th><th scope="col" id='actions' class='manage-column column-actions'  >Actions</th><th scope="col" id='date' class='manage-column column-date sortable asc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=desc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort descending.</span></a></th><th scope="col" id='posts' class='manage-column column-posts num'  >Posts</th><th scope="col" id='num' class='manage-column column-num'  >Seats</th><th scope="col" id='note' class='manage-column column-note hidden'  >Note</th>	</tr>
+	</thead>
+
+	<tbody id="the-list"
+		 data-wp-lists='list:event'		>
+		<tr class="no-items"><td class="colspanchange" colspan="7">No items found.</td></tr>	</tbody>
+
+	<tfoot>
+	<tr>
+		<td   class='manage-column column-cb check-column'  ><input id="cb-select-all-8" type="checkbox" />
+			<label for="cb-select-all-8"><span class="screen-reader-text">Select All</span></label></td><th scope="col"  class='manage-column column-title column-primary sorted asc'  aria-sort="ascending" ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=title&#038;order=desc"><span>Title</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span></a></th><th scope="col"  class='manage-column column-status'  >Status</th><th scope="col"  class='manage-column column-actions'  >Actions</th><th scope="col"  class='manage-column column-date sortable asc'  ><a href="http://example.test/wp-admin/admin.php?page=example&#038;orderby=date&#038;order=desc"><span>Date</span><span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span> <span class="screen-reader-text">Sort descending.</span></a></th><th scope="col"  class='manage-column column-posts num'  >Posts</th><th scope="col"  class='manage-column column-num'  >Seats</th><th scope="col"  class='manage-column column-note hidden'  >Note</th>	</tr>
+	</tfoot>
+
+</table>
+		</form>

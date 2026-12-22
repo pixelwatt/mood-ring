@@ -1,0 +1,1198 @@
+/*
+ * wp-admin's own rules that reach a list table: common.css, forms.css and list-tables.css from
+ * src/wp-admin/css, then buttons.css from src/wp-includes/css, in wordpress-develop at the 6.6
+ * tag, read on 21 December 2026, in the order a screen loads them. Written by a script, not by
+ * hand: each rule kept has a selector that matches an element of the markup beside this file, in
+ * some state, with Mood Ring's parts and the button classes in its cells. The rules at 782px and
+ * below stay inside their @media, so a test reads both sides of it.
+ *
+ * Rewritten, so that the CSS stand-in can read them, each with the same weight. ListTableScreen
+ * gives an element the class that stands for the pseudo-class:
+ *   :before and :after          ::before and ::after
+ *   :nth-child(odd)             .test-odd
+ *   :first-child, :last-child   .test-first, .test-last
+ *   :not(.x)                    .test-not-x, for check-column, column-primary, hidden,
+ *                               inline-edit-row and no-items
+ *
+ * Left out, because the stand-in cannot weigh them: every !important declaration, such as the
+ * colors of a disabled button; every font shorthand; every other condition; every selector with
+ * an id; and every selector the stand-in cannot read, such as 7.2.0's .widefat th:not(tbody th).
+ * GPL-2.0-or-later, as WordPress is.
+ */
+
+/* common.css */
+.alignleft {
+	float: left;
+}
+
+/* common.css */
+.clear {
+	clear: both;
+}
+
+/* common.css */
+.screen-reader-text {
+	border: 0;
+	clip: rect(1px, 1px, 1px, 1px);
+	clip-path: inset(50%);
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	padding: 0;
+	position: absolute;
+	width: 1px;
+}
+
+/* common.css */
+.button .screen-reader-text {
+	height: auto;
+}
+
+/* common.css */
+.hidden {
+	display: none;
+}
+
+/* common.css */
+table.widefat {
+	border: 1px solid #c3c4c7;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+/* common.css */
+table.widefat {
+	background: #fff;
+}
+
+/* common.css */
+body {
+	height: 100%;
+	margin: 0;
+	padding: 0;
+}
+
+/* common.css */
+body {
+	background: #f0f0f1;
+	color: #3c434a;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	font-size: 13px;
+	line-height: 1.4em;
+	min-width: 600px;
+}
+
+/* common.css */
+td {
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: inherit;
+	line-height: inherit;
+}
+
+/* common.css */
+a {
+	color: #2271b1;
+	transition-property: border, background, color;
+	transition-duration: .05s;
+	transition-timing-function: ease-in-out;
+}
+
+/* common.css */
+a,
+div {
+	outline: 0;
+}
+
+/* common.css */
+a:hover,
+a:active {
+	color: #135e96;
+}
+
+/* common.css */
+a:focus {
+	color: #043959;
+	box-shadow: 0 0 0 2px #2271b1;
+	outline: 2px solid transparent;
+}
+
+/* common.css */
+.screen-reader-text:focus {
+	box-shadow: none;
+	outline: none;
+}
+
+/* common.css */
+p {
+	font-size: 13px;
+	line-height: 1.5;
+	margin: 1em 0;
+}
+
+/* common.css */
+li {
+	margin-bottom: 6px;
+}
+
+/* common.css */
+h2 {
+	display: block;
+	font-weight: 600;
+}
+
+/* common.css */
+h2 {
+	color: #1d2327;
+	font-size: 1.3em;
+	margin: 1em 0;
+}
+
+/* common.css */
+ul {
+	padding: 0;
+}
+
+/* common.css */
+ul {
+	list-style: none;
+}
+
+/* common.css */
+.subsubsub {
+	list-style: none;
+	margin: 8px 0 0;
+	padding: 0;
+	font-size: 13px;
+	float: left;
+	color: #646970;
+}
+
+/* common.css */
+.subsubsub a {
+	line-height: 2;
+	padding: .2em;
+	text-decoration: none;
+}
+
+/* common.css */
+.subsubsub a .count,
+.subsubsub a.current .count {
+	color: #50575e;
+	font-weight: 400;
+}
+
+/* common.css */
+.subsubsub a.current {
+	font-weight: 600;
+	border: none;
+}
+
+/* common.css */
+.subsubsub li {
+	display: inline-block;
+	margin: 0;
+	padding: 0;
+	white-space: nowrap;
+}
+
+/* common.css */
+.widefat {
+	border-spacing: 0;
+	width: 100%;
+	clear: both;
+	margin: 0;
+}
+
+/* common.css */
+.widefat * {
+	word-wrap: break-word;
+}
+
+/* common.css */
+.widefat a,
+.widefat button.button-link {
+	text-decoration: none;
+}
+
+/* common.css */
+.widefat td,
+.widefat th {
+	padding: 8px 10px;
+}
+
+/* common.css */
+.widefat thead th,
+.widefat thead td {
+	border-bottom: 1px solid #c3c4c7;
+}
+
+/* common.css */
+.widefat tfoot th,
+.widefat tfoot td {
+	border-top: 1px solid #c3c4c7;
+	border-bottom: none;
+}
+
+/* common.css */
+.widefat .no-items td {
+	border-bottom-width: 0;
+}
+
+/* common.css */
+.widefat td {
+	vertical-align: top;
+}
+
+/* common.css */
+.widefat td,
+.widefat td ul {
+	font-size: 13px;
+	line-height: 1.5em;
+}
+
+/* common.css */
+.widefat th,
+.widefat thead td,
+.widefat tfoot td {
+	text-align: left;
+	line-height: 1.3em;
+	font-size: 14px;
+}
+
+/* common.css */
+.widefat th input,
+.widefat thead td input,
+.widefat tfoot td input {
+	margin: 0 0 0 8px;
+	padding: 0;
+	vertical-align: text-top;
+}
+
+/* common.css */
+.widefat .check-column {
+	width: 2.2em;
+	padding: 6px 0 25px;
+	vertical-align: top;
+}
+
+/* common.css */
+.widefat tbody th.check-column {
+	padding: 9px 0 22px;
+}
+
+/* common.css */
+.widefat thead td.check-column,
+.widefat tbody th.check-column,
+.widefat tfoot td.check-column {
+	padding: 11px 0 0 3px;
+}
+
+/* common.css */
+.widefat thead td.check-column,
+.widefat tfoot td.check-column {
+	padding-top: 4px;
+	vertical-align: middle;
+}
+
+/* common.css */
+.widefat .num,
+.column-posts {
+	text-align: center;
+}
+
+/* common.css */
+.subsubsub a.current {
+	color: #000;
+}
+
+/* common.css */
+.striped > tbody > .test-odd {
+	background-color: #f6f7f7;
+}
+
+/* common.css */
+.widefat thead th,
+.widefat thead td,
+.widefat tfoot th,
+.widefat tfoot td {
+	line-height: 1.4em;
+}
+
+/* common.css */
+.widefat th,
+.widefat td {
+	color: #50575e;
+}
+
+/* common.css */
+.widefat th,
+.widefat thead td,
+.widefat tfoot td {
+	font-weight: 400;
+}
+
+/* common.css */
+.widefat thead tr th,
+.widefat thead tr td,
+.widefat tfoot tr th,
+.widefat tfoot tr td {
+	color: #2c3338;
+}
+
+/* common.css */
+.widefat ul {
+	color: #2c3338;
+}
+
+/* common.css */
+br.clear {
+	height: 2px;
+	line-height: 0.15;
+}
+
+/* common.css */
+@media screen and (max-width: 782px) {
+
+	body {
+		min-width: 240px;
+		overflow-x: hidden;
+	}
+
+	.subsubsub {
+		font-size: 16px;
+		text-align: center;
+		margin-bottom: 15px;
+	}
+}
+
+/* forms.css */
+input,
+select,
+button {
+	box-sizing: border-box;
+	font-family: inherit;
+	font-size: inherit;
+	font-weight: inherit;
+}
+
+/* forms.css */
+input {
+	font-size: 14px;
+}
+
+/* forms.css */
+input,
+select {
+	margin: 0 1px;
+}
+
+/* forms.css */
+input[type="text"],
+input[type="search"],
+select {
+	box-shadow: 0 0 0 transparent;
+	border-radius: 4px;
+	border: 1px solid #8c8f94;
+	background-color: #fff;
+	color: #2c3338;
+}
+
+/* forms.css */
+input[type="text"],
+input[type="search"] {
+	padding: 0 8px;
+	line-height: 2;
+	min-height: 30px;
+}
+
+/* forms.css */
+input[type="text"]:focus,
+input[type="search"]:focus,
+input[type="checkbox"]:focus,
+select:focus {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: 2px solid transparent;
+}
+
+/* forms.css */
+input[type="checkbox"] {
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	background: #fff;
+	color: #50575e;
+	clear: none;
+	cursor: pointer;
+	display: inline-block;
+	line-height: 0;
+	height: 1rem;
+	margin: -0.25rem 0.25rem 0 0;
+	outline: 0;
+	text-align: center;
+	vertical-align: middle;
+	width: 1rem;
+	min-width: 1rem;
+	-webkit-appearance: none;
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+	transition: .05s border-color ease-in-out;
+}
+
+/* forms.css */
+td > input[type="checkbox"] {
+	margin-top: 0;
+}
+
+/* forms.css */
+input[type="checkbox"]:checked::before {
+	float: left;
+	display: inline-block;
+	vertical-align: middle;
+	width: 1rem;
+	speak: never;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+/* forms.css */
+input[type="checkbox"]:checked::before {
+	content: url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2020%2020%27%3E%3Cpath%20d%3D%27M14.83%204.89l1.34.94-5.81%208.38H9.02L5.78%209.67l1.34-1.25%202.57%202.4z%27%20fill%3D%27%233582c4%27%2F%3E%3C%2Fsvg%3E");
+	margin: -0.1875rem 0 0 -0.25rem;
+	height: 1.3125rem;
+	width: 1.3125rem;
+}
+
+/* forms.css */
+input[type="search"] {
+	-webkit-appearance: textfield;
+}
+
+/* forms.css */
+input:disabled,
+select:disabled {
+	background: rgba(255, 255, 255, 0.5);
+	border-color: rgba(220, 220, 222, 0.75);
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+	color: rgba(44, 51, 56, 0.5);
+}
+
+/* forms.css */
+input[type="checkbox"]:disabled,
+input[type="checkbox"]:disabled:checked::before {
+	opacity: 0.7;
+	cursor: default;
+}
+
+/* forms.css */
+.wp-core-ui select {
+	font-size: 14px;
+	line-height: 2;
+	color: #2c3338;
+	border-color: #8c8f94;
+	box-shadow: none;
+	border-radius: 3px;
+	padding: 0 24px 0 8px;
+	min-height: 30px;
+	max-width: 25rem;
+	-webkit-appearance: none;
+	background: #fff url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%23555%22%2F%3E%3C%2Fsvg%3E') no-repeat right 5px top 55%;
+	background-size: 16px 16px;
+	cursor: pointer;
+	vertical-align: middle;
+}
+
+/* forms.css */
+.wp-core-ui select:hover {
+	color: #2271b1;
+}
+
+/* forms.css */
+.wp-core-ui select:focus {
+	border-color: #2271b1;
+	color: #0a4b78;
+	box-shadow: 0 0 0 1px #2271b1;
+}
+
+/* forms.css */
+.wp-core-ui select:active {
+	border-color: #8c8f94;
+	box-shadow: none;
+}
+
+/* forms.css */
+.wp-core-ui select:disabled {
+	color: #a7aaad;
+	border-color: #dcdcde;
+	background-color: #f6f7f7;
+	background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Cpath%20d%3D%22M5%206l5%205%205-5%202%201-7%207-7-7%202-1z%22%20fill%3D%22%23a0a5aa%22%2F%3E%3C%2Fsvg%3E');
+	box-shadow: none;
+	text-shadow: 0 1px 0 #fff;
+	cursor: default;
+	transform: none;
+}
+
+/* forms.css */
+.wp-core-ui select:-moz-focusring {
+	color: transparent;
+	text-shadow: 0 0 0 #0a4b78;
+}
+
+/* forms.css */
+.tablenav .actions select {
+	float: left;
+	margin-right: 6px;
+	max-width: 12.5rem;
+}
+
+/* forms.css */
+label {
+	vertical-align: middle;
+}
+
+/* forms.css */
+p.search-box {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 0.5rem;
+	position: relative;
+	float: right;
+	margin: 11px 0;
+}
+
+/* forms.css */
+.search-box input[name="s"] {
+	float: left;
+	margin: 0 4px 0 0;
+}
+
+/* forms.css */
+@media screen and (max-width: 782px) {
+
+	input[type="text"],
+	input[type="search"] {
+		-webkit-appearance: none;
+		padding: 3px 10px;
+		min-height: 40px;
+	}
+
+	input[type="checkbox"],
+	.widefat th input[type="checkbox"],
+	.widefat thead td input[type="checkbox"],
+	.widefat tfoot td input[type="checkbox"] {
+		-webkit-appearance: none;
+	}
+
+	.widefat th input[type="checkbox"],
+	.widefat thead td input[type="checkbox"],
+	.widefat tfoot td input[type="checkbox"] {
+		margin-bottom: 8px;
+	}
+
+	input[type="checkbox"]:checked::before,
+	.widefat th input[type="checkbox"]::before,
+	.widefat thead td input[type="checkbox"]::before,
+	.widefat tfoot td input[type="checkbox"]::before {
+		width: 1.875rem;
+		height: 1.875rem;
+		margin: -0.1875rem -0.3125rem;
+	}
+
+	input[type="checkbox"] {
+		height: 1.5625rem;
+		width: 1.5625rem;
+	}
+
+	.wp-core-ui select {
+		min-height: 40px;
+		font-size: 16px;
+		line-height: 1.625;
+		padding: 5px 24px 5px 8px;
+	}
+
+	input {
+		font-size: 16px;
+	}
+
+	p.search-box {
+		float: none;
+		width: 100%;
+		margin-bottom: 20px;
+		display: flex;
+	}
+
+	p.search-box input[name="s"] {
+		float: none;
+		width: 100%;
+		margin-bottom: 10px;
+		vertical-align: middle;
+	}
+
+	p.search-box input[type="submit"] {
+		margin-bottom: 10px;
+	}
+}
+
+/* list-tables.css */
+table.fixed {
+	table-layout: fixed;
+}
+
+/* list-tables.css */
+.fixed .column-posts {
+	width: 10%;
+}
+
+/* list-tables.css */
+.fixed .column-date {
+	width: 14%;
+}
+
+/* list-tables.css */
+.fixed .column-posts {
+	width: 74px;
+}
+
+/* list-tables.css */
+.fixed .column-posts {
+	-webkit-hyphens: auto;
+	hyphens: auto;
+}
+
+/* list-tables.css */
+.wp-list-table a {
+	transition: none;
+}
+
+/* list-tables.css */
+.sorting-indicators {
+	display: grid;
+}
+
+/* list-tables.css */
+.sorting-indicator {
+	display: block;
+	width: 10px;
+	height: 4px;
+	margin-top: 4px;
+	margin-left: 7px;
+}
+
+/* list-tables.css */
+.sorting-indicator::before {
+	speak: never;
+	display: inline-block;
+	padding: 0;
+	top: -4px;
+	left: -8px;
+	line-height: 0.5;
+	position: relative;
+	vertical-align: top;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	color: #a7aaad;
+}
+
+/* list-tables.css */
+.sorting-indicator.asc::before {
+	content: "\f142";
+}
+
+/* list-tables.css */
+.sorting-indicator.desc::before {
+	content: "\f140";
+}
+
+/* list-tables.css */
+th.sorted.desc .sorting-indicator.desc::before {
+	color: #1d2327;
+}
+
+/* list-tables.css */
+th.sorted.asc .sorting-indicator.asc::before {
+	color: #1d2327;
+}
+
+/* list-tables.css */
+th.sorted.asc a:focus .sorting-indicator.asc::before,
+th.sorted.asc:hover .sorting-indicator.asc::before,
+th.sorted.desc a:focus .sorting-indicator.desc::before,
+th.sorted.desc:hover .sorting-indicator.desc::before {
+	color: #a7aaad;
+}
+
+/* list-tables.css */
+th.sorted.asc a:focus .sorting-indicator.desc::before,
+th.sorted.asc:hover .sorting-indicator.desc::before,
+th.sorted.desc a:focus .sorting-indicator.asc::before,
+th.sorted.desc:hover .sorting-indicator.asc::before {
+	color: #1d2327;
+}
+
+/* list-tables.css */
+.wp-list-table .toggle-row {
+	position: absolute;
+	right: 8px;
+	top: 10px;
+	display: none;
+	padding: 0;
+	width: 40px;
+	height: 40px;
+	border: none;
+	outline: none;
+	background: transparent;
+}
+
+/* list-tables.css */
+.wp-list-table .toggle-row:hover {
+	cursor: pointer;
+}
+
+/* list-tables.css */
+.wp-list-table .toggle-row:focus::before {
+	box-shadow: 0 0 0 2px #2271b1;
+	outline: 2px solid transparent;
+}
+
+/* list-tables.css */
+.wp-list-table .toggle-row:active {
+	box-shadow: none;
+}
+
+/* list-tables.css */
+.wp-list-table .toggle-row::before {
+	position: absolute;
+	top: -5px;
+	left: 10px;
+	border-radius: 50%;
+	display: block;
+	padding: 1px 2px 1px 0;
+	color: #3c434a;
+	content: "\f140";
+	line-height: 1;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	speak: never;
+}
+
+/* list-tables.css */
+.wp-list-table .is-expanded .toggle-row::before {
+	content: "\f142";
+}
+
+/* list-tables.css */
+.check-column {
+	position: relative;
+}
+
+/* list-tables.css */
+.check-column label {
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	display: block;
+	position: absolute;
+	top: 0;
+	left: 0;
+}
+
+/* list-tables.css */
+.check-column input {
+	position: relative;
+	z-index: 1;
+}
+
+/* list-tables.css */
+.check-column label:hover,
+.check-column input:hover + label {
+	background: rgba(0, 0, 0, 0.05);
+}
+
+/* list-tables.css */
+.widefat th.sortable,
+.widefat th.sorted {
+	padding: 0;
+}
+
+/* list-tables.css */
+th.sortable a,
+th.sorted a {
+	display: block;
+	overflow: hidden;
+	padding: 8px;
+}
+
+/* list-tables.css */
+th.sortable a:focus,
+th.sorted a:focus {
+	box-shadow: inset 0 0 0 2px #2271b1;
+	outline: 2px solid transparent;
+}
+
+/* list-tables.css */
+th.sortable a span,
+th.sorted a span {
+	float: left;
+	cursor: pointer;
+}
+
+/* list-tables.css */
+.tablenav-pages .current-page {
+	margin: 0 2px 0 0;
+	font-size: 13px;
+	text-align: center;
+}
+
+/* list-tables.css */
+.tablenav .total-pages {
+	margin-right: 2px;
+}
+
+/* list-tables.css */
+.tablenav {
+	clear: both;
+	height: 30px;
+	margin: 6px 0 4px;
+	padding-top: 5px;
+	vertical-align: middle;
+}
+
+/* list-tables.css */
+.tablenav .tablenav-pages {
+	float: right;
+	margin: 0 0 9px;
+}
+
+/* list-tables.css */
+.tablenav .one-page .pagination-links {
+	display: none;
+}
+
+/* list-tables.css */
+.tablenav .tablenav-pages .button,
+.tablenav .tablenav-pages .tablenav-pages-navspan {
+	display: inline-block;
+	vertical-align: baseline;
+	min-width: 30px;
+	min-height: 30px;
+	margin: 0;
+	padding: 0 4px;
+	font-size: 16px;
+	line-height: 1.625;
+	text-align: center;
+}
+
+/* list-tables.css */
+.tablenav .displaying-num {
+	margin-right: 7px;
+}
+
+/* list-tables.css */
+.tablenav .one-page .displaying-num {
+	display: inline-block;
+	margin: 5px 0;
+}
+
+/* list-tables.css */
+.tablenav .actions {
+	padding: 0 8px 0 0;
+}
+
+/* list-tables.css */
+@media screen and (max-width: 782px) {
+
+	.tablenav {
+		height: auto;
+	}
+
+	.tablenav.top {
+		margin: 20px 0 5px;
+	}
+
+	.tablenav.bottom {
+		position: relative;
+		margin-top: 15px;
+	}
+
+	.tablenav br {
+		display: none;
+	}
+
+	.tablenav br.clear {
+		display: block;
+	}
+
+	.tablenav.top .actions {
+		display: none;
+	}
+
+	.tablenav.top .displaying-num {
+		display: none;
+	}
+
+	.tablenav.bottom .displaying-num {
+		position: absolute;
+		right: 0;
+		top: 11px;
+		margin: 0;
+		font-size: 14px;
+	}
+
+	.tablenav .tablenav-pages {
+		width: 100%;
+		text-align: center;
+		margin: 0 0 25px;
+	}
+
+	.tablenav.bottom .tablenav-pages {
+		margin-top: 25px;
+	}
+
+	.tablenav.top .tablenav-pages.one-page {
+		display: none;
+	}
+
+	.tablenav.bottom .actions select {
+		margin-bottom: 5px;
+	}
+
+	.tablenav.bottom .tablenav-pages.one-page {
+		margin-top: 15px;
+		height: 0;
+	}
+
+	.tablenav-pages .pagination-links {
+		font-size: 16px;
+	}
+
+	.tablenav .tablenav-pages .button,
+	.tablenav .tablenav-pages .tablenav-pages-navspan {
+		min-width: 44px;
+		padding: 12px 8px;
+		font-size: 18px;
+		line-height: 1;
+	}
+
+	.tablenav-pages .pagination-links .current-page {
+		min-width: 44px;
+		padding: 12px 6px;
+		font-size: 16px;
+		line-height: 1.125;
+	}
+
+	.wp-list-table th.column-primary ~ th,
+	.wp-list-table tr.test-not-inline-edit-row.test-not-no-items td.column-primary ~ td.test-not-check-column {
+		display: none;
+	}
+
+	.wp-list-table thead th.column-primary {
+		width: 100%;
+	}
+
+	.wp-list-table tr th.check-column {
+		display: table-cell;
+	}
+
+	.wp-list-table .check-column {
+		width: 2.5em;
+	}
+
+	.wp-list-table .column-primary .toggle-row {
+		display: block;
+	}
+
+	.wp-list-table tr.test-not-inline-edit-row.test-not-no-items td.test-not-check-column {
+		position: relative;
+		clear: both;
+	}
+
+	.wp-list-table td.column-primary {
+		padding-right: 50px;
+	}
+
+	.wp-list-table tr.test-not-inline-edit-row.test-not-no-items td.column-primary ~ td.test-not-check-column {
+		padding: 3px 8px 3px 35%;
+	}
+
+	.wp-list-table tr.test-not-inline-edit-row.test-not-no-items td.test-not-column-primary::before {
+		position: absolute;
+		left: 10px;
+		display: block;
+		overflow: hidden;
+		width: 32%;
+		content: attr(data-colname);
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.wp-list-table .is-expanded td.test-not-hidden {
+		overflow: hidden;
+	}
+
+	.widefat .num,
+	.column-posts {
+		text-align: left;
+	}
+
+	.widefat thead td.check-column,
+	.widefat tfoot td.check-column {
+		padding-top: 10px;
+	}
+}
+
+/* buttons.css */
+.wp-core-ui .button,
+.wp-core-ui .button-primary,
+.wp-core-ui .button-secondary {
+	display: inline-block;
+	text-decoration: none;
+	font-size: 13px;
+	line-height: 2.15384615;
+	min-height: 30px;
+	margin: 0;
+	padding: 0 10px;
+	cursor: pointer;
+	border-width: 1px;
+	border-style: solid;
+	-webkit-appearance: none;
+	border-radius: 3px;
+	white-space: nowrap;
+	box-sizing: border-box;
+}
+
+/* buttons.css */
+.wp-core-ui .button,
+.wp-core-ui .button-secondary {
+	color: #2271b1;
+	border-color: #2271b1;
+	background: #f6f7f7;
+	vertical-align: top;
+}
+
+/* buttons.css */
+.wp-core-ui p .button {
+	vertical-align: baseline;
+}
+
+/* buttons.css */
+.wp-core-ui .button:hover,
+.wp-core-ui .button-secondary:hover {
+	background: #f0f0f1;
+	border-color: #0a4b78;
+	color: #0a4b78;
+}
+
+/* buttons.css */
+.wp-core-ui .button:focus,
+.wp-core-ui .button-secondary:focus {
+	background: #f6f7f7;
+	border-color: #3582c4;
+	color: #0a4b78;
+	box-shadow: 0 0 0 1px #3582c4;
+	outline: 2px solid transparent;
+	outline-offset: 0;
+}
+
+/* buttons.css */
+.wp-core-ui .button:active,
+.wp-core-ui .button-secondary:active {
+	background: #f6f7f7;
+	border-color: #8c8f94;
+	box-shadow: none;
+}
+
+/* buttons.css */
+.wp-core-ui .button:disabled,
+.wp-core-ui .button.disabled,
+.wp-core-ui .button-secondary:disabled {
+	cursor: default;
+}
+
+/* buttons.css */
+.wp-core-ui .button-link {
+	margin: 0;
+	padding: 0;
+	box-shadow: none;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	cursor: pointer;
+	text-align: left;
+	color: #2271b1;
+	text-decoration: underline;
+	transition-property: border, background, color;
+	transition-duration: .05s;
+	transition-timing-function: ease-in-out;
+}
+
+/* buttons.css */
+.wp-core-ui .button-link:hover,
+.wp-core-ui .button-link:active {
+	color: #135e96;
+}
+
+/* buttons.css */
+.wp-core-ui .button-link:focus {
+	color: #043959;
+	box-shadow: 0 0 0 2px #2271b1;
+	outline: 2px solid transparent;
+}
+
+/* buttons.css */
+.wp-core-ui .button-link-delete {
+	color: #d63638;
+}
+
+/* buttons.css */
+.wp-core-ui .button-link-delete:hover,
+.wp-core-ui .button-link-delete:focus {
+	color: #d63638;
+	background: transparent;
+}
+
+/* buttons.css */
+.wp-core-ui .button-primary {
+	background: #2271b1;
+	border-color: #2271b1;
+	color: #fff;
+	text-decoration: none;
+	text-shadow: none;
+}
+
+/* buttons.css */
+.wp-core-ui .button-primary:hover,
+.wp-core-ui .button-primary:focus {
+	background: #135e96;
+	border-color: #135e96;
+	color: #fff;
+}
+
+/* buttons.css */
+.wp-core-ui .button-primary:focus {
+	box-shadow: 0 0 0 1px #fff, 0 0 0 3px #2271b1;
+}
+
+/* buttons.css */
+.wp-core-ui .button-primary:active {
+	background: #135e96;
+	border-color: #135e96;
+	box-shadow: none;
+	color: #fff;
+}
+
+/* buttons.css */
+.wp-core-ui .button-primary:disabled {
+	cursor: default;
+}
+
+/* buttons.css */
+@media screen and (max-width: 782px) {
+
+	.wp-core-ui .button {
+		padding: 0 14px;
+		line-height: 2.71428571;
+		font-size: 14px;
+		vertical-align: middle;
+		min-height: 40px;
+		margin-bottom: 4px;
+	}
+}

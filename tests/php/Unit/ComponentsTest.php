@@ -18,8 +18,10 @@ declare( strict_types=1 );
 namespace MoodRing\Tests\Unit;
 
 use DOMElement;
+use MoodRing\Tests\Unit\Css\ListTableScreen;
 use MoodRing\Tests\Unit\Css\Stylesheet;
 use MoodRing\Tests\Unit\Renderer\Form;
+use MoodRing\V1\Page;
 use PHPUnit\Framework\TestCase;
 
 // phpcs:disable WordPress.PHP.DiscouragedPHPFunctions -- The Sass build runs in its own process.
@@ -57,6 +59,12 @@ final class ComponentsTest extends TestCase {
 	 * A state written as a class, as WordPress writes them (spec, Markup and CSS rules).
 	 */
 	private const STATE_CLASS = '/^(?:is|has)-[a-z0-9]+(?:-[a-z0-9]+)*$/';
+
+	/**
+	 * A mixin another one includes, by its name, and the one that includes it. The list table
+	 * adapter outputs row-action for WordPress's text buttons in a cell (pull request 49).
+	 */
+	private const INSIDE = array( 'row-action' => 'row-actions' );
 
 	/**
 	 * Each component's mixin, the parts its map of selectors names, and the class of the markup
@@ -166,6 +174,10 @@ final class ComponentsTest extends TestCase {
 		'row-actions'  => array(
 			'row-actions' => 'moodring-row-actions',
 			'item'        => 'moodring-row-actions__item',
+			'link'        => 'moodring-row-actions__link',
+			'destructive' => 'moodring-row-actions__link--destructive',
+		),
+		'row-action'   => array(
 			'link'        => 'moodring-row-actions__link',
 			'destructive' => 'moodring-row-actions__link--destructive',
 		),
@@ -1011,12 +1023,13 @@ final class ComponentsTest extends TestCase {
 	 * Whether a selector is the list table adapter's: the scope, the list table's wrapper, then
 	 * WordPress's own markup inside it. Decision 26's second exception allows it WordPress's classes
 	 * and element names there, so the rules for Mood Ring's own selectors do not read it (issue 6,
-	 * "Answers", 1).
+	 * "Answers", 1). A selector that only starts there is not the adapter's: it is read by what it
+	 * holds, so one of Mood Ring's own classes inside the wrapper is still held to the rules.
 	 *
 	 * @param string $selector One complex selector.
 	 */
 	private static function is_the_list_table_adapters( string $selector ): bool {
-		return str_starts_with( $selector, '.moodring .moodring-list-table ' );
+		return null === ListTableScreen::adapter_refusal( $selector );
 	}
 
 	/**
@@ -1028,7 +1041,123 @@ final class ComponentsTest extends TestCase {
 	 * @param string $selector A selector from dist/.
 	 */
 	private static function is_wordpress_icon( string $selector ): bool {
-		return self::is_the_list_table_adapters( $selector ) && str_ends_with( $selector, '::before' ) && str_contains( $selector, '.sort' );
+		return ListTableScreen::is_a_sorting_arrow( $selector );
+	}
+
+	/**
+	 * What the tests of Mood Ring's own selectors leave out is the list table adapter's selectors, and
+	 * nothing else (issue 6, "Answers", 1: every adapter selector starts in the wrapper, and matches
+	 * WordPress's classes there, and element names where WordPress prints none. Pull request 49,
+	 * "Changes to existing tests"). A selector that is let through here is not read by the shape
+	 * checks, the mixins' or the sizes', so each refused one below would go unread.
+	 */
+	public function test_only_the_adapters_selectors_are_left_out_of_the_shape_checks(): void {
+		foreach ( array(
+			'.moodring .moodring-list-table .wp-list-table',
+			'.moodring .moodring-list-table .wp-list-table tbody a:hover',
+			'.moodring .moodring-list-table .tablenav .button:focus-visible',
+			'.moodring .moodring-list-table .sorting-indicator::before',
+			'.moodring .moodring-list-table .sorted.asc :focus .desc::before',
+			'.moodring .moodring-list-table .search-box [type=search]:focus',
+			'.moodring .moodring-list-table .subsubsub a.current',
+			'.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link:hover',
+		) as $adapters ) {
+			$this->assertTrue( self::is_the_list_table_adapters( $adapters ), "\"$adapters\" is the adapter's." );
+			$this->assertNotNull( self::selector_refusal( $adapters ), "\"$adapters\" is one only the adapter may use." );
+		}
+		foreach ( array(
+			'.moodring .wp-list-table'                     => 'no wrapper',
+			'.moodring .wp-list-table .moodring-list-table a' => 'something before the wrapper',
+			'.moodring-list-table .wp-list-table'          => 'no scope',
+			'.wp-list-table'                               => 'core\'s own list',
+			'.moodring .moodring-list-table'               => 'the wrapper itself, which is a component',
+			'.moodring .moodring-list-table::before'       => 'the wrapper\'s own mark',
+			'.moodring .moodring-list-table-wide .wp-list-table' => 'another class that starts as the wrapper\'s does',
+			'.moodring .moodring-list-table + .wp-list-table' => 'what stands beside the wrapper',
+			'.moodring .moodring-list-table > .moodring-button' => 'one of Mood Ring\'s classes',
+			'.moodring .moodring-list-table .moodring-button' => 'one of Mood Ring\'s classes',
+			'.moodring .moodring-list-table .moodring-badge__text' => 'a helper\'s part in a cell',
+			'.moodring .moodring-list-table .wp-list-table .moodring-badge' => 'a helper\'s part beside a WordPress class',
+			'.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link--destructive' => 'another part of the row actions',
+			'.moodring .moodring-list-table .moodring-row-actions__link' => 'a row action outside the table',
+			'.moodring .moodring-list-table .wp-list-table .acme-price' => 'a product\'s class',
+			'.moodring .moodring-list-table .wrap a'       => 'a WordPress class no list table prints',
+			'.moodring .moodring-list-table #the-list a'   => 'an ID',
+			'.moodring .moodring-list-table .wp-list-table *' => 'the universal selector',
+			'.moodring .moodring-list-table :hover'        => 'a state alone',
+			'.moodring .moodring-list-table [type=search]' => 'an attribute alone',
+			'.moodring .moodring-list-table .tablenav [type=search]' => 'an attribute alone in another place',
+			'.moodring .moodring-list-table .sorted.asc :hover .asc::before' => 'another state alone',
+			'.moodring .moodring-list-table .wp-list-table td.check-column' => 'an element beside its class',
+			'.moodring .moodring-list-table .wp-list-table a.current' => 'an element beside its class in another place',
+			'.moodring .moodring-list-table .wp-list-table tbody a:not(.button)' => 'a negation',
+		) as $refused => $why ) {
+			$this->assertFalse( self::is_the_list_table_adapters( $refused ), "\"$refused\" is not the adapter's: $why." );
+		}
+
+		// Over dist/: what is left out is every selector inside the wrapper, and each that is not is a
+		// shape the rule for Mood Ring's own selectors allows.
+		$left_out = 0;
+		foreach ( self::dist()->rules as $rule ) {
+			$adapters  = array_filter( $rule['selectors'], static fn ( string $s ): bool => self::is_the_list_table_adapters( $s ) );
+			$left_out += count( $adapters );
+			$this->assertContains( count( $adapters ), array( 0, count( $rule['selectors'] ) ), 'A rule is the adapter\'s or a component\'s, and not both: ' . implode( ', ', $rule['selectors'] ) );
+			foreach ( array_diff( $rule['selectors'], $adapters ) as $selector ) {
+				$this->assertNull( self::selector_refusal( $selector ), "\"$selector\" is neither the adapter's nor a shape Mood Ring's own may take: " . (string) ListTableScreen::adapter_refusal( $selector ) );
+			}
+		}
+		$this->assertGreaterThan( 100, $left_out );
+	}
+
+	/**
+	 * Only a sorting arrow is held to 3:1 instead of 4.5:1. Everything else, in the list table or out
+	 * of it, still has to reach 4.5:1 (issue 6, "Answers to the two questions": check that nothing else
+	 * passes through is_wordpress_icon()).
+	 */
+	public function test_only_a_sorting_arrow_is_held_to_3_to_1(): void {
+		$arrows = array( '.moodring .moodring-list-table .sorting-indicator::before' );
+		foreach ( array( 'asc', 'desc' ) as $sorted ) {
+			$arrows[] = ".moodring .moodring-list-table .sorted.$sorted .$sorted::before";
+			foreach ( array( 'asc', 'desc' ) as $arrow ) {
+				$arrows[] = ".moodring .moodring-list-table .sorted.$sorted:hover .$arrow::before";
+				$arrows[] = ".moodring .moodring-list-table .sorted.$sorted :focus .$arrow::before";
+			}
+		}
+		foreach ( $arrows as $arrow ) {
+			$this->assertTrue( self::is_wordpress_icon( $arrow ), "\"$arrow\" is an arrow." );
+		}
+		foreach ( array(
+			'.moodring .moodring-list-table .sorting-indicator' => 'the arrow\'s element, which could hold words',
+			'.moodring .moodring-list-table .sorting-indicator::after' => 'another mark',
+			'.moodring .moodring-list-table .sorting-indicators::before' => 'the arrows\' wrapper',
+			'.moodring .moodring-list-table .sortable a' => 'a sortable header\'s words',
+			'.moodring .moodring-list-table .sortable a::before' => 'a mark on its link',
+			'.moodring .moodring-list-table .sortable::before' => 'a mark on the header',
+			'.moodring .moodring-list-table .sorted::before' => 'a mark on the sorted header',
+			'.moodring .moodring-list-table .sorted.asc::before' => 'a mark on the sorted header, by its order',
+			'.moodring .moodring-list-table .sorted.asc a::before' => 'a mark on its link',
+			'.moodring .moodring-list-table .sorted.asc .screen-reader-text::before' => 'other words in the header',
+			'.moodring .moodring-list-table .wp-list-table .toggle-row::before' => 'another of WordPress\'s icons',
+			'.moodring .moodring-list-table .wp-list-table .sorted .check-column::before' => 'a cell',
+			'.moodring .moodring-list-table .wp-list-table .moodring-row-actions__link' => 'a row action',
+			'.moodring .moodring-sorting-indicator::before' => 'a component\'s own mark',
+			'.moodring .sorting-indicator::before'       => 'an arrow outside the wrapper',
+		) as $other => $why ) {
+			$this->assertFalse( self::is_wordpress_icon( $other ), "\"$other\" is held to 4.5:1: $why." );
+		}
+
+		$found = array();
+		foreach ( self::dist()->rules as $rule ) {
+			foreach ( $rule['selectors'] as $selector ) {
+				if ( self::is_wordpress_icon( $selector ) ) {
+					$found[ $selector ] = true;
+				}
+			}
+		}
+		$found = array_keys( $found );
+		sort( $found );
+		sort( $arrows );
+		$this->assertSame( $arrows, $found, 'The arrows in dist/ are these eleven.' );
 	}
 
 	/**
@@ -1181,8 +1310,14 @@ final class ComponentsTest extends TestCase {
 		}
 
 		// Every component's rule in dist/ is one of a mixin's, and every mixin's rule is in dist/.
+		// A mixin inside another writes its rules there, so dist/ holds them once, through the outer
+		// one, and every one of them is the outer one's (pull request 49: row-action).
 		$from_mixins = array();
-		foreach ( $default as $lines ) {
+		foreach ( $default as $mixin => $lines ) {
+			if ( isset( self::INSIDE[ $mixin ] ) ) {
+				$this->assertSame( array(), array_values( array_diff( $lines, $default[ self::INSIDE[ $mixin ] ] ) ), "components.$mixin writes only rules that components." . self::INSIDE[ $mixin ] . ' writes too, so the two cannot drift.' );
+				continue;
+			}
 			$from_mixins = array_merge( $from_mixins, $lines );
 		}
 		$in_dist = array();
@@ -3332,7 +3467,9 @@ final class ComponentsTest extends TestCase {
 	 *   width of at most 100%;
 	 * - an item of a grid: a least width of 0;
 	 * - a box as wide as what it holds, which is a legend, an inline-block, a float, a box out of the
-	 *   flow, and an item of a flex column or a grid that does not stretch: at most 100% wide.
+	 *   flow, and an item of a flex column or a grid that does not stretch: at most 100% wide;
+	 * - words that sit bare in a flex row or a grid, which a browser makes an item no rule can reach:
+	 *   an element of their own, or overflow-wrap: anywhere, which makes the least width smaller.
 	 *
 	 * Left out: overflow that hides or scrolls, and a size that is neither 0 nor a percentage.
 	 *
@@ -3349,7 +3486,12 @@ final class ComponentsTest extends TestCase {
 			if ( 'contents' === $display ) {
 				continue;
 			}
-			$what    = "{$at->tagName}." . implode( '.', self::classes( $at ) );
+			$what = "{$at->tagName}." . implode( '.', self::classes( $at ) );
+			if ( $at === $element && 1 === preg_match( '/^(?:inline-)?(?:flex|grid)$/', $display )
+				&& ! ( str_ends_with( $display, 'flex' ) && preg_match( '/\bcolumn/', (string) self::winning( $css, $path, array( 'flex-flow', 'flex-direction' ) ) ) )
+				&& 'anywhere' !== self::winning( $css, $path, array( 'overflow-wrap', 'word-wrap' ) ) ) {
+				return "$what is $display, and its bare words are an item as wide as their longest word";
+			}
 			$free    = in_array( self::winning( $css, $path, array( 'min-inline-size', 'min-width' ) ), array( '0', '0px' ), true );
 			$width   = self::winning( $css, $path, array( 'inline-size', 'width' ) );
 			$bounded = $percent( self::winning( $css, $path, array( 'max-inline-size', 'max-width' ) ) ) || $percent( $width );
@@ -3402,6 +3544,74 @@ final class ComponentsTest extends TestCase {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The words of a row action, and those of a step, break when they are longer than their whole
+	 * line, and no shorter word does: both are words a product hands a helper, and neither is one of
+	 * the three that stay whole. Nothing around them keeps them as wide as their longest word. On both
+	 * sides of 782px, alone and beside wp-admin's rules (AGENTS.md rules 14 and 15. Decision 33).
+	 *
+	 * @dataProvider listed_words
+	 *
+	 * @param string $side  The side of 782px.
+	 * @param string $what  a step or a row action.
+	 * @param int    $count How many elements hold words of their own.
+	 */
+	public function test_words_in_a_list_break_only_when_longer_than_their_line( string $side, string $what, int $count ): void {
+		self::$side = $side;
+		Form::load();
+		ob_start();
+		Page::steps(
+			array(
+				'one'   => 'One',
+				'two'   => 'Two',
+				'three' => 'Three',
+			),
+			array( 'step' => 'two' )
+		);
+		$steps   = (string) ob_get_clean();
+		$actions = Page::get_row_actions(
+			array(
+				array(
+					'label' => 'Edit',
+					'url'   => '#edit',
+				),
+				array(
+					'label'       => 'Trash',
+					'url'         => '#trash',
+					'destructive' => true,
+				),
+			)
+		);
+		$form    = new Form( 'a step' === $what ? $steps : $actions, 'moodring' );
+		$scope   = self::contexts()['no scheme'][0];
+		$read    = 0;
+		foreach ( $form->elements() as $element ) {
+			if ( ! self::has_words( $element ) || Form::is_hidden( $element ) || 'Done:' === Form::text( $element ) ) {
+				continue;
+			}
+			++$read;
+			foreach ( self::sheets() as $sheet => $css ) {
+				$this->assertNull( self::why_words_break_wrongly( $css, self::path_to( $element, $scope ) ), "$what, $sheet" );
+				$this->assertNull( self::why_it_stays_as_wide_as_its_longest_word( $css, $element, $scope ), "$what, $sheet" );
+			}
+		}
+		$this->assertSame( $count, $read, $what );
+	}
+
+	/**
+	 * Steps and row actions, on each side of 782px.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: int}>
+	 */
+	public static function listed_words(): array {
+		$out = array();
+		foreach ( self::sides() as $name => [ $side ] ) {
+			$out[ "a step, $name" ]       = array( $side, 'a step', 3 );
+			$out[ "a row action, $name" ] = array( $side, 'a row action', 2 );
+		}
+		return $out;
 	}
 
 	/**
@@ -3535,8 +3745,8 @@ final class ComponentsTest extends TestCase {
 				'.f { min-inline-size: 0; } .l { width: 100%; }' => true,
 			),
 			'i' => array(
-				$fine                                  => true,
-				$fine . '.r { display: flex; }'        => false,
+				$fine                                   => true,
+				$fine . '.r { display: flex; }'         => false,
 				$fine . '.r { display: flex; } .i { min-inline-size: 0; }' => true,
 				$fine . '.r { display: flex; } .i { min-inline-size: 0; flex-shrink: 0; }' => false,
 				$fine . '.r { display: flex; } .i { min-inline-size: 0; flex: none; }' => false,
@@ -3546,11 +3756,17 @@ final class ComponentsTest extends TestCase {
 				$fine . '.r { display: flex; flex-direction: column; }' => true,
 				$fine . '.r { display: flex; flex-direction: column; align-items: flex-start; }' => false,
 				$fine . '.r { display: flex; flex-direction: column; } .i { align-self: start; max-width: 100%; }' => true,
-				$fine . '.r { display: grid; }'        => false,
+				$fine . '.r { display: grid; }'         => false,
 				$fine . '.r { display: grid; } .i { min-width: 0; }' => true,
-				$fine . '.i { display: inline-flex; }' => false,
-				$fine . '.i { display: inline-flex; max-inline-size: 100%; }' => true,
-				$fine . '.r { float: left; }'          => false,
+				$fine . '.i { display: inline-flex; }'  => false,
+				$fine . '.i { display: inline-flex; max-inline-size: 100%; }' => false,
+				$fine . '.i { display: inline-block; max-inline-size: 100%; }' => true,
+				$fine . '.i { display: inline-block; }' => false,
+				$fine . '.i { display: flex; }'         => false,
+				$fine . '.i { display: grid; }'         => false,
+				$fine . '.i { display: flex; flex-direction: column; }' => true,
+				$fine . '.i { display: flex; overflow-wrap: anywhere; }' => true,
+				$fine . '.r { float: left; }'           => false,
 			),
 		) as $class => $cases ) {
 			$element = $form->all( "//*[@class='$class']" )[0];
