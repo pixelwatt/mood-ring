@@ -6,8 +6,8 @@
 # It writes <folder>/mood-ring with copy-release.mjs, exactly as a product's copy is written,
 # MANIFEST.sha256 included, then <folder>/mood-ring-<version>.zip holding that one folder, and
 # unzips the zip elsewhere and holds it to the manifest with check-copy.mjs. The folder must not
-# exist yet, and a link that points at nothing counts as there. It prints the zip's path last, with
-# the folder as it was given.
+# exist yet, and a link that points at nothing counts as there. It prints the path it
+# wrote the zip to last: the folder's resolved path, whole, however the folder was named.
 set -eu
 
 if [ "$#" -ne 2 ]; then
@@ -41,4 +41,4 @@ unzip -q "$folder/$zip_name" -d "$unzipped"
 node "$here/check-copy.mjs" "$unzipped/mood-ring"
 rm -rf "$unzipped"
 
-echo "$out/$zip_name"
+printf '%s\n' "$folder/$zip_name"

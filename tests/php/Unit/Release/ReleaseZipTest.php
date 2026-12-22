@@ -116,6 +116,54 @@ final class ReleaseZipTest extends TestCase {
 	}
 
 	/**
+	 * Ways to name an output folder, each with the folder it is once `.`, `..` and extra slashes are
+	 * taken out of the text of the path, inside the folder the script runs in. In each, `sym` is a
+	 * link to a folder elsewhere. No link is followed in the path (pull request 54), so where the
+	 * path goes through one, a third value says where the folder lies in the test's own.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2?: string}>
+	 */
+	public static function named_folders(): array {
+		return array(
+			'a relative path'                     => array( 'out', 'out' ),
+			'through .. and a folder not there'   => array( 'new/x/..', 'new' ),
+			'through .. in the middle'            => array( 'new/x/../out', 'new/out' ),
+			'through .. after a link to a folder' => array( 'sym/../rel', 'rel' ),
+			'inside a link to a folder'           => array( 'sym/out', 'sym/out', 'elsewhere/inner/out' ),
+			'through .. in a whole path'          => array( '{work}/new/x/..', 'new' ),
+			'dots and extra slashes'              => array( './a//b/.', 'a/b' ),
+			'a space, and a slash at the end'     => array( 'a b/', 'a b' ),
+			'a backslash that echo would rewrite' => array( 'a\\nb', 'a\\nb' ),
+			'a dash at the start'                 => array( '-n', '-n' ),
+		);
+	}
+
+	/**
+	 * The last line the script prints is the whole path of the file it wrote, byte for byte, however
+	 * the folder is named, and that file is the only zip it wrote (issue 53, item 1).
+	 *
+	 * @dataProvider named_folders
+	 *
+	 * @param string $named  The folder as the script is given it. `{work}` is where the script runs.
+	 * @param string $folder The folder it is, inside the one the script runs in.
+	 * @param string $lies   Where that folder lies in the test's own, when it is not at that path.
+	 */
+	public function test_the_last_line_names_the_file_the_script_wrote( string $named, string $folder, string $lies = '' ): void {
+		Scratch::release( $this->repo, 'v1.4.0' );
+		mkdir( $this->sandbox . '/elsewhere/inner', 0777, true );
+		symlink( $this->sandbox . '/elsewhere/inner', $this->sandbox . '/work/sym' );
+
+		$result = $this->zip( array( 'v1.4.0', str_replace( '{work}', $this->sandbox . '/work', $named ) ) );
+
+		$this->assertSame( 0, $result['code'], $result['out'] . $result['err'] );
+		$zips = array_values( array_filter( array_keys( Scratch::tree( $this->sandbox ) ), static fn ( $path ): bool => str_ends_with( (string) $path, '.zip' ) ) );
+		$this->assertSame( array( ( '' === $lies ? 'work/' . $folder : $lies ) . '/mood-ring-1.4.0.zip' ), $zips, 'One zip is written, in the folder named.' );
+		$this->assertStringEndsWith( "\n", $result['out'], 'The last line is a whole line.' );
+		$lines = explode( "\n", substr( $result['out'], 0, -1 ) );
+		$this->assertSame( $this->sandbox . '/work/' . $folder . '/mood-ring-1.4.0.zip', end( $lines ) );
+	}
+
+	/**
 	 * The zip script stops on a tag copy-release.mjs refuses, and makes no zip.
 	 */
 	public function test_a_tag_the_copy_refuses_makes_no_zip(): void {

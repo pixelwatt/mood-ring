@@ -141,8 +141,12 @@ final class TestCommandTest extends TestCase {
 	/**
 	 * Composer stops no script of this repository's for taking long, so `composer test` runs PHPUnit to
 	 * its end and `composer check` goes on to the suite check. Composer's own limit is 300 seconds;
-	 * `process-timeout` 0 is none. COMPOSER_PROCESS_TIMEOUT outweighs it, so CI sets none (Rob's
-	 * item 13 on #9).
+	 * `process-timeout` 0 is none. COMPOSER_PROCESS_TIMEOUT outweighs it, so no workflow file names it
+	 * (Rob's item 13 on #9).
+	 *
+	 * CI cannot show that the setting works: shivammathur/setup-php sets COMPOSER_PROCESS_TIMEOUT to
+	 * 0, no limit, for every step after it, so a run there passes 300 seconds with the setting or
+	 * without it. What holds item 13 is this test's reading of composer.json (#53, item 5).
 	 */
 	public function test_composer_does_not_stop_the_tests_for_taking_long(): void {
 		$composer = json_decode( (string) file_get_contents( self::root() . '/composer.json' ), true, 512, JSON_THROW_ON_ERROR );
