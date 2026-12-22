@@ -30,6 +30,8 @@ tokens/                 the decided values, as data
 scss/                   the stylesheet's source
 scss/tokens/            the only place a raw color, spacing or radius value may appear
 scss/adapters/cmb2/     the same components, output under CMB2's selectors
+scss/adapters/list-table/  the skin for WordPress's list table, inside the wrapper `Page::list_table()` draws
+scripts/                the build, and the scripts that make a release and copy one into a product
 mood-ring.php           the entry file every copy carries: PHP 7.4 must read it, and its code never changes once a release has shipped
 src/                    the PHP helpers                namespace MoodRing\V1\
 tests/php/Unit/         tests that need no WordPress
@@ -46,6 +48,7 @@ dist/                   the compiled stylesheet, built by `npm run build` and co
 | `composer check` | Coding standards, PHPStan at level 8, the unit tests, and the check that every one of them ran and passed |
 | `composer suite` | That last check alone. It reads the log `composer test` wrote, so run that first, and run it whole |
 | `npm run check` | Stylelint, then the Sass build |
+| `node scripts/copy-release.mjs <tag> <folder>` and `node scripts/check-copy.mjs <folder>` | Copy a tagged release into a product's folder, and hold a copy to its manifest. They need git and Node 22 or newer |
 
 Run both checks before you say a change is finished.
 
@@ -60,12 +63,12 @@ Each of these comes from `docs/spec.md`.
 5. **Schemes.** The lead family is the only one on buttons, links, selected controls and focus rings. Support families never mark a state. Fills are step 600 with white text.
 6. **Status.** A state uses a status color with an icon or words as well. Destructive actions use the error red.
 7. **One mixin per component.** It is output under Mood Ring's class and again under CMB2's selector, so the two cannot drift.
-8. **Class names** are block, element and modifier with the `moodring-` prefix. A selector is the scope class, then one or two of Mood Ring's classes with at most one state among them, and a pseudo-element where one is needed: 0,4,1 at most. No element names, no IDs, no `!important`, and logical properties. The CMB2 adapter is the one place that may match longer selectors.
+8. **Class names** are block, element and modifier with the `moodring-` prefix. A selector is the scope class, then one or two of Mood Ring's classes with at most one state among them, and a pseudo-element where one is needed: 0,4,1 at most. No element names, no IDs, no `!important`, and logical properties. The two adapters are the only places that may match other selectors: the one for CMB2, and the one for WordPress's list table, whose every selector starts at Mood Ring's wrapper for a list.
 9. **No JavaScript** in version 1.
 10. **Accessibility is built into the helpers.** A label is tied to its control, a description and an error are tied to it, a required field says so in words unless it is locked, and every control is at least 24 by 24 pixels with a visible focus ring. The target is WCAG 2.2 AA.
 11. **PHP 8.1 and WordPress 6.6** are the floors. The entry file that every copy carries is the one exception: PHP 7.4 must be able to read it, and it does nothing below 8.1. Escape everything a helper prints.
 12. **Nothing names a product** outside `tokens/schemes.json`.
-13. **Beside wp-admin.** Wherever wp-admin styles a state of a control, Mood Ring's rule for that state sets the property itself, not only a token. A control carries Mood Ring's own classes and none of wp-admin's styling classes.
+13. **Beside wp-admin.** Wherever wp-admin styles a state of a control, Mood Ring's rule for that state sets the property itself, not only a token. A control carries Mood Ring's own classes and none of wp-admin's styling classes. The list table adapter is the exception: there a control that WordPress prints keeps WordPress's classes and is drawn from Mood Ring's mixins.
 14. **Words.** Words a product hands a helper may be long, blank or wrong. A part that shows them breaks a word that is longer than its whole line, and a status table's label, a status word and a tab keep theirs whole. Blank words count as none, and what is empty is not drawn. `Markup::blank()` is the one test of blankness: white space as Unicode defines it, and a NUL. What a product writes in its code throws when it is wrong, and words that may come from data never throw.
 15. **Small screens.** Every part reflows at 320 pixels wide. The stylesheet holds one condition, `@media screen and (max-width: 782px)`, and the tests read what must hold on both sides of it. A brief that needs another condition says which.
 
@@ -93,7 +96,7 @@ Each of these comes from `docs/spec.md`.
 - `composer check` and `npm run check` pass, and you ran them.
 - `git status` is clean after `npm run check`, so the committed `dist/` is the one a fresh build makes.
 - No file under `docs/spec.md`, `docs/reference/` or `tokens/` changed, unless the brief says so.
-- The pull request says what was built, what was not, which checks ran and which could not, and every choice you made that the spec did not make. It also says how to use what changed: the helpers, commands and arguments, so that the test writer can work from it without reading the code.
+- The pull request says what was built, what was not, which checks ran and which could not, and every choice you made that the spec did not make. It also says how to use what changed: the helpers, commands and arguments, so that the test writer can work from it without reading the code. It says what changed in words, and quotes none of the changed code.
 
 ## When something goes wrong
 
