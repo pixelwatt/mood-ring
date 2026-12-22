@@ -1475,6 +1475,41 @@ final class CopyReleaseTest extends TestCase {
 	}
 
 	/**
+	 * Files that make a release larger than 1 MiB, which is where Node stops reading what git prints
+	 * unless it is told otherwise.
+	 *
+	 * @return array<string, array{0: int, 1: int}> How many files, and the bytes in each.
+	 */
+	public static function large_releases(): array {
+		return array(
+			'one file a byte larger than 1 MiB'     => array( 1, 1024 * 1024 + 1 ),
+			'one file many times larger than 1 MiB' => array( 1, 24 * 1024 * 1024 ),
+			'many files, each far below 1 MiB'      => array( 40, 32 * 1024 ),
+		);
+	}
+
+	/**
+	 * A release larger than 1 MiB is copied whole, whether one file passes that size or only all of
+	 * them together do (issue 53, item 2. Second review of pull request 46, follow-up 2).
+	 *
+	 * @dataProvider large_releases
+	 *
+	 * @param int $count How many files are added to src/.
+	 * @param int $bytes The bytes in each.
+	 */
+	public function test_a_release_larger_than_1_mib_is_copied( int $count, int $bytes ): void {
+		for ( $i = 0; $i < $count; $i++ ) {
+			file_put_contents( $this->repo . '/src/Large' . $i . '.php', str_pad( '<?php // ' . $i . "\n", $bytes, "// A line of a large file.\n" ) );
+		}
+		Scratch::release( $this->repo, 'v1.4.0' );
+
+		$this->assertCopied( $this->copy( array( 'v1.4.0', 'mood-ring' ) ) );
+
+		$this->assertCopyOf( $this->product . '/mood-ring', 'v1.4.0' );
+		$this->assertSame( $bytes, filesize( $this->product . '/mood-ring/src/Large' . ( $count - 1 ) . '.php' ) );
+	}
+
+	/**
 	 * A tag one of whose files git cannot read is refused before anything is written, though the
 	 * checkout looks clean (pull request 46, refusal 5).
 	 */

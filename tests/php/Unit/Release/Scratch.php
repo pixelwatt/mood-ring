@@ -506,20 +506,24 @@ final class Scratch {
 	}
 
 	/**
-	 * Links that point at nothing, or at no end, for a script that is handed one as its folder. Each
-	 * is made by dangle().
+	 * Links that point at nothing, or at no end, for a script that is handed one as its folder, and
+	 * the ways to name one that a resolved path reads as the link itself (issue 53, item 3). Each is
+	 * made by dangle().
 	 *
 	 * @return array<string, array{0: string}>
 	 */
 	public static function dangling(): array {
 		return array(
-			'a link to nothing beside it'             => array( 'beside' ),
-			'a link to nothing, by its whole path'    => array( 'whole path' ),
-			'a link to nothing in a folder not there' => array( 'no parent' ),
-			'a link to a link to nothing'             => array( 'chain' ),
-			'a link to itself'                        => array( 'loop' ),
-			'two links to each other'                 => array( 'two' ),
-			'a link to nothing, named with a slash'   => array( 'slash' ),
+			'a link to nothing beside it'               => array( 'beside' ),
+			'a link to nothing, by its whole path'      => array( 'whole path' ),
+			'a link to nothing in a folder not there'   => array( 'no parent' ),
+			'a link to a link to nothing'               => array( 'chain' ),
+			'a link to itself'                          => array( 'loop' ),
+			'two links to each other'                   => array( 'two' ),
+			'a link to nothing, named with a slash'     => array( 'slash' ),
+			'a link to nothing, named with two slashes' => array( 'two slashes' ),
+			'a link to nothing, named with a dot'       => array( 'dot' ),
+			'a link to nothing, named through a folder not there' => array( 'dot dot' ),
 		);
 	}
 
@@ -533,20 +537,29 @@ final class Scratch {
 	 */
 	public static function dangle( string $kind, string $dir, string $outside ): string {
 		$target = array(
-			'beside'     => 'nothing',
-			'whole path' => $outside . '/nothing',
-			'no parent'  => $outside . '/not/there',
-			'chain'      => 'second',
-			'loop'       => 'named',
-			'two'        => 'second',
-			'slash'      => $outside . '/nothing',
+			'beside'      => 'nothing',
+			'whole path'  => $outside . '/nothing',
+			'no parent'   => $outside . '/not/there',
+			'chain'       => 'second',
+			'loop'        => 'named',
+			'two'         => 'second',
+			'slash'       => $outside . '/nothing',
+			'two slashes' => $outside . '/nothing',
+			'dot'         => $outside . '/nothing',
+			'dot dot'     => $outside . '/nothing',
 		)[ $kind ];
 		symlink( $target, $dir . '/named' );
 		if ( 'chain' === $kind || 'two' === $kind ) {
 			symlink( 'two' === $kind ? 'named' : $outside . '/nothing', $dir . '/second' );
 		}
 		TestCase::assertTrue( is_link( $dir . '/named' ) && ! file_exists( $dir . '/named' ), 'The link points at nothing.' );
-		return 'slash' === $kind ? 'named/' : 'named';
+		$forms = array(
+			'slash'       => 'named/',
+			'two slashes' => 'named//',
+			'dot'         => 'named/.',
+			'dot dot'     => 'named/x/..',
+		);
+		return $forms[ $kind ] ?? 'named';
 	}
 
 	/**

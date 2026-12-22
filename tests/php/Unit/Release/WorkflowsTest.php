@@ -428,9 +428,9 @@ final class WorkflowsTest extends TestCase {
 	}
 
 	/**
-	 * The key of the CI job with a given name.
+	 * The key of a workflow's job with a given name.
 	 *
-	 * @param array<string, mixed> $ci   ci.yml.
+	 * @param array<string, mixed> $ci   The workflow, such as ci.yml.
 	 * @param string               $name The job's name.
 	 */
 	private function ci_job( array $ci, string $name ): string {
@@ -440,7 +440,7 @@ final class WorkflowsTest extends TestCase {
 				$found[] = (string) $key;
 			}
 		}
-		$this->assertCount( 1, $found, 'ci.yml has one job named ' . $name );
+		$this->assertCount( 1, $found, 'The workflow has one job named ' . $name );
 		return $found[0];
 	}
 
@@ -457,7 +457,7 @@ final class WorkflowsTest extends TestCase {
 	}
 
 	/**
-	 * The Node versions a CI job runs on, as the workflow writes them. This reads what the job asks
+	 * The Node versions a workflow's job runs on, as the workflow writes them. This reads what the job asks
 	 * actions/setup-node for, and runs nothing. It takes one form: one setup-node step, before every
 	 * run step, whose `node-version` is a version or `${{ matrix.<name> }}`, over a matrix that is
 	 * plain lists. Anything that could leave a version out or let it fail unseen, such as `include`,
@@ -466,7 +466,7 @@ final class WorkflowsTest extends TestCase {
 	 * which could put another Node first. What it leaves out: another Node that a run step uses
 	 * within itself.
 	 *
-	 * @param array<string, mixed> $ci   ci.yml.
+	 * @param array<string, mixed> $ci   The workflow, such as ci.yml.
 	 * @param string               $name The job's name.
 	 * @return list<string>
 	 */
@@ -530,6 +530,21 @@ final class WorkflowsTest extends TestCase {
 			$this->assertTrue( version_compare( $version, $oldest, '>=' ), 'Node ' . $version . ' is not older than package.json allows.' );
 		}
 		$this->assertContains( $this->ci_job( $ci, $name ), (array) $ci['jobs'][ $this->ci_job( $ci, 'CI passed' ) ]['needs'], 'CI passes only when ' . $name . ' does.' );
+	}
+
+	/**
+	 * The Node version release.yml asks for is one package.json allows, so a release is built and
+	 * copied on a version the scripts promise to run on (issue 53, item 4). package.json names one
+	 * oldest version and no newest, which Scratch::oldest_node() holds.
+	 */
+	public function test_release_yml_asks_for_a_node_version_package_json_allows(): void {
+		$workflow = self::workflow( 'release.yml' );
+		$job      = $this->only_job( $workflow );
+		$oldest   = Scratch::oldest_node();
+
+		foreach ( $this->node_versions( $workflow, (string) ( $workflow['jobs'][ $job ]['name'] ?? $job ) ) as $version ) {
+			$this->assertTrue( version_compare( $version, $oldest, '>=' ), 'release.yml asks for Node ' . $version . ', and package.json allows ' . $oldest . ' or newer.' );
+		}
 	}
 
 	/**
