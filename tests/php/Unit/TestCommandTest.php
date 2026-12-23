@@ -347,4 +347,121 @@ final class TestCommandTest extends TestCase {
 		}
 		$this->assertSame( array( 'entry' ), $found, 'The entry job runs the old-PHP check.' );
 	}
+
+	/**
+	 * The sites the browser tests run on, as the one file that pins them has them.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function sites(): array {
+		$sites = json_decode( (string) file_get_contents( self::root() . '/tests/browser/sites.json' ), true, 512, JSON_THROW_ON_ERROR );
+		self::assertIsArray( $sites );
+		return $sites;
+	}
+
+	/**
+	 * The oldest site is a release of WordPress 6.6 on PHP 8.1, the floors, and the newest is later
+	 * in both. Each is pinned by number, and has a port of its own beside wp-env's default (issue 8,
+	 * "Settled before the build", 6 and 7).
+	 */
+	public function test_the_browser_tests_have_an_oldest_and_a_newest_site(): void {
+		$sites = self::sites();
+		$this->assertSame( array( 'oldest', 'newest' ), array_keys( $sites ) );
+		foreach ( $sites as $name => $site ) {
+			$this->assertMatchesRegularExpression( '/^\d+\.\d+(?:\.\d+)?$/D', $site['wordpress'], $name );
+			$this->assertMatchesRegularExpression( '/^\d+\.\d+$/D', $site['php'], $name );
+			$this->assertNotContains( $site['port'], array( 8888, 8889 ), 'wp-env\'s own ports are Capstan\'s.' );
+		}
+		$this->assertMatchesRegularExpression( '/^6\.6(?:\.\d+)?$/D', $sites['oldest']['wordpress'] );
+		$this->assertSame( '8.1', $sites['oldest']['php'] );
+		$this->assertTrue( version_compare( $sites['newest']['wordpress'], $sites['oldest']['wordpress'], '>' ) );
+		$this->assertTrue( version_compare( $sites['newest']['php'], $sites['oldest']['php'], '>' ) );
+		$this->assertNotSame( $sites['oldest']['port'], $sites['newest']['port'] );
+	}
+
+	/**
+	 * No workflow, no command and nothing else that runs states a site's WordPress: they read
+	 * sites.json (issue 8, "Settled before the build", 7).
+	 */
+	public function test_the_sites_are_pinned_in_one_file(): void {
+		$files = array_merge(
+			(array) glob( self::root() . '/.github/workflows/*' ),
+			(array) glob( self::root() . '/tests/browser/*.mjs' ),
+			(array) glob( self::root() . '/tests/mood-ring-reference/*.*' ),
+			array( self::root() . '/package.json', self::root() . '/playwright.config.mjs' )
+		);
+		foreach ( self::sites() as $site ) {
+			foreach ( $files as $file ) {
+				$this->assertDoesNotMatchRegularExpression( '/(?<![\d.])' . preg_quote( $site['wordpress'], '/' ) . '(?![\d.])/', (string) file_get_contents( (string) $file ), basename( (string) $file ) );
+			}
+		}
+	}
+
+	/**
+	 * The jobs that run on both sites, each with what it runs.
+	 *
+	 * @return array<string, array{0: string, 1: list<string>}>
+	 */
+	public static function browser_jobs(): array {
+		return array(
+			'the browser tests'       => array( 'browser', array( 'npm run env:start -- ${{ matrix.site }}', 'npm run test:browser -- ${{ matrix.site }}' ) ),
+			'the tests of the runner' => array( 'runner', array( 'npm run test:runner -- ${{ matrix.site }}' ) ),
+		);
+	}
+
+	/**
+	 * CI runs the browser tests, and the tests of their runner, on every site of sites.json, and
+	 * nothing lets a run be skipped, left out or swallowed (issue 8, its fourth rule).
+	 *
+	 * @dataProvider browser_jobs
+	 *
+	 * @param string $key  The job.
+	 * @param array  $runs What it runs after `npm ci`.
+	 * @phpstan-param list<string> $runs
+	 */
+	public function test_ci_runs_the_browser_tests_on_every_site( string $key, array $runs ): void {
+		$jobs = self::jobs();
+		$this->assertArrayHasKey( $key, $jobs );
+		$job    = $jobs[ $key ];
+		$matrix = self::capture( '/^      matrix:\n((?:(?:        .*)?\n)*)/m', $job );
+		$lines  = preg_grep( '/^\s*(?:#.*)?$/', explode( "\n", $matrix[1] ), PREG_GREP_INVERT );
+		$this->assertSame( array( '        site: [' . implode( ', ', array_keys( self::sites() ) ) . ']' ), array_values( (array) $lines ), 'The matrix is every site, and leaves none out.' );
+		foreach ( array( 'if', 'continue-on-error', 'env', 'needs' ) as $loose ) {
+			$this->assertNull( self::job_key( $job, $loose ), "The $key job sets $loose." );
+		}
+		$steps = array_values( array_filter( self::steps( $job ), static fn ( array $step ): bool => isset( $step['run'] ) ) );
+		$this->assertSame( array_merge( array( 'npm ci' ), $runs ), array_column( $steps, 'run' ) );
+		foreach ( $steps as $step ) {
+			$this->assertSame( array( 'run' ), array_keys( $step ), 'A step runs on no condition.' );
+		}
+	}
+
+	/**
+	 * When a screenshot differs, CI keeps the image it drew, the reference and the difference, which
+	 * are in the output folder, and the report (issue 8, "Settled before the build", 9). That a run
+	 * leaves them there is held by tests/browser/runner.mjs.
+	 */
+	public function test_ci_keeps_the_images_of_a_failed_run(): void {
+		$steps = self::steps( self::jobs()['browser'] );
+		$last  = end( $steps );
+		$this->assertIsArray( $last );
+		$this->assertStringStartsWith( 'actions/upload-artifact@', $last['uses'] ?? '' );
+		$this->assertSame( 'failure()', $last['if'] ?? null );
+		$with = $last['with'] ?? '';
+		$this->assertMatchesRegularExpression( '/^\s+name: browser-tests-\$\{\{ matrix\.site \}\}$/m', $with );
+		foreach ( array( 'output', 'report' ) as $folder ) {
+			$this->assertMatchesRegularExpression( '#^\s+tests/browser/results/\$\{\{ matrix\.site \}\}/' . $folder . '$#m', $with );
+		}
+	}
+
+	/**
+	 * The commands CI runs are the two files and nothing more, so that nothing swallows their exit
+	 * code. What test:browser does is held by the other, and this holds the other.
+	 */
+	public function test_the_browser_commands_are_their_files_with_nothing_added(): void {
+		$package = json_decode( (string) file_get_contents( self::root() . '/package.json' ), true, 512, JSON_THROW_ON_ERROR );
+		$this->assertIsArray( $package );
+		$this->assertSame( 'node tests/browser/run.mjs', $package['scripts']['test:browser'] ?? null );
+		$this->assertSame( 'node tests/browser/runner.mjs', $package['scripts']['test:runner'] ?? null );
+	}
 }

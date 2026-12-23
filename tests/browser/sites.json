@@ -1,0 +1,12 @@
+{
+	"oldest": {
+		"wordpress": "6.6.12",
+		"php": "8.1",
+		"port": 8906
+	},
+	"newest": {
+		"wordpress": "7.2",
+		"php": "8.6",
+		"port": 8907
+	}
+}
