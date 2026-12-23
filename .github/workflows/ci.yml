@@ -172,13 +172,31 @@ jobs:
             tests/browser/results/${{ matrix.site }}/report
           retention-days: 14
 
+  runner:
+    # That the browser tests fail when they should: on a copy of the repository with things broken
+    # in it, and a site of its own.
+    name: Browser test runner, ${{ matrix.site }} WordPress
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [oldest, newest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:runner -- ${{ matrix.site }}
+
   passed:
     # The one check the branch ruleset requires, so that the ruleset never lists job names.
     # It runs even when a job above fails or is cancelled: GitHub counts a skipped check as
     # passed. Add every new job to `needs`, or the ruleset will not wait for it.
     name: CI passed
     if: always()
-    needs: [styles, static, entry, unit, release, browser]
+    needs: [styles, static, entry, unit, release, browser, runner]
     runs-on: ubuntu-latest
     steps:
       - name: Every job above succeeded

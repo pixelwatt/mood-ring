@@ -49,6 +49,7 @@ There are two, `oldest` and `newest`. [`tests/browser/sites.json`](../tests/brow
 | `npm run env:run -- newest cli wp option list` | Runs a command in a site's container, through `wp-env run` |
 | `npm run env:destroy` | Removes both, with their databases |
 | `npm run test:browser` | Runs the browser tests on both, one after the other |
+| `npm run test:runner -- newest` | Breaks a copy of the repository on purpose, and holds `test:browser` to failing for each break and for nothing else |
 
 - **One site.** Each command takes `oldest` or `newest` after `--`, as in `npm run env:start -- newest`. With neither it takes both. What follows the names goes on to `wp-env` or to `playwright test`, as in `npm run test:browser -- newest --project=firefox`.
 - **Ports.** The sites have ports of their own, beside Capstan's, which has wp-env's default. For a second worktree at the same time, set `WP_ENV_PORT` for `env:start` and for `test:browser`, and name one site: `WP_ENV_PORT=8910 npm run test:browser -- newest`.
@@ -57,6 +58,10 @@ There are two, `oldest` and `newest`. [`tests/browser/sites.json`](../tests/brow
 ### The tests
 
 The tests run on this machine, and the browsers run in Playwright's Linux image, here and in CI, so that both draw with the same fonts. Each engine opens every view without an error. The accessibility check and the screenshots run in Chromium. Results are in `tests/browser/results/`, which git ignores: `results/<site>/report/index.html` is the report.
+
+`components.spec.mjs` holds the screen to the spec's Components table. A component that is not on the screen yet is named there with its issue, and its test fails when it arrives, so that whoever adds it moves the row.
+
+`npm run test:runner` tests the tests. It copies the repository to a folder of its own, adds views that fail, changes one pixel of a reference image, lists a failure that is not there, pins other versions, and reads what the commands do. It starts a site of its own on a free port and removes it, so the sites above may run or not. It takes one site, `newest` when none is named, and about three minutes.
 
 ### Adding a view
 
@@ -97,6 +102,7 @@ The accessibility check is axe-core, with its rules for WCAG 2.0, 2.1 and 2.2 at
 | Unit tests | `composer test` and then `composer suite`, on every PHP version from 8.1 to 8.6. The second reads the log the first wrote, and fails when a test file, a test method or a data set in `tests/php/Unit` did not run, when nothing did, or when a test failed or raised an error, so that a `test` script that swallows the exit code does not pass. A job that runs `composer test` runs `composer suite` after it |
 | Release scripts | On the newest Node 22 and the newest Node 24: builds the zip a release of the commit would carry, in a scratch repository, and holds the copy and the unzipped zip to their manifest |
 | Browser tests | One job for each site of `tests/browser/sites.json`: `npm run env:start` and `npm run test:browser` on it. When it fails, it keeps the report, with every image it drew that differs, for 14 days |
+| Browser test runner | One job for each site: `npm run test:runner` on it, which shows that the job above fails when it should |
 | CI passed | Passes only when every job above succeeded. A new job must be added to its `needs` list |
 
 ## Branch rules

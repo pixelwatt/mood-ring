@@ -11,8 +11,10 @@ if ( ! browsers || ! Object.hasOwn( SITES, site ?? '' ) ) {
 	throw new Error( 'Run the browser tests with: npm run test:browser' );
 }
 
-// Everything runs in Chromium. These two leave the accessibility check and the screenshots to it.
-const others = { testIgnore: [ '**/accessibility.spec.mjs', '**/screenshots.spec.mjs' ] };
+// Everything runs in Chromium. These two open every view, and leave the five rules of brief MR-08 to it.
+const others = {
+	testIgnore: [ 'accessibility', 'components', 'known-failures', 'screenshots' ].map( ( name ) => `**/${ name }.spec.mjs` ),
+};
 
 export default defineConfig( {
 	testDir: 'tests/browser',
