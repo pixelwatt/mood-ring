@@ -246,9 +246,17 @@ function set_site_transient( ...$args ): bool {
  * Of the entities by name: WordPress does not know &colon;, so it encodes its & and may keep the
  * address. The stand-in reads it as a colon, and may empty the same address.
  *
- * @param mixed $url The address.
+ * It takes the address alone. WordPress's takes a list of schemes and a context as well, which decide
+ * what is emptied, so a call that gives either throws, and no test reads it as a refusal.
+ *
+ * @param mixed $url     The address.
+ * @param mixed ...$rest What no helper may give.
+ * @throws \LogicException When it is given more than the address.
  */
-function esc_url( $url ): string {
+function esc_url( $url, ...$rest ): string {
+	if ( array() !== $rest ) {
+		throw new \LogicException( 'The stand-in reads esc_url( $url ) alone.' );
+	}
 	$url = str_replace( ' ', '%20', ltrim( (string) $url ) );
 	$url = (string) preg_replace( '|[^a-z0-9-~+_.?#=!&;,/:%@$\|*\'()\[\]\x80-\xff]|i', '', $url );
 	if ( '' === $url ) {
