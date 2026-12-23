@@ -3,7 +3,7 @@
  * Every component of the spec's Components table, in the states its helpers can draw.
  *
  * Not here yet: the repeatable group, which is drawn through CMB2 (issue 7 of the mood-ring
- * repository), and the four buttons outside a list table, which no helper draws (issue 57).
+ * repository).
  *
  * @package MoodRing
  */
@@ -259,7 +259,7 @@ return static function ( string $address ): void {
 		)
 	);
 
-	// The form is the product's own, and this one stores nothing. No helper draws a button, so it has none.
+	// The form is the product's own, and this one stores nothing, so it has no button that sends it.
 	echo '<form method="post">';
 	( new NativeRenderer() )->render(
 		$schema,
@@ -292,6 +292,35 @@ return static function ( string $address ): void {
 		)
 	);
 	echo '</form>';
+
+	// The four buttons: as a `button` element, as a disabled one and as a link. Each is drawn
+	// straight after the one before it, as a product's own code draws two, with nothing between them.
+	$styles = array(
+		'primary'     => 'Primary',
+		'secondary'   => 'Secondary',
+		'destructive' => 'Destructive',
+		'link'        => 'Link',
+	);
+
+	foreach ( array(
+		'Buttons'                => array(),
+		'Disabled buttons'       => array( 'disabled' => true ),
+		'Buttons that are links' => array( 'url' => $address ),
+	) as $title => $form ) {
+		Page::section(
+			array( 'title' => $title ),
+			static function () use ( $styles, $form ): void {
+				foreach ( $styles as $style => $label ) {
+					Page::button(
+						array(
+							'label' => $label,
+							'style' => $style,
+						) + $form
+					);
+				}
+			}
+		);
+	}
 
 	$table = new Entries_Table( $address );
 	$table->prepare_items();
