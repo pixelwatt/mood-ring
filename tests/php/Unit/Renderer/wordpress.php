@@ -235,8 +235,16 @@ function set_site_transient( ...$args ): bool {
  * what a helper does with each kind of address.
  *
  * Left out: the removal of %0d and %0a, the encoding of [ and ], the list of entities WordPress
- * knows by name, a scheme printed in lower case, a second scheme after feed:, and the filters on the
- * schemes and on the result. StandInsTest holds it to what WordPress 6.6's own function gave.
+ * knows by name, the rewriting of a numbered entity, a scheme printed in lower case, a second scheme
+ * after feed:, and the filters on the schemes and on the result. StandInsTest holds it to what
+ * WordPress 6.6's own function gave.
+ *
+ * Of the numbered entities: WordPress writes one with at least three digits, so &#58; becomes &#058;,
+ * and one in hexadecimal with no leading zero, and it encodes the & of one that names no character,
+ * such as &#1;. The stand-in keeps each as it was given. Neither empties an address for that.
+ *
+ * Of the entities by name: WordPress does not know &colon;, so it encodes its & and may keep the
+ * address. The stand-in reads it as a colon, and may empty the same address.
  *
  * @param mixed $url The address.
  */

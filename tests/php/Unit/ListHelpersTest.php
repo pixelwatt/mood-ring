@@ -515,13 +515,27 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
-	 * The row actions' list carries the list role, as the steps' list does: Safari drops a list's
-	 * meaning when the CSS draws it with no markers (issue 6, "Settled after the review of #49").
+	 * The row actions' list carries the list role, however many actions it holds and of whatever
+	 * kind, as the steps' list does: Safari drops a list's meaning when the CSS draws it with no
+	 * markers (issue 6, "Settled after the review of #49"). A list of one is the case that hid (issue
+	 * 55, item 1).
 	 */
 	public function test_the_row_actions_list_carries_the_list_role(): void {
-		$lists = self::actions( array( self::action(), self::action( array( 'destructive' => true ) ) ) )->all( '//ul' );
-		$this->assertCount( 1, $lists );
-		$this->assertSame( 'list', $lists[0]->getAttribute( 'role' ) );
+		$emptied = self::action( array( 'url' => 'javascript:void(0)' ) );
+		foreach ( array(
+			'one action'             => array( 1, array( self::action() ) ),
+			'one destructive action' => array( 1, array( self::action( array( 'destructive' => true ) ) ) ),
+			'one action with a name' => array( 1, array( self::action( array( 'name' => 'Edit Spring fair' ) ) ) ),
+			'one action left of two' => array( 1, array( $emptied, self::action() ) ),
+			'two actions'            => array( 2, array( self::action(), self::action( array( 'destructive' => true ) ) ) ),
+			'three actions'          => array( 3, array( self::action(), self::action(), self::action() ) ),
+		) as $case => [ $count, $actions ] ) {
+			$form  = self::actions( $actions );
+			$lists = $form->all( '//ul' );
+			$this->assertCount( 1, $lists, $case );
+			$this->assertCount( $count, $form->all( '//ul/li' ), $case );
+			$this->assertSame( 'list', $lists[0]->getAttribute( 'role' ), $case );
+		}
 	}
 
 	/**
