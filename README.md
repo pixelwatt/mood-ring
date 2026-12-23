@@ -69,6 +69,16 @@ composer check
 npm run check
 ```
 
+The reference screen shows every component in every scheme on a local WordPress. It needs Docker.
+
+```sh
+npm run env:start       # start WordPress at the oldest and the newest supported version
+npm run test:browser    # run the browser tests on both
+npm run env:stop
+```
+
+`npm run env:start` prints each site's address and sign-in. [`docs/README.md`](docs/README.md#the-reference-screen-and-the-browser-tests) says how to add a view, accept a screenshot and list a known failure.
+
 - [`AGENTS.md`](AGENTS.md) has the rules every change follows.
 - [`docs/spec.md`](docs/spec.md) is a snapshot of the spec.
 - [`docs/briefs/`](docs/briefs/README.md) holds the work, in order.

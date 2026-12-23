@@ -1417,7 +1417,7 @@ final class CopyReleaseTest extends TestCase {
 		$mark  = 'skip-worktree' === $how || 'deleted' === $how ? '--skip-worktree' : '--assume-unchanged';
 		if ( 'crlf' === $how ) {
 			mkdir( $this->repo . '/.git/info' );
-			file_put_contents( $this->repo . '/.git/info/attributes', "* text eol=crlf\n" );
+			file_put_contents( $this->repo . '/.git/info/attributes', "* text=auto eol=crlf\n" );
 			foreach ( $files as $file ) {
 				unlink( $this->repo . '/' . $file );
 			}
