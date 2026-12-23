@@ -201,16 +201,21 @@ for ( const scheme of [ ...Object.keys( schemes ), 'none' ] ) {
 		test( 'links sort the list table each way, beside a column that is not sorted', async ( { page } ) => {
 			const table = scope.locator( '.moodring-list-table table.wp-list-table' );
 			const name = await table.locator( 'thead th.sortable a, thead th.sorted a' ).first().locator( 'xpath=..' ).getAttribute( 'id' );
-			const seen = new Set();
+			const seen = {};
 			for ( let click = 0; click < 2; click++ ) {
 				await table.locator( `thead th#${ name } a` ).click();
 				await page.waitForLoadState();
 				const header = table.locator( `thead th#${ name }` );
 				await expect( header ).toHaveClass( /\bsorted\b/ );
-				seen.add( await header.getAttribute( 'aria-sort' ) );
+				seen[ await header.getAttribute( 'aria-sort' ) ] = await table.locator( `tbody .column-${ name } strong` ).allTextContents();
 				expect( await table.locator( 'thead th:not(.sorted):not(.check-column), thead td:not(.check-column)' ).count(), 'A column that is not sorted.' ).toBeGreaterThan( 0 );
 			}
-			expect( [ ...seen ].sort() ).toEqual( [ 'ascending', 'descending' ] );
+			expect( Object.keys( seen ).sort() ).toEqual( [ 'ascending', 'descending' ] );
+			for ( const rows of Object.values( seen ) ) {
+				expect( rows.length ).toBeGreaterThan( 1 );
+			}
+			expect( seen.ascending, 'The rows are in the order the header says.' ).toEqual( [ ...seen.ascending ].sort() );
+			expect( seen.descending ).toEqual( [ ...seen.descending ].sort().reverse() );
 		} );
 
 		test( 'a link leads to an empty list table', async ( { page } ) => {
@@ -227,7 +232,9 @@ for ( const scheme of [ ...Object.keys( schemes ), 'none' ] ) {
 			await openView( page, view, 320 );
 			const cells = scope.locator( '.moodring-list-table tbody tr.is-expanded td:not(.column-primary):not(.check-column)' );
 			await expect( cells.first(), 'Its hidden columns show.' ).toBeVisible();
-			await expect( scope.locator( '.moodring-list-table tbody tr:not(.is-expanded) td:not(.column-primary):not(.check-column)' ).first(), 'Another row keeps them hidden.' ).toBeHidden();
+			const others = scope.locator( '.moodring-list-table tbody tr:not(.is-expanded) td:not(.column-primary):not(.check-column)' );
+			expect( await others.count(), 'Another row is not expanded.' ).toBeGreaterThan( 0 );
+			await expect( others.first(), 'It keeps them hidden.' ).toBeHidden();
 		} );
 
 		test( 'every script on the page is WordPress\'s own, and none is in the scope', async ( { page } ) => {
