@@ -209,8 +209,9 @@ final class ComponentsTest extends TestCase {
 	);
 
 	/**
-	 * The four buttons, as a product prints them, since no helper draws one yet. A modifier sits
-	 * beside its block's class, as BEM has it, and a link button may be a link.
+	 * The four buttons, and one with no modifier, written by hand to test the stylesheet alone.
+	 * ButtonTest holds what Page::button() draws. A modifier sits beside its block's class, as BEM
+	 * has it, and a link button may be a link.
 	 */
 	private const BUTTONS = '<button type="submit" class="moodring-button">Save</button>'
 		. '<button type="submit" class="moodring-button moodring-button--primary">Save changes</button>'

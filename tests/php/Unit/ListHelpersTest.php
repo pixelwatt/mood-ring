@@ -302,7 +302,7 @@ final class ListHelpersTest extends TestCase {
 				'aria-label' => '/^.+$/',
 			),
 		);
-		$form    = self::actions( array( self::action(), self::action( array( 'name' => 'Edit "Gala"' ) ), self::action( array( 'destructive' => 1 ) ) ) );
+		$form    = self::actions( array( self::action(), self::action( array( 'accessible_name' => 'Edit "Gala"' ) ), self::action( array( 'destructive' => 1 ) ) ) );
 		foreach ( $form->elements() as $element ) {
 			$this->assertArrayHasKey( $element->tagName, $allowed, "$element->tagName is a part of the row actions." );
 			foreach ( $element->attributes ?? array() as $attribute ) {
@@ -466,7 +466,7 @@ final class ListHelpersTest extends TestCase {
 		foreach ( array(
 			'plain'       => array(),
 			'destructive' => array( 'destructive' => true ),
-			'named'       => array( 'name' => 'Edit "Gala"' ),
+			'named'       => array( 'accessible_name' => 'Edit "Gala"' ),
 		) as $kind => $extra ) {
 			$gone = self::action( array( 'url' => $url ) + $extra );
 			$this->assertSame( '', Page::get_row_actions( array( $gone ) ), "$kind, alone." );
@@ -1064,11 +1064,23 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
-	 * Each helper closes what it opens.
+	 * Each helper closes what it opens, a link with an accessible_name too, destructive or not.
 	 */
 	public function test_each_helper_closes_what_it_opens(): void {
 		foreach ( array(
-			Page::get_row_actions( array( self::action(), self::action( array( 'name' => 'x' ) ) ) ),
+			Page::get_row_actions( array( self::action(), self::action( array( 'destructive' => true ) ) ) ),
+			Page::get_row_actions( array( self::action( array( 'accessible_name' => 'Edit "Gala"' ) ), self::action() ) ),
+			Page::get_row_actions(
+				array(
+					self::action(),
+					self::action(
+						array(
+							'accessible_name' => 'Trash "Gala"',
+							'destructive'     => true,
+						)
+					),
+				)
+			),
 			self::steps( self::STEPS, array( 'step' => 'publish' ) )->html,
 		) as $html ) {
 			$xml = new \DOMDocument();

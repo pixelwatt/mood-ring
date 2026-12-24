@@ -221,6 +221,9 @@ test( 'each break fails its own test and no other', () => {
 	const byName = ( [ a ], [ b ] ) => ( a < b ? -1 : 1 );
 	assert.deepEqual( Object.entries( run.results ).filter( ( [ name ] ) => held.test( name ) ).sort( byName ), Object.entries( expected ).sort( byName ) );
 	assert.deepEqual( Object.entries( run.results ).filter( ( [ name, status ] ) => ! held.test( name ) && status !== 'expected' ), [], 'Every other test passes.' );
+	const files = readdirSync( at( 'tests/browser' ) ).filter( ( file ) => file.endsWith( '.spec.mjs' ) );
+	const ran = new Set( Object.keys( run.results ).map( ( name ) => name.split( ' | ' )[ 1 ] ) );
+	assert.deepEqual( [ ...ran ].sort(), files.sort(), 'The command runs every file of tests.' );
 	assert.notEqual( run.code, 0, 'The command fails.' );
 	assert.ok( readFileSync( image ).equals( broken ), 'A run leaves the reference image alone.' );
 	write( known, untouched );
