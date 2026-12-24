@@ -231,15 +231,15 @@ final class Entries_Table extends WP_List_Table {
 			. Page::get_row_actions(
 				array(
 					'edit'  => array(
-						'label' => 'Edit',
-						'url'   => $this->address,
-						'name'  => 'Edit "' . $item['title'] . '"',
+						'label'           => 'Edit',
+						'url'             => $this->address,
+						'accessible_name' => 'Edit "' . $item['title'] . '"',
 					),
 					'trash' => array(
-						'label'       => 'Trash',
-						'url'         => $this->address,
-						'destructive' => true,
-						'name'        => 'Trash "' . $item['title'] . '"',
+						'label'           => 'Trash',
+						'url'             => $this->address,
+						'destructive'     => true,
+						'accessible_name' => 'Trash "' . $item['title'] . '"',
 					),
 				)
 			);

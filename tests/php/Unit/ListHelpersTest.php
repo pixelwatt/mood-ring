@@ -302,7 +302,7 @@ final class ListHelpersTest extends TestCase {
 				'aria-label' => '/^.+$/',
 			),
 		);
-		$form    = self::actions( array( self::action(), self::action( array( 'name' => 'Edit "Gala"' ) ), self::action( array( 'destructive' => 1 ) ) ) );
+		$form    = self::actions( array( self::action(), self::action( array( 'accessible_name' => 'Edit "Gala"' ) ), self::action( array( 'destructive' => 1 ) ) ) );
 		foreach ( $form->elements() as $element ) {
 			$this->assertArrayHasKey( $element->tagName, $allowed, "$element->tagName is a part of the row actions." );
 			foreach ( $element->attributes ?? array() as $attribute ) {
@@ -358,27 +358,30 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
-	 * A name is the link's accessible name, beside its words. A blank one, or one that is not a
-	 * string, counts as none, since it may come from data (issue 6, "Answers", 2 and 3.5).
+	 * An accessible_name is the link's accessible name, beside its words. A blank one, or one that is not a
+	 * string, counts as none, since it may come from data (issue 6, "Answers", 2 and
+	 * 3.5. Issue 57, "Answers", 1).
 	 */
-	public function test_a_name_names_the_link_and_a_blank_one_or_one_of_another_type_counts_as_none(): void {
-		$link = self::actions( array( self::action( array( 'name' => 'Edit “Gala”' ) ) ) )->all( '//a' )[0];
+	public function test_an_accessible_name_names_the_link_and_a_blank_one_or_one_of_another_type_counts_as_none(): void {
+		$link = self::actions( array( self::action( array( 'accessible_name' => 'Edit “Gala”' ) ) ) )->all( '//a' )[0];
 		$this->assertSame( 'Edit “Gala”', $link->getAttribute( 'aria-label' ) );
 		$this->assertSame( 'Edit', Form::text( $link ), 'The words on screen are the label\'s.' );
 
 		$none = Page::get_row_actions( array( self::action() ) );
 		$this->assertStringNotContainsString( 'aria-label', $none );
 		foreach ( array( '', ' ', "\u{00A0}\u{3000}", "\0", null, false, true, 7, 1.5, array( 'Edit' ), new \stdClass() ) as $name ) {
-			$this->assertSame( $none, Page::get_row_actions( array( self::action( array( 'name' => $name ) ) ) ), 'A name of ' . get_debug_type( $name ) . ' counts as none.' );
+			$this->assertSame( $none, Page::get_row_actions( array( self::action( array( 'accessible_name' => $name ) ) ) ), 'A name of ' . get_debug_type( $name ) . ' counts as none.' );
 		}
-		$this->assertSame( '0', self::actions( array( self::action( array( 'name' => '0' ) ) ) )->all( '//a' )[0]->getAttribute( 'aria-label' ), 'A nought is a word.' );
+		$this->assertSame( '0', self::actions( array( self::action( array( 'accessible_name' => '0' ) ) ) )->all( '//a' )[0]->getAttribute( 'aria-label' ), 'A nought is a word.' );
 	}
 
 	/**
-	 * What a product writes in its code throws when it is wrong: an action that is not an array, and a
-	 * label or an address that is missing, blank or not a string. It throws wherever the action sits,
+	 * What a product writes in its code throws when it is wrong: an action that is not an array, a label
+	 * that is missing, blank or not a string, and an address that is missing or is anything but a
+	 * string, null or false. It throws wherever the action sits,
 	 * so a mistake in the last is seen too, and beside an action whose address esc_url() empties, which
-	 * is left out and hides no mistake (issue 6, "Answers", 2, and "Settled after the review of #49").
+	 * is left out and hides no mistake (issue 6, "Answers", 2, and "Settled after the review of #49".
+	 * Issue 57, "Answers", 3).
 	 *
 	 * @dataProvider wrong_actions
 	 *
@@ -406,7 +409,7 @@ final class ListHelpersTest extends TestCase {
 	 * @return array<string, array{0: mixed}>
 	 */
 	public static function wrong_actions(): array {
-		$out = array(
+		$out   = array(
 			'a string'                     => array( 'Edit' ),
 			'null'                         => array( null ),
 			'markup, as WordPress takes'   => array( '<a href="#">Edit</a>' ),
@@ -422,18 +425,24 @@ final class ListHelpersTest extends TestCase {
 				),
 			),
 		);
-		foreach ( array( 'label', 'url' ) as $key ) {
-			foreach ( array(
-				'empty'              => '',
-				'a space'            => ' ',
-				'a no-break space'   => "\u{00A0}",
-				'an ideographic one' => "\u{3000}",
-				'a NUL'              => "\0",
-				'null'               => null,
-				'a number'           => 7,
-				'true'               => true,
-				'a list'             => array( 'Edit' ),
-			) as $case => $value ) {
+		$other = array(
+			'a number' => 7,
+			'true'     => true,
+			'a list'   => array( 'Edit' ),
+		);
+		$blank = array(
+			'empty'              => '',
+			'a space'            => ' ',
+			'a no-break space'   => "\u{00A0}",
+			'an ideographic one' => "\u{3000}",
+			'a NUL'              => "\0",
+			'null'               => null,
+		);
+		foreach ( array(
+			'label' => $blank + $other,
+			'url'   => $other,
+		) as $key => $values ) {
+			foreach ( $values as $case => $value ) {
 				$out[ "a $key that is $case" ] = array( self::action( array( $key => $value ) ) );
 			}
 		}
@@ -457,7 +466,7 @@ final class ListHelpersTest extends TestCase {
 		foreach ( array(
 			'plain'       => array(),
 			'destructive' => array( 'destructive' => true ),
-			'named'       => array( 'name' => 'Edit "Gala"' ),
+			'named'       => array( 'accessible_name' => 'Edit "Gala"' ),
 		) as $kind => $extra ) {
 			$gone = self::action( array( 'url' => $url ) + $extra );
 			$this->assertSame( '', Page::get_row_actions( array( $gone ) ), "$kind, alone." );
@@ -496,6 +505,152 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
+	 * An action's name is a key the helper does not know, so it is ignored: it names nothing, throws
+	 * nothing and is printed nowhere, alone and beside an accessible_name (issue 57, "Answers", 1).
+	 */
+	public function test_an_actions_name_is_ignored(): void {
+		$plain = self::action();
+		$named = self::action( array( 'accessible_name' => 'Edit "Gala"' ) );
+		foreach ( array( 'Edit "Gala"', 'save', '', ' ', null, false, true, 7, array( 'Edit' ), new \stdClass() ) as $name ) {
+			$this->assertSame( Page::get_row_actions( array( $plain ) ), Page::get_row_actions( array( $plain + array( 'name' => $name ) ) ), 'A name of ' . get_debug_type( $name ) . ' changes nothing.' );
+			$this->assertSame( Page::get_row_actions( array( $named ) ), Page::get_row_actions( array( $named + array( 'name' => $name ) ) ), 'A name of ' . get_debug_type( $name ) . ' changes nothing beside an accessible_name.' );
+		}
+	}
+
+	/**
+	 * What a row action's markup holds when one has an accessible_name, read as what is allowed over
+	 * every element and attribute: the name is on the link it belongs to, whole, with the spaces at
+	 * its ends, and nowhere else (issue 57, "Answers", 1).
+	 */
+	public function test_an_accessible_name_is_on_its_own_link_and_nowhere_else(): void {
+		$form = self::actions(
+			array(
+				self::action(),
+				self::action( array( 'accessible_name' => ' Edit "Gala" ' ) ),
+				self::action( array( 'destructive' => true ) ),
+			)
+		);
+		$this->assertSame(
+			array( 'ul[class role]', 'li[class]', 'a[class href]', 'li[class]', 'a[aria-label class href]', 'li[class]', 'a[class href]' ),
+			self::shape( $form )
+		);
+		$this->assertSame( ' Edit "Gala" ', $form->all( '//a' )[1]->getAttribute( 'aria-label' ) );
+		$this->assertSame( array( 'Edit', 'Edit', 'Edit' ), array_map( static fn ( DOMElement $a ): string => Form::text( $a ), $form->all( '//a' ) ) );
+	}
+
+	/**
+	 * What WordPress's own link functions return when a person has nowhere to go: null, false and an
+	 * empty string. Every other blank string is the same.
+	 *
+	 * @return array<string, array{0: string|false|null}>
+	 */
+	public static function nowhere(): array {
+		return array(
+			'null'            => array( null ),
+			'false'           => array( false ),
+			'an empty string' => array( '' ),
+		) + BlankWordsTest::blanks();
+	}
+
+	/**
+	 * An action whose address is null, false or a blank string is left out and nothing throws, as one
+	 * whose address esc_url() empties is: the other actions are drawn as they are without it, wherever
+	 * it sits and whatever else it holds, and nothing is returned when none is left (issue 57,
+	 * "Answers", 3, "Added").
+	 *
+	 * @dataProvider nowhere
+	 *
+	 * @param string|false|null $url The address.
+	 */
+	public function test_an_action_with_nowhere_to_go_is_left_out( string|false|null $url ): void {
+		$edit = self::action();
+		$view = self::action( array( 'label' => 'View' ) );
+		$both = Page::get_row_actions( array( $edit, $view ) );
+		$this->assertCount( 2, ( new Form( $both, 'moodring' ) )->all( '//li/a' ) );
+		foreach ( array(
+			'plain'       => array(),
+			'destructive' => array( 'destructive' => true ),
+			'named'       => array( 'accessible_name' => 'Edit "Gala"' ),
+		) as $kind => $extra ) {
+			$gone = self::action( array( 'url' => $url ) + $extra );
+			$this->assertSame( '', Page::get_row_actions( array( $gone ) ), "$kind, alone." );
+			$this->assertSame( '', Page::get_row_actions( array( $gone, $gone ) ), "$kind, twice, and no other." );
+			$this->assertSame( '', Page::get_row_actions( array( $gone, self::action( array( 'url' => 'javascript:void(0)' ) ) ) ), "$kind, beside an emptied one." );
+			$this->assertSame( $both, Page::get_row_actions( array( $gone, $edit, $view ) ), "$kind, first." );
+			$this->assertSame( $both, Page::get_row_actions( array( $edit, $gone, $view ) ), "$kind, between." );
+			$this->assertSame( $both, Page::get_row_actions( array( $edit, $view, $gone ) ), "$kind, last." );
+		}
+	}
+
+	/**
+	 * An action with nowhere to go hides no mistake: its own label is still judged, and so is every
+	 * action beside it. "label stays as it is", and a missing url still throws (issue 57, "Answers",
+	 * 3, "Added").
+	 *
+	 * @dataProvider nowhere
+	 *
+	 * @param string|false|null $url The address.
+	 */
+	public function test_an_action_with_nowhere_to_go_hides_no_mistake( string|false|null $url ): void {
+		$gone = self::action( array( 'url' => $url ) );
+		foreach ( array(
+			'no label of its own'        => array( array( 'url' => $url ) ),
+			'a blank label of its own'   => array( array( 'label' => "\u{00A0}" ) + $gone ),
+			'a missing url after it'     => array( $gone, array( 'label' => 'Edit' ) ),
+			'a missing url before it'    => array( array( 'label' => 'Edit' ), $gone ),
+			'a url of another kind next' => array( $gone, self::action( array( 'url' => 0 ) ) ),
+		) as $case => $actions ) {
+			try {
+				Page::get_row_actions( $actions );
+				$this->fail( "Refused: $case." );
+			} catch ( InvalidArgumentException $e ) {
+				$this->assertNotSame( '', $e->getMessage() );
+			}
+		}
+	}
+
+	/**
+	 * Every kind of value that is not a string, null or false, those PHP counts as false among them:
+	 * nought is not an address with nowhere to go. An object that gives a string is not a string.
+	 *
+	 * @return array<string, array{0: mixed}>
+	 */
+	public static function wrong_addresses(): array {
+		return array(
+			'nought'               => array( 0 ),
+			'a number'             => array( 7 ),
+			'nought as a float'    => array( 0.0 ),
+			'a float'              => array( 1.5 ),
+			'true'                 => array( true ),
+			'an empty array'       => array( array() ),
+			'a list'               => array( array( self::URL ) ),
+			'an object'            => array( new \stdClass() ),
+			'an object with words' => array( new \Exception( self::URL ) ),
+		);
+	}
+
+	/**
+	 * An address of another kind still throws, those PHP counts as false among them, and the refusal
+	 * escapes the action's key. The text 0 is a string that is not blank, so it is an address (issue
+	 * 57, "Answers", 3, "Added". AGENTS.md rule 11).
+	 *
+	 * @dataProvider wrong_addresses
+	 *
+	 * @param mixed $url The address.
+	 */
+	public function test_an_address_that_is_not_a_string_null_or_false_is_refused( mixed $url ): void {
+		$message = '';
+		try {
+			Page::get_row_actions( array( '<b>"key"' => self::action( array( 'url' => $url ) ) ) );
+		} catch ( InvalidArgumentException $e ) {
+			$message = $e->getMessage();
+		}
+		$this->assertStringContainsString( '&lt;b&gt;&quot;key&quot;', $message );
+		$this->assertStringNotContainsString( '<', $message );
+		$this->assertStringContainsString( 'href="' . esc_url( '0' ) . '"', Page::get_row_actions( array( self::action( array( 'url' => '0' ) ) ) ) );
+	}
+
+	/**
 	 * An address esc_url() keeps is printed, and the action is not left out for a colon in it: with a
 	 * leading slash, with a scheme, with the colon encoded, and with a scheme other than a page's
 	 * (issue 6, the table in "Settled after the review of #49").
@@ -525,7 +680,7 @@ final class ListHelpersTest extends TestCase {
 		foreach ( array(
 			'one action'             => array( 1, array( self::action() ) ),
 			'one destructive action' => array( 1, array( self::action( array( 'destructive' => true ) ) ) ),
-			'one action with a name' => array( 1, array( self::action( array( 'name' => 'Edit Spring fair' ) ) ) ),
+			'one action with a name' => array( 1, array( self::action( array( 'accessible_name' => 'Edit Spring fair' ) ) ) ),
 			'one action left of two' => array( 1, array( $emptied, self::action() ) ),
 			'two actions'            => array( 2, array( self::action(), self::action( array( 'destructive' => true ) ) ) ),
 			'three actions'          => array( 3, array( self::action(), self::action(), self::action() ) ),
@@ -848,8 +1003,8 @@ final class ListHelpersTest extends TestCase {
 				array(
 					self::action(
 						array(
-							'label' => "label $words",
-							'name'  => "name $words",
+							'label'           => "label $words",
+							'accessible_name' => "name $words",
 						)
 					),
 				)
@@ -909,11 +1064,23 @@ final class ListHelpersTest extends TestCase {
 	}
 
 	/**
-	 * Each helper closes what it opens.
+	 * Each helper closes what it opens, a link with an accessible_name too, destructive or not.
 	 */
 	public function test_each_helper_closes_what_it_opens(): void {
 		foreach ( array(
-			Page::get_row_actions( array( self::action(), self::action( array( 'name' => 'x' ) ) ) ),
+			Page::get_row_actions( array( self::action(), self::action( array( 'destructive' => true ) ) ) ),
+			Page::get_row_actions( array( self::action( array( 'accessible_name' => 'Edit "Gala"' ) ), self::action() ) ),
+			Page::get_row_actions(
+				array(
+					self::action(),
+					self::action(
+						array(
+							'accessible_name' => 'Trash "Gala"',
+							'destructive'     => true,
+						)
+					),
+				)
+			),
 			self::steps( self::STEPS, array( 'step' => 'publish' ) )->html,
 		) as $html ) {
 			$xml = new \DOMDocument();
