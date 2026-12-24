@@ -327,6 +327,7 @@ for ( const name of names ) {
 							assert.equal( page.seen.debug, debug );
 							assert.equal( page.seen.display, display );
 							assert.doesNotMatch( page.body, /mood_ring_1_announce|Mood Ring 1|mood-ring-loader\/folders/ );
+							assert.match( page.body, /^\s*<!doctype html>/i, 'Nothing is printed before the page, where a report would be.' );
 						}
 					}
 				} );
