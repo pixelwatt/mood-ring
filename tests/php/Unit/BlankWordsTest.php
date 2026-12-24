@@ -165,6 +165,9 @@ final class BlankWordsTest extends TestCase {
 	 * draws blank words as it draws none, which is what it draws for ''. An address is passed
 	 * through esc_url(), so the words are not printed as they were given.
 	 *
+	 * A button's value is not among them: an empty or blank one is sent, and is not none (issue 57,
+	 * "Answers", 5). ButtonTest holds it.
+	 *
 	 * @return array<string, array{draw: callable(string): string, required: bool, address: bool}>
 	 */
 	private static function places(): array {
@@ -217,6 +220,8 @@ final class BlankWordsTest extends TestCase {
 				),
 			)
 		);
+		$button  = static fn ( array $args ): string => Page::get_button( $args + array( 'label' => 'Approve' ) );
+		$link    = static fn ( array $args ): string => $button( $args + array( 'url' => self::URL ) );
 		$steps   = static fn ( array $given, array $args ): string => self::printed(
 			static function () use ( $given, $args ): void {
 				Page::steps( $given, $args );
@@ -297,8 +302,14 @@ final class BlankWordsTest extends TestCase {
 				true
 			),
 			"a row action's label"           => $place( static fn ( string $w ): string => $actions( array( 'label' => $w ) ), true ),
-			"a row action's url"             => $place( static fn ( string $w ): string => $actions( array( 'url' => $w ) ), true, true ),
-			"a row action's name"            => $place( static fn ( string $w ): string => $actions( array( 'name' => $w ) ) ),
+			"a row action's url"             => $place( static fn ( string $w ): string => $actions( array( 'url' => $w ) ), false, true ),
+			"a row action's accessible_name" => $place( static fn ( string $w ): string => $actions( array( 'accessible_name' => $w ) ) ),
+			"a button's label"               => $place( static fn ( string $w ): string => Page::get_button( array( 'label' => $w ) ), true ),
+			"a linked button's label"        => $place( static fn ( string $w ): string => $link( array( 'label' => $w ) ), true ),
+			"a linked button's url"          => $place( static fn ( string $w ): string => $link( array( 'url' => $w ) ), false, true ),
+			"a button's accessible_name"     => $place( static fn ( string $w ): string => $button( array( 'accessible_name' => $w ) ) ),
+			'its accessible_name on a link'  => $place( static fn ( string $w ): string => $link( array( 'accessible_name' => $w ) ) ),
+			"a button's name"                => $place( static fn ( string $w ): string => $button( array( 'name' => $w ) ), true ),
 			"the steps' label"               => $place( static fn ( string $w ): string => $steps( array( 'details' => 'Details' ), array( 'label' => $w ) ) ),
 			"a step's label in a list"       => $place(
 				static fn ( string $w ): string => $steps(

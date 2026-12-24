@@ -12,10 +12,12 @@ namespace MoodRing\V1;
 use InvalidArgumentException;
 
 /**
- * Draws a page: its scope, the header, the tabs, sections, notices, badges and the status table.
+ * Draws a page: its scope, the header, the tabs, sections, notices, badges, buttons and the status
+ * table.
  *
- * Every helper prints, and escapes all it prints. `get_badge()` returns what `badge()` prints,
- * for a list table's cell. On a screen the product has marked:
+ * Every helper prints, and escapes all it prints, but those whose names begin with `get`, which
+ * return it for a list table's cell: `get_badge()` what `badge()` prints, `get_button()` what
+ * `button()` prints, and `get_row_actions()`. On a screen the product has marked:
  *
  *     use MoodRing\V1\Page;
  *
@@ -41,6 +43,12 @@ use InvalidArgumentException;
  * blank words count as none.
  */
 final class Page {
+
+	/**
+	 * A button's styles, in the names of the Components table of the spec (settled on issue 57 of
+	 * the mood-ring repository).
+	 */
+	private const BUTTON_STYLES = array( 'primary', 'secondary', 'destructive', 'link' );
 
 	/**
 	 * Draws the page: Mood Ring's scope, which names the scheme, around what `$content` prints.
@@ -366,10 +374,10 @@ final class Page {
 	 *             array(
 	 *                 'edit'  => array( 'label' => 'Edit', 'url' => $edit_url ),
 	 *                 'trash' => array(
-	 *                     'label'       => 'Trash',
-	 *                     'url'         => $trash_url,
-	 *                     'destructive' => true,
-	 *                     'name'        => sprintf( 'Trash "%s"', $item->title ),
+	 *                     'label'           => 'Trash',
+	 *                     'url'             => $trash_url,
+	 *                     'destructive'     => true,
+	 *                     'accessible_name' => sprintf( 'Trash "%s"', $item->title ),
 	 *                 ),
 	 *             )
 	 *         );
@@ -378,24 +386,31 @@ final class Page {
 	 * Each action is an array:
 	 *
 	 * - `label` (string): required. The link's words.
-	 * - `url` (string): required. Where the link goes. An action whose address `esc_url()` empties
-	 *   is left out, and nothing throws, because such an address may come from data. WordPress
-	 *   empties one whose scheme it does not allow, such as `javascript:void(0)`, and it empties
+	 * - `url` (string, null or false): required: the key must be there. Where the link goes. An
+	 *   action whose `url` is null, false or a blank string is left out, and so is one whose
+	 *   address `esc_url()` empties, and nothing throws, because an address may come from data.
+	 *   WordPress's own functions return the first three for a person with nowhere to go:
+	 *   `get_edit_post_link()` returns null for a person who may not edit, `get_edit_user_link()`
+	 *   an empty string, and `get_permalink()` false for a post that is gone. WordPress empties
+	 *   an address whose scheme it does not allow, such as `javascript:void(0)`, and it empties
 	 *   `?page=events&from=10:30`, for the colon in its query. It keeps that one with the colon
 	 *   encoded, as `%3A`, and as a full address, as `admin_url()` returns.
 	 * - `destructive` (bool): whether the action destroys something, such as Delete or Trash. It
 	 *   is then drawn in the error red.
-	 * - `name` (string): the link's accessible name, where the label alone does not say which
-	 *   row it acts on, such as `Trash "Summer fair"`. None when left out, blank or not a string,
-	 *   and the label names the link. A name holds the words of its label, as WCAG 2.5.3 asks, so
-	 *   that a person who speaks the label they see reaches the link. This helper does not check
-	 *   that it does.
+	 * - `accessible_name` (string): the link's accessible name, where the label alone does not
+	 *   say which row it acts on, such as `Trash "Summer fair"`. None when left out, blank or not
+	 *   a string, and the label names the link. An accessible name holds the words of its label,
+	 *   as WCAG 2.5.3 asks, so that a person who speaks the label they see reaches the link. This
+	 *   helper does not check that it does.
 	 *
-	 * The keys are not printed. They let a product remove an action by its key.
+	 * The keys are not printed. They let a product remove an action by its key. A key of an
+	 * action that is not listed here is ignored, and so is `name`, which named the link before
+	 * the first release.
 	 *
 	 * @param array<array-key,mixed> $actions The actions, in order.
-	 * @throws InvalidArgumentException When an action is not an array, or its `label` or `url` is
-	 *                                  missing, blank or not a string.
+	 * @throws InvalidArgumentException When an action is not an array, its `label` is missing,
+	 *                                  blank or not a string, it has no `url`, or its `url` is
+	 *                                  anything but a string, null or false.
 	 */
 	public static function get_row_actions( array $actions ): string {
 		$items = '';
@@ -406,25 +421,25 @@ final class Page {
 			}
 
 			$label = self::words( $action, 'label' );
-			$url   = self::words( $action, 'url' );
 
 			if ( '' === $label ) {
 				throw new InvalidArgumentException( sprintf( 'Row action "%s" needs a "label".', esc_html( (string) $key ) ) );
 			}
 
-			if ( '' === $url ) {
+			if ( ! array_key_exists( 'url', $action ) ) {
 				throw new InvalidArgumentException( sprintf( 'Row action "%s" needs a "url".', esc_html( (string) $key ) ) );
 			}
 
-			$href = esc_url( $url );
+			$href = self::address( $action['url'], sprintf( 'Row action "%s"\'s', esc_html( (string) $key ) ) );
 
 			// The address may come from data, so it never throws, and a link to nowhere is not drawn
-			// (settled on issue 6 of the mood-ring repository, "Settled after the review of #49").
+			// (settled on issue 6 of the mood-ring repository, "Settled after the review of #49", and
+			// on issue 57, "Answers", 3).
 			if ( '' === $href ) {
 				continue;
 			}
 
-			$name   = self::words( $action, 'name' );
+			$name   = self::words( $action, 'accessible_name' );
 			$items .= '<li class="moodring-row-actions__item">'
 				. '<a class="moodring-row-actions__link' . ( ! empty( $action['destructive'] ) ? ' moodring-row-actions__link--destructive' : '' ) . '" href="' . $href . '"' . ( '' !== $name ? ' aria-label="' . esc_attr( $name ) . '"' : '' ) . '>'
 				. esc_html( $label )
@@ -433,6 +448,131 @@ final class Page {
 
 		// role="list" for the same reason as the steps' list: see steps().
 		return '' === $items ? '' : '<ul class="moodring-row-actions" role="list">' . $items . '</ul>';
+	}
+
+	/**
+	 * Draws a button: a `button` element for the product's own form, or a link that looks like a
+	 * button when it is given a `url`.
+	 *
+	 * A Save button in the product's form, and a link beside it:
+	 *
+	 *     Page::button( array( 'label' => 'Save changes', 'style' => 'primary' ) );
+	 *     Page::button( array( 'label' => 'Back to the list', 'style' => 'link', 'url' => $list_url ) );
+	 *
+	 * Arguments:
+	 *
+	 * - `label` (string): required. The button's words.
+	 * - `style` (string): `primary`, `secondary`, `destructive` or `link`. `secondary` when left
+	 *   out. A destructive button is drawn in the error red, and a `link` one as underlined words.
+	 * - `url` (string, null or false): where a link goes. With this key the helper draws a link
+	 *   or nothing, and never a `button` element, and without it a `button` element. A link
+	 *   whose `url` is null, false or a blank string is not drawn, and neither is one whose
+	 *   address `esc_url()` empties, and nothing throws, because an address may come from data.
+	 *   `get_row_actions()` says which addresses those are.
+	 * - `accessible_name` (string): the button's accessible name, where the label alone does not
+	 *   say what it acts on, such as `Approve "Summer fair"`. None when left out, blank or not a
+	 *   string, and the label names the button. An accessible name holds the words of its label,
+	 *   as WCAG 2.5.3 asks. This helper does not check that it does.
+	 *
+	 * For a `button` element alone. Beside `url` each of these throws for being there, whatever
+	 * its value:
+	 *
+	 * - `type` (string): `submit` or `button`. `submit` when left out.
+	 * - `name` (string) and `value` (string): the pair the form sends for the button that was
+	 *   pressed, so that a form with two buttons can tell which one it was. `name` is not blank.
+	 *   `value` may be empty, is not trimmed, and needs `name`. With `name` alone the form sends
+	 *   it with an empty value. Each is printed through `esc_attr()`.
+	 * - `disabled` (bool): whether the button is drawn disabled. A link has no such state.
+	 *
+	 * A key that is in the arguments is given, whatever its value, so `'style' => null` is refused
+	 * as any other wrong style is. A key that is not listed here is ignored.
+	 *
+	 * @param array<array-key,mixed> $args As above.
+	 * @throws InvalidArgumentException When `label` is missing, blank or not a string, when
+	 *                                  `style` or `type` is not one of its values, when `url` is
+	 *                                  anything but a string, null or false, when `name` is blank
+	 *                                  or not a string, when `value` is not a string or has no
+	 *                                  `name`, and when `type`, `name`, `value` or `disabled` is
+	 *                                  beside `url`.
+	 */
+	public static function button( array $args ): void {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_button() escapes every part.
+		echo self::get_button( $args );
+	}
+
+	/**
+	 * Returns what `button()` prints, escaped, for a list table's cell: an empty string when the
+	 * button is a link with nowhere to go.
+	 *
+	 * The arguments are checked before the address is looked at, so a wrong argument beside an
+	 * address with nowhere to go still throws.
+	 *
+	 * @param array<array-key,mixed> $args As `button()` takes them.
+	 * @throws InvalidArgumentException As `button()` does.
+	 */
+	public static function get_button( array $args ): string {
+		$label = self::words( $args, 'label' );
+
+		if ( '' === $label ) {
+			throw new InvalidArgumentException( 'A button needs a "label".' );
+		}
+
+		$style = array_key_exists( 'style', $args ) ? $args['style'] : 'secondary';
+
+		if ( ! is_string( $style ) || ! in_array( $style, self::BUTTON_STYLES, true ) ) {
+			throw new InvalidArgumentException( 'A button\'s "style" is one of "primary", "secondary", "destructive" and "link".' );
+		}
+
+		$name  = self::words( $args, 'accessible_name' );
+		$class = ' class="moodring-button moodring-button--' . esc_attr( $style ) . '"';
+		$aria  = '' !== $name ? ' aria-label="' . esc_attr( $name ) . '"' : '';
+		// The words have an element of their own, so that a rule can reach them apart from the button
+		// (issue 57 of the mood-ring repository, "Answers": a word longer than its line).
+		$words = '<span class="moodring-button__label">' . esc_html( $label ) . '</span>';
+
+		// With the key, a link or nothing: a link whose address came out empty is never drawn as a
+		// button that submits the form around it (issue 57, "Answers", 3).
+		if ( array_key_exists( 'url', $args ) ) {
+			foreach ( array( 'type', 'name', 'value', 'disabled' ) as $key ) {
+				if ( array_key_exists( $key, $args ) ) {
+					throw new InvalidArgumentException( sprintf( 'A button with a "url" is a link, and takes no "%s".', esc_html( $key ) ) );
+				}
+			}
+
+			$href = self::address( $args['url'], 'A button\'s' );
+
+			return '' === $href ? '' : '<a' . $class . ' href="' . $href . '"' . $aria . '>' . $words . '</a>';
+		}
+
+		$type = array_key_exists( 'type', $args ) ? $args['type'] : 'submit';
+
+		if ( 'submit' !== $type && 'button' !== $type ) {
+			throw new InvalidArgumentException( 'A button\'s "type" is "submit" or "button".' );
+		}
+
+		$sent = '';
+
+		if ( array_key_exists( 'name', $args ) ) {
+			if ( ! is_string( $args['name'] ) || Markup::blank( $args['name'] ) ) {
+				throw new InvalidArgumentException( 'A button\'s "name" is a string that is not blank: the name the form sends for it.' );
+			}
+
+			$sent = ' name="' . esc_attr( $args['name'] ) . '"';
+		}
+
+		if ( array_key_exists( 'value', $args ) ) {
+			if ( '' === $sent ) {
+				throw new InvalidArgumentException( 'A button\'s "value" needs a "name" to be sent under.' );
+			}
+
+			if ( ! is_string( $args['value'] ) ) {
+				throw new InvalidArgumentException( 'A button\'s "value" is a string.' );
+			}
+
+			$sent .= ' value="' . esc_attr( $args['value'] ) . '"';
+		}
+
+		return '<button type="' . esc_attr( $type ) . '"' . $class . $sent . ( ! empty( $args['disabled'] ) ? ' disabled' : '' ) . $aria . '>' . $words . '</button>';
 	}
 
 	/**
@@ -541,6 +681,29 @@ final class Page {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Reads the address of a link, escaped. '' when the link has nowhere to go: the address is
+	 * null, false or a blank string, as WordPress's own functions return for a person who may not
+	 * follow a link, or `esc_url()` empties it. Such an address may come from data, so it never
+	 * throws (settled on issue 57 of the mood-ring repository, "Answers", 3).
+	 *
+	 * @param mixed  $url   The address, as it was given.
+	 * @param string $whose Whose it is, for the message, escaped: "A button's".
+	 * @throws InvalidArgumentException When it is anything but a string, null or false.
+	 */
+	private static function address( mixed $url, string $whose ): string {
+		if ( null === $url || false === $url ) {
+			return '';
+		}
+
+		if ( ! is_string( $url ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The caller escapes what it puts in it.
+			throw new InvalidArgumentException( sprintf( '%s "url" is a string, or null or false for a link with nowhere to go.', $whose ) );
+		}
+
+		return Markup::blank( $url ) ? '' : esc_url( $url );
 	}
 
 	/**

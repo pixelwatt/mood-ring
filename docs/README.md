@@ -36,7 +36,7 @@ When the spec changes, export it as Markdown, replace `spec.md` as a whole, and 
 
 ## The reference screen and the browser tests
 
-`tests/mood-ring-reference/` is a plugin that shows every component in every scheme, drawn through the helpers alone. It is on the local sites only and in no release. Two components are not on it yet: the repeatable group, which arrives with MR-07 (#7), and the four buttons outside a list table, which wait for a helper that draws them (#57).
+`tests/mood-ring-reference/` is a plugin that shows every component in every scheme, drawn through the helpers alone. It is on the local sites only and in no release. One component is not on it yet: the repeatable group, which arrives with MR-07 (#7).
 
 ### The local sites
 

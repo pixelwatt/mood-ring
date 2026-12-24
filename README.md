@@ -43,6 +43,49 @@ The scheme is set by `data-moodring="example"`, either on the element that carri
 - When the names around a scope with none of its own differ, which scheme it takes is not defined.
 - A scope with no scheme anywhere takes the neutral gray scheme.
 
+### Buttons
+
+A product draws a button with `Page::button()`. It writes no class name by hand, and it does not call `submit_button()`, which prints wp-admin's own button. The form is the product's own, and so is saving: no helper draws a form.
+
+```php
+use MoodRing\V1\Page;
+
+echo '<form method="post" action="' . esc_url( $address ) . '">';
+wp_nonce_field( 'example_save' );
+// The product's fields.
+Page::button(
+	array(
+		'label' => 'Save changes',
+		'style' => 'primary',
+	)
+);
+echo '</form>';
+```
+
+`Page::button( $args )` prints the button. `Page::get_button( $args )` takes the same arguments and returns it, for a cell of a list table.
+
+- `label` is required: the button's words. One that is missing, blank or not a string throws.
+- `style` is `primary`, `secondary`, `destructive` or `link`, and `secondary` when left out. Any other value throws.
+- `url` makes the button a link. With the key `url` in the arguments the helper draws a link or nothing, and never a `button` element. A `url` that is null, false or a blank string draws nothing and throws nothing, and so does an address that `esc_url()` empties. `button()` then prints nothing and `get_button()` returns an empty string. Those are what WordPress returns for a person with nowhere to go: `get_edit_post_link()` returns null for a person who may not edit, `get_edit_user_link()` an empty string, and `get_permalink()` false for a post that is gone. A `url` of any other kind, such as a number, throws.
+- `accessible_name` is the button's accessible name, for a label that does not say what it acts on: `Approve "Summer fair"` where the label is `Approve`. It should hold the label's words, and the helper does not check that it does. Left out, blank or not a string, it is none, and it never throws.
+
+Four arguments are for a `button` element. Beside `url`, each throws for being in the arguments, whatever its value, `'disabled' => false` included.
+
+- `type` is `submit` or `button`, and `submit` when left out. Any other value throws, `reset` included.
+- `name` and `value` are the pair the form sends for the button that was pressed, as in HTML. `name` is a string that is not blank. `value` is a string, may be empty and is not trimmed. A `value` without a `name` throws, and a `name` without a `value` is sent with an empty value. Both are printed through `esc_attr()`.
+- `disabled` draws the button disabled, for any value PHP counts as true.
+
+A key that is in the arguments counts as given, whatever its value: `'style' => null` throws, as any other wrong style does. A key the helper does not know is ignored. What is wrong is found before the address is looked at, so a wrong `style` throws beside a `url` that is null.
+
+`name` is never the accessible name. A button with `'name' => 'save'` sends a field called `save` with the form, and a screen reader hears the button's label.
+
+### Row actions
+
+`Page::get_row_actions( $actions )` returns the links for a row of a list table. Each action takes `label` and `url`, and may take `destructive` and `accessible_name`.
+
+- `accessible_name` is the link's accessible name, as a button's is. Before the first release this key was `name`, which is now ignored as any unknown key is.
+- The key `url` must be there. An action whose `url` is null, false or a blank string is left out and nothing throws, and so is one whose address `esc_url()` empties. So `'url' => get_edit_post_link( $id )` draws no Edit link for a person who may not edit, and the rest of the row is drawn. A `url` of any other kind throws.
+
 ## Releases, and a product's copy
 
 A release is made from a tag. A tag is `v` and a version the loader accepts, such as `v1.4.0` or `v1.4.0-beta.2`, and that version is the one the `Version:` header of `mood-ring.php` states at the tagged commit. The header is the one place the version is stated. To cut a release, change the header in a commit on `main`, then tag that commit. Pushing the tag runs `.github/workflows/release.yml`, which attaches `mood-ring-<version>.zip` to a draft release for a person to publish. A tag with `-alpha`, `-beta` or `-rc` makes a draft marked as a pre-release.
