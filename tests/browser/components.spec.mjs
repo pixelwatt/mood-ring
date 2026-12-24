@@ -34,6 +34,11 @@ const BUTTONS = [
 		.matchAll( /^\t\t'([^']+)'\s*=>/gm ),
 ].map( ( found ) => found[ 1 ] );
 
+/** The three forms of a button of Mood Ring's own, in each of its four styles (brief of issue 57). */
+const BUTTON_FORMS = [ 'button, live', 'button, disabled', 'a, live' ].flatMap( ( form ) =>
+	[ 'primary', 'secondary', 'destructive', 'link' ].map( ( style ) => `${ form }: moodring-button moodring-button--${ style }` )
+);
+
 const sorted = ( words ) => words.split( /\s+/ ).filter( Boolean ).sort().join( ' ' );
 
 /** A field row that holds something, and can be seen. */
@@ -82,6 +87,23 @@ const ON_THE_SCREEN = {
 			await expect( locked.first(), `${ type }, locked` ).toBeVisible();
 		}
 	},
+	'Buttons: primary, secondary, destructive, link': async ( scope ) => {
+		// Whatever carries the class, outside the list table, whose cells hold buttons of their own.
+		const drawn = await scope.locator( '.moodring-button:not(.moodring-list-table *)' ).evaluateAll( ( all ) => all.map( ( at ) => {
+			// An element that only says it is disabled still sends its form, so it is a form of its own here.
+			const says = at.hasAttribute( 'disabled' ) || at.hasAttribute( 'aria-disabled' );
+			const state = at.matches( ':disabled' ) ? 'disabled' : says ? 'said to be disabled' : 'live';
+			const box = at.getBoundingClientRect();
+			return {
+				form: `${ at.localName }, ${ state }: ${ [ ...at.classList ].sort().join( ' ' ) }`,
+				seen: at.checkVisibility( { opacityProperty: true, visibilityProperty: true } ) && box.width > 0 && box.height > 0,
+				words: at.innerText.trim() !== '',
+				leads: at.localName !== 'a' || at.hasAttribute( 'href' ),
+			};
+		} ) );
+		expect( [ ...new Set( drawn.map( ( at ) => at.form ) ) ].sort(), 'Each style in each form, and no other form.' ).toEqual( [ ...BUTTON_FORMS ].sort() );
+		expect( drawn.filter( ( at ) => ! at.seen || ! at.words || ! at.leads ), 'Each can be seen, has words, and leads somewhere when it is a link.' ).toEqual( [] );
+	},
 	'Notices and status badges, in the four status colors': async ( scope ) => {
 		for ( const status of STATUSES ) {
 			await expect( scope.locator( `.moodring-notice--${ status }:not(.is-dismissible)` ).first(), `a ${ status } notice` ).toBeVisible();
@@ -113,7 +135,6 @@ const ON_THE_SCREEN = {
  * When one arrives, its test fails here: move the row to ON_THE_SCREEN.
  */
 const NOT_THERE_YET = {
-	'Buttons: primary, secondary, destructive, link': { issue: 57, element: '.moodring-button:not(.moodring-list-table *)' },
 	'Repeatable group': { issue: 7, element: '[class*="moodring-repeat"], [class*="moodring-group"], .cmb-repeatable-group' },
 };
 
@@ -121,6 +142,10 @@ test( 'every row of the Components table is on the screen or named here with its
 	const section = read( 'docs', 'spec.md' ).match( /^## Components\n(.*?)^## /ms )[ 1 ];
 	const rows = [ ...section.matchAll( /^\| (.+?) \| .+ \|$/gm ) ].map( ( row ) => row[ 1 ] ).filter( ( row ) => row !== 'Component' && ! /^-+$/.test( row ) );
 	expect( [ ...Object.keys( ON_THE_SCREEN ), ...Object.keys( NOT_THERE_YET ) ].sort() ).toEqual( rows.sort() );
+} );
+
+test( 'the repeatable group is the one component that is named as missing', () => {
+	expect( Object.keys( NOT_THERE_YET ) ).toEqual( [ 'Repeatable group' ] );
 } );
 
 test( 'the components have one view for each scheme and one with no scheme', () => {
@@ -167,6 +192,33 @@ for ( const scheme of [ ...Object.keys( schemes ), 'none' ] ) {
 			await expect( list.locator( '.tablenav.top .actions:not(.bulkactions) select' ).first(), 'a filter' ).toBeVisible();
 			await expect( list.locator( 'tbody .moodring-row-actions__link' ).first() ).toBeVisible();
 			await expect( list.locator( 'tbody .check-column input[type="checkbox"]' ).first() ).toBeVisible();
+		} );
+
+		test( 'each row action\'s accessible name is its words and the row it acts on, on every page of the list table', async ( { page } ) => {
+			const rows = scope.locator( '.moodring-list-table tbody tr' );
+			const next = scope.locator( '.moodring-list-table .tablenav.top .pagination-links a.next-page' );
+			let pages = 0;
+			for ( let more = true; more; pages++ ) {
+				expect( await rows.count() ).toBeGreaterThan( 0 );
+				for ( const row of await rows.all() ) {
+					const title = ( await row.locator( '.column-primary strong' ).innerText() ).trim();
+					expect( title ).not.toBe( '' );
+					const links = row.locator( '.moodring-row-actions a' );
+					await expect( links, `The two actions of ${ title }.` ).toHaveCount( 2 );
+					for ( const link of await links.all() ) {
+						// The words on screen come first in the name, so a person who speaks them reaches the link.
+						const words = ( await link.innerText() ).trim();
+						expect( words ).not.toBe( '' );
+						await expect( link ).toHaveAccessibleName( `${ words } "${ title }"` );
+					}
+				}
+				more = await next.count() > 0;
+				if ( more ) {
+					await next.click();
+					await page.waitForLoadState();
+				}
+			}
+			expect( pages, 'A first, a middle and a last page.' ).toBeGreaterThan( 2 );
 		} );
 
 		test( 'the list table holds each of the fifteen button class combinations, on a link and on a button, live and disabled', async () => {
