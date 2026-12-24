@@ -30,10 +30,12 @@
  *   folder and the address of the chosen copy. When the chosen copy's returns nothing PHP can
  *   call, that is reported and Mood Ring does not load. No other copy is tried, because one
  *   copy's boot file has already run.
- * - A copy that is ignored is reported through `_doing_it_wrong()`, so that a developer sees
- *   it and a visitor does not. There are four ways to be ignored: a folder or an address that
- *   is not a string, or is empty once the slashes at its end are trimmed, an announcement that
- *   comes too late, a folder that lacks this file or `src/boot.php`, and a version of any other
+ * - A copy that is ignored is reported through `_doing_it_wrong()`. A report is a WordPress
+ *   notice. WordPress shows it on the page only where a site has both `WP_DEBUG` and error
+ *   display on, and there it shows it to everyone, a visitor included. With either off, it
+ *   shows it to nobody. There are four ways to be ignored: a folder or an address that is not
+ *   a string, or is empty once the slashes at its end are trimmed, an announcement that comes
+ *   too late, a folder that lacks this file or `src/boot.php`, and a version of any other
  *   form. A late copy is ignored without a report on a request where WordPress itself includes
  *   a plugin late: one where it has defined `WP_SANDBOX_SCRAPING`, as it does before it
  *   includes a plugin in order to activate it, and one where `pre_uninstall_plugin` has fired,
@@ -53,9 +55,11 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 * copy, and no file is read to find that out. Neither does a folder in which either of the two
 	 * is a directory, or anything else that is not a file.
 	 *
-	 * Each ignored copy is reported through `_doing_it_wrong()`, which a developer sees and a
-	 * visitor does not. A bad argument and a late announcement are reported as the call is made,
-	 * and a folder or a version when the choice is made.
+	 * Each ignored copy is reported through `_doing_it_wrong()`. A report is a WordPress notice.
+	 * WordPress shows it on the page only where a site has both `WP_DEBUG` and error display on,
+	 * and there it shows it to everyone, a visitor included. With either off, it shows it to
+	 * nobody. A bad argument and a late announcement are reported as the call is made, and a
+	 * folder or a version when the choice is made.
 	 *
 	 * A folder may end in a slash or a backslash, and an address in a slash. They are trimmed, and
 	 * a folder or an address that is then empty is a bad argument, as one that was empty or not a
