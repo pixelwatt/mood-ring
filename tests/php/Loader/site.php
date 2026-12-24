@@ -286,9 +286,9 @@ function get_current_screen(): ?WP_Screen {
  * Records a report, with the hook firing when it was made.
  *
  * Core's version fires doing_it_wrong_run and, with WP_DEBUG on, raises a notice. Who sees the
- * notice takes a running WordPress to show, and the loader's checks there show it (issue 63,
- * the check "Every report"): on both local sites the page shows the notice only where WP_DEBUG
- * and error display are both on, and there to everyone, a visitor included.
+ * notice takes a running WordPress to show, and `npm run test:loader` shows it: on both local
+ * sites the page shows the notice only where WP_DEBUG and error display are both on, and there to
+ * everyone, a visitor included.
  *
  * @param string $function_name The function that was called wrongly.
  * @param string $message       The message.

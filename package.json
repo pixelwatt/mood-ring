@@ -18,6 +18,7 @@
 		"env:run": "node tests/browser/env.mjs run",
 		"env:destroy": "node tests/browser/env.mjs destroy",
 		"test:browser": "node tests/browser/run.mjs",
+		"test:loader": "node tests/browser/loader.mjs",
 		"test:runner": "node tests/browser/runner.mjs"
 	},
 	"devDependencies": {

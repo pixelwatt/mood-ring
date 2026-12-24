@@ -1,0 +1,19 @@
+[
+	{ "what": "the README's form", "file": "<?php\n/**\n * Plugin Name: Mood Ring\n * Version: 1.4.0\n */\n", "version": "1.4.0" },
+	{ "what": "spaces around the version", "file": "<?php\n/**\n * Version: \t 1.4.0-beta.2 \t \n */\n", "version": "1.4.0-beta.2" },
+	{ "what": "Windows line endings", "file": "<?php\r\n/**\r\n * Version: 1.4.0\r\n */\r\n", "version": "1.4.0" },
+	{ "what": "old Mac line endings", "file": "<?php\r/**\r * Version: 1.4.0\r * Other: 2.0.0\r */\r", "version": "1.4.0" },
+	{ "what": "the name in other letters", "file": "<?php\n/*\n * VERSION: 1.4.0\n */\n", "version": "1.4.0" },
+	{ "what": "a comment on one line", "file": "<?php\n/* Version: 1.4.0 */ $x = '2.0.0';\n", "version": "1.4.0" },
+	{ "what": "on the line of the opening tag", "file": "<?php /* Version: 1.4.0 */\n", "version": "1.4.0" },
+	{ "what": "a closing tag after it", "file": "<?php\n# Version: 1.4.0 ?> words\n", "version": "1.4.0" },
+	{ "what": "two versions, the first of which counts", "file": "<?php\n/*\n * Version: 1.4.0\n * Version: 2.0.0\n */\n", "version": "1.4.0" },
+	{ "what": "a longer name before the version's", "file": "<?php\n/*\n * Stable Version: 2.0.0\n * Version: 1.4.0\n */\n", "version": "1.4.0" },
+	{ "what": "words after the version", "file": "<?php\n/*\n * Version: 1.4.0 (stable)\n */\n", "version": "1.4.0 (stable)" },
+	{ "what": "an empty version", "file": "<?php\n/*\n * Version:\n * Author: Example\n */\n", "version": "" },
+	{ "what": "the version 0", "file": "<?php\n/*\n * Version:0\n */\n", "version": "" },
+	{ "what": "no version", "file": "<?php\n/*\n * Plugin Name: Mood Ring\n */\n", "version": "" },
+	{ "what": "the last bytes that are read", "pad": 8177, "file": "\n#Version:1.4.0", "version": "1.4.0" },
+	{ "what": "a version cut off where the reading ends", "pad": 8179, "file": "\n#Version:1.4.0", "version": "1.4" },
+	{ "what": "past what is read", "pad": 8192, "file": "\n#Version:1.4.0", "version": "" }
+]
