@@ -31,15 +31,15 @@
  *   call, that is reported and Mood Ring does not load. No other copy is tried, because one
  *   copy's boot file has already run.
  * - A copy that is ignored is reported through `_doing_it_wrong()`. A report is a WordPress
- *   notice. WordPress shows it on the page only where a site has both `WP_DEBUG` and error
- *   display on, and there it shows it to everyone, a visitor included. With either off, it
- *   shows it to nobody. There are four ways to be ignored: a folder or an address that is not
- *   a string, or is empty once the slashes at its end are trimmed, an announcement that comes
- *   too late, a folder that lacks this file or `src/boot.php`, and a version of any other
- *   form. A late copy is ignored without a report on a request where WordPress itself includes
- *   a plugin late: one where it has defined `WP_SANDBOX_SCRAPING`, as it does before it
- *   includes a plugin in order to activate it, and one where `pre_uninstall_plugin` has fired,
- *   as it does before WordPress uninstalls a plugin. That product did nothing wrong.
+ *   notice, and WordPress decides who sees a notice. On WordPress 6.6 and 7.2 it shows a
+ *   notice on the page only where `WP_DEBUG` and error display are both on, and there to
+ *   everyone, a visitor included. There are four ways to be ignored: a folder or an address
+ *   that is not a string, or is empty once the slashes at its end are trimmed, an announcement
+ *   that comes too late, a folder that lacks this file or `src/boot.php`, and a version of any
+ *   other form. A late copy is ignored without a report on a request where WordPress itself
+ *   includes a plugin late: one where it has defined `WP_SANDBOX_SCRAPING`, as it does before
+ *   it includes a plugin in order to activate it, and one where `pre_uninstall_plugin` has
+ *   fired, as it does before WordPress uninstalls a plugin. That product did nothing wrong.
  *
  * @package MoodRing
  */
@@ -55,10 +55,10 @@ if ( ! function_exists( 'mood_ring_1_announce' ) ) {
 	 * copy, and no file is read to find that out. Neither does a folder in which either of the two
 	 * is a directory, or anything else that is not a file.
 	 *
-	 * Each ignored copy is reported through `_doing_it_wrong()`. A report is a WordPress notice.
-	 * WordPress shows it on the page only where a site has both `WP_DEBUG` and error display on,
-	 * and there it shows it to everyone, a visitor included. With either off, it shows it to
-	 * nobody. A bad argument and a late announcement are reported as the call is made, and a
+	 * Each ignored copy is reported through `_doing_it_wrong()`. A report is a WordPress notice,
+	 * and WordPress decides who sees a notice. On WordPress 6.6 and 7.2 it shows a notice on the
+	 * page only where `WP_DEBUG` and error display are both on, and there to everyone, a visitor
+	 * included. A bad argument and a late announcement are reported as the call is made, and a
 	 * folder or a version when the choice is made.
 	 *
 	 * A folder may end in a slash or a backslash, and an address in a slash. They are trimmed, and
