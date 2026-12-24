@@ -2,9 +2,7 @@
 /**
  * Puts the fixture products on a local site, and takes them off again.
  *
- *     php site.php up | down
- *
- * tests/browser/loader.mjs runs it inside the site's container, where this folder is copied to
+ * Its one argument is `up` or `down`. The tests of the loader, tests/browser/loader.mjs, run it inside the site's container, where this folder is copied to
  * /tmp/mood-ring-loader. Nothing here touches the repository: each product is a copy, because a test
  * deletes some of them.
  *
@@ -16,7 +14,7 @@
  * @package MoodRing
  */
 
-// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- It runs without WordPress.
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP, WordPress.Security.EscapeOutput -- It runs without WordPress.
 
 declare( strict_types=1 );
 

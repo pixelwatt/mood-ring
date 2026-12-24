@@ -190,13 +190,32 @@ jobs:
       - run: npm ci
       - run: npm run test:runner -- ${{ matrix.site }}
 
+  loader:
+    # The loader on WordPress itself. A job of its own: it changes which plugins and which theme are
+    # active, and WP_DEBUG, on the site it runs on.
+    name: Loader, ${{ matrix.site }} WordPress
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [oldest, newest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run env:start -- ${{ matrix.site }}
+      - run: npm run test:loader -- ${{ matrix.site }}
+
   passed:
     # The one check the branch ruleset requires, so that the ruleset never lists job names.
     # It runs even when a job above fails or is cancelled: GitHub counts a skipped check as
     # passed. Add every new job to `needs`, or the ruleset will not wait for it.
     name: CI passed
     if: always()
-    needs: [styles, static, entry, unit, release, browser, runner]
+    needs: [styles, static, entry, unit, release, browser, runner, loader]
     runs-on: ubuntu-latest
     steps:
       - name: Every job above succeeded

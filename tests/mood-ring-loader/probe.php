@@ -11,6 +11,10 @@
  * It does nothing on a request without the header the tests send. With it, it prints what it saw at
  * the end of the response, as JSON in an HTML comment. It changes nothing the loader reads.
  *
+ * It also answers WordPress's own requests to another site, with nothing to update. The local sites
+ * block those, and WordPress prints a warning for one on the Plugins screen, which would stop the
+ * redirect that follows an activation or a deletion.
+ *
  * @package MoodRing
  */
 
@@ -96,6 +100,20 @@ final class Probe {
 			}
 		);
 
+		add_filter(
+			'pre_http_request',
+			static fn (): array => array(
+				'headers'  => array(),
+				'body'     => '{"plugins":[],"themes":[],"translations":[],"no_update":[]}',
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			)
+		);
+
 		add_action( 'shutdown', array( self::class, 'finish' ), PHP_INT_MAX );
 	}
 
@@ -115,8 +133,7 @@ final class Probe {
 			'included' => (object) self::$included,
 			'style'    => null === $style ? null : array( $style->src, $style->ver ),
 			'debug'    => WP_DEBUG,
-			'display'  => ini_get( 'display_errors' ),
-			'charset'  => get_option( 'blog_charset' ),
+			'display'  => WP_DEBUG_DISPLAY,
 			'sandbox'  => defined( 'WP_SANDBOX_SCRAPING' ) ? (bool) constant( 'WP_SANDBOX_SCRAPING' ) : null,
 			'user'     => get_current_user_id(),
 			'theme'    => get_stylesheet(),

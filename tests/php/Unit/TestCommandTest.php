@@ -405,12 +405,13 @@ final class TestCommandTest extends TestCase {
 	public static function browser_jobs(): array {
 		return array(
 			'the browser tests'       => array( 'browser', array( 'npm run env:start -- ${{ matrix.site }}', 'npm run test:browser -- ${{ matrix.site }}' ) ),
+			'the tests of the loader' => array( 'loader', array( 'npm run env:start -- ${{ matrix.site }}', 'npm run test:loader -- ${{ matrix.site }}' ) ),
 			'the tests of the runner' => array( 'runner', array( 'npm run test:runner -- ${{ matrix.site }}' ) ),
 		);
 	}
 
 	/**
-	 * CI runs the browser tests, and the tests of their runner, on every site of sites.json, and
+	 * CI runs the browser tests, the tests of the loader and the tests of the runner on every site of sites.json, and
 	 * nothing lets a run be skipped, left out or swallowed (issue 8, its fourth rule).
 	 *
 	 * @dataProvider browser_jobs
@@ -455,13 +456,14 @@ final class TestCommandTest extends TestCase {
 	}
 
 	/**
-	 * The commands CI runs are the two files and nothing more, so that nothing swallows their exit
-	 * code. What test:browser does is held by the other, and this holds the other.
+	 * The commands CI runs are the three files and nothing more, so that nothing swallows their exit
+	 * code. What test:browser does is held by the runner's tests, and this holds the other two.
 	 */
 	public function test_the_browser_commands_are_their_files_with_nothing_added(): void {
 		$package = json_decode( (string) file_get_contents( self::root() . '/package.json' ), true, 512, JSON_THROW_ON_ERROR );
 		$this->assertIsArray( $package );
 		$this->assertSame( 'node tests/browser/run.mjs', $package['scripts']['test:browser'] ?? null );
+		$this->assertSame( 'node tests/browser/loader.mjs', $package['scripts']['test:loader'] ?? null );
 		$this->assertSame( 'node tests/browser/runner.mjs', $package['scripts']['test:runner'] ?? null );
 	}
 }

@@ -118,4 +118,33 @@ final class StandInsTest extends TestCase {
 		$this->assertSame( 'Second First', $form->accessible_name( $input( 'd' ) ), 'aria-labelledby wins, in its own order.' );
 		$this->assertSame( 'Name Shown', $form->accessible_name( $input( 'a' ) ), 'Without aria-labelledby, the label names it.' );
 	}
+
+	/**
+	 * The loader tests' stand-in for get_file_data() reads a Version header as WordPress does. Each
+	 * version in headers.json is what WordPress's own function gives, which tests/browser/loader.mjs
+	 * holds on both local sites (issue 63).
+	 */
+	public function test_the_header_stand_in_reads_as_wordpress_does(): void {
+		$root    = dirname( __DIR__, 3 );
+		$headers = json_decode( (string) file_get_contents( $root . '/tests/mood-ring-loader/headers.json' ), true, 512, JSON_THROW_ON_ERROR );
+		$this->assertIsArray( $headers );
+		$this->assertNotSame( array(), $headers );
+		$file = (string) tempnam( sys_get_temp_dir(), 'header' );
+		// site.php prints what it saw as it ends, after this.
+		$code = 'require $argv[2]; echo json_encode( get_file_data( $argv[3], array( "v" => "Version" ) ) ), "\n";';
+		try {
+			foreach ( $headers as $header ) {
+				file_put_contents( $file, str_repeat( ' ', $header['pad'] ?? 0 ) . $header['file'] );
+				$command = array( PHP_BINARY, '-r', $code, '--', '{"copies":[]}', $root . '/tests/php/Loader/site.php', $file );
+				$process = proc_open( $command, array( 1 => array( 'pipe', 'w' ) ), $pipes ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions -- The stand-ins define WordPress's functions, so they run in a process of their own.
+				$this->assertIsResource( $process );
+				$out = (string) stream_get_contents( $pipes[1] );
+				fclose( $pipes[1] );
+				proc_close( $process );
+				$this->assertSame( array( 'v' => $header['version'] ), json_decode( explode( "\n", $out )[0], true ), $header['what'] );
+			}
+		} finally {
+			unlink( $file );
+		}
+	}
 }

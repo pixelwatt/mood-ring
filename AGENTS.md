@@ -38,6 +38,7 @@ tests/php/Unit/         tests that need no WordPress
 tests/php/suite.php     the check that every test in tests/php/Unit ran and passed, which `composer suite` runs
 tests/php/Loader/       what the loader's tests run: a stand-in site, and the check of the entry file below PHP 8.1
 tests/mood-ring-reference/  the plugin that draws the reference screen, on the local sites only and in no release
+tests/mood-ring-loader/  the products that the loader's tests put on the local sites, and in no release
 tests/browser/          the local sites, the browser tests and their reference images. sites.json pins WordPress and PHP
 dist/                   the compiled stylesheet, built by `npm run build` and committed (never edit by hand)
 ```
@@ -52,6 +53,7 @@ dist/                   the compiled stylesheet, built by `npm run build` and co
 | `npm run check` | Stylelint, then the Sass build |
 | `npm run env:start` and `npm run env:stop` | Start and stop the local WordPress, at the oldest and the newest supported version. They need Docker. `-- oldest` or `-- newest` takes one of the two |
 | `npm run test:browser` | The browser tests on the local sites, which must be running: every view opens in Chromium, Firefox and WebKit, and in Chromium the accessibility check and the screenshots. `-- oldest` or `-- newest` takes one site |
+| `npm run test:loader` | The tests of the loader on the local sites, which must be running. It changes the active plugins, the theme and `WP_DEBUG` there, and puts them back. `-- oldest` or `-- newest` takes one site |
 | `npm run test:runner` | The tests of `npm run test:browser`: it breaks a copy of the repository, on a site of its own that it starts and removes, and holds that command to failing. It needs Docker. `-- oldest` or `-- newest` takes the site |
 | `node scripts/copy-release.mjs <tag> <folder>` and `node scripts/check-copy.mjs <folder>` | Copy a tagged release into a product's folder, and hold a copy to its manifest. They need git and Node 22 or newer |
 

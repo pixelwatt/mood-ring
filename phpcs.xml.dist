@@ -6,6 +6,7 @@
 	<file>src</file>
 	<file>tests/php</file>
 	<file>tests/mood-ring-reference</file>
+	<file>tests/mood-ring-loader</file>
 
 	<arg name="extensions" value="php"/>
 	<arg name="basepath" value="."/>

@@ -34,7 +34,8 @@ foreach ( (array) get_option( 'mood_ring_loader_asked', array() ) as $mood_ring_
 	$mood_ring_loader_folder  = isset( $mood_ring_loader_one['folder']['hex'] ) ? hex2bin( $mood_ring_loader_one['folder']['hex'] ) : ( $mood_ring_loader_one['folder']['is'] ?? null );
 	$mood_ring_loader_address = isset( $mood_ring_loader_one['address']['hex'] ) ? hex2bin( $mood_ring_loader_one['address']['hex'] ) : ( $mood_ring_loader_one['address']['is'] ?? null );
 
-	require_once ( empty( $mood_ring_loader_one['entry'] ) ? __DIR__ . '/mood-ring' : $mood_ring_loader_folder ) . '/mood-ring.php';
+	$mood_ring_loader_entry = empty( $mood_ring_loader_one['entry'] ) ? __DIR__ . '/mood-ring' : $mood_ring_loader_folder;
+	require_once $mood_ring_loader_entry . '/mood-ring.php';
 
 	$mood_ring_loader_announce = static function () use ( $mood_ring_loader_folder, $mood_ring_loader_address ): void {
 		mood_ring_1_announce( $mood_ring_loader_folder, $mood_ring_loader_address );

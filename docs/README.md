@@ -5,6 +5,7 @@
 | [`spec.md`](spec.md) | A snapshot of the Mood Ring spec. The living document is the original. |
 | [`briefs/`](briefs/README.md) | The work, in order, with a draft of each brief |
 | [`reference/`](reference/) | Copies of code this library starts from |
+| [`by-hand.md`](by-hand.md) | What a person checks, because no machine here can |
 | [`misses.md`](misses.md) | The log of defects that got past the session that wrote them |
 | `../tokens/` | The decided values: palette, schemes, radius and focus ring |
 | `../AGENTS.md` | The rules every change follows |
@@ -49,6 +50,7 @@ There are two, `oldest` and `newest`. [`tests/browser/sites.json`](../tests/brow
 | `npm run env:run -- newest cli wp option list` | Runs a command in a site's container, through `wp-env run` |
 | `npm run env:destroy` | Removes both, with their databases |
 | `npm run test:browser` | Runs the browser tests on both, one after the other |
+| `npm run test:loader` | Runs the tests of the loader on both, one after the other |
 | `npm run test:runner -- newest` | Breaks a copy of the repository on purpose, and holds `test:browser` to failing for each break and for nothing else |
 
 - **One site.** Each command takes `oldest` or `newest` after `--`, as in `npm run env:start -- newest`. With neither it takes both. What follows the names goes on to `wp-env` or to `playwright test`, as in `npm run test:browser -- newest --project=firefox`.
@@ -62,6 +64,15 @@ The tests run on this machine, and the browsers run in Playwright's Linux image,
 `components.spec.mjs` holds the screen to the spec's Components table. A component that is not on the screen yet is named there with its issue, and its test fails when it arrives, so that whoever adds it moves the row.
 
 `npm run test:runner` tests the tests. It copies the repository to a folder of its own, adds views that fail, changes one pixel of a reference image, lists a failure that is not there, pins other versions, and reads what the commands do. It starts a site of its own on a free port and removes it, so the sites above may run or not. It takes one site, `newest` when none is named, and about three minutes.
+
+### The loader on WordPress
+
+`npm run test:loader` holds the loader on the running sites: which copy runs, on which hook, on the requests that activate and uninstall a plugin, and what each report shows. It needs no browser. It takes `oldest` or `newest`, and `WP_ENV_PORT` as the other commands do, and it refuses a site that runs another checkout's Mood Ring.
+
+- **It changes the site while it runs:** the active plugins and theme, `WP_DEBUG` and `WP_DEBUG_DISPLAY`. Run nothing else on that site meanwhile. At its end it puts back the reference plugin, the default theme and both constants. After a run that was cut short, run it again, and it does the same.
+- **The fixture products** are in `tests/mood-ring-loader/`, and in no release. The command copies them into the site and gives each a copy of this repository's Mood Ring with a version of its own. A folder whose name is not valid UTF-8 is made in the container, under `/tmp`, because macOS refuses the name.
+- **`probe.php`** is a must-use plugin for the run. It says at the end of each response what it saw, and it answers WordPress's requests to other sites, which the local sites block.
+- **`headers.json`** lists Version headers and what WordPress reads from each. `StandInsTest` holds the unit tests' stand-in to the same list.
 
 ### Adding a view
 
@@ -102,6 +113,7 @@ The accessibility check is axe-core, with its rules for WCAG 2.0, 2.1 and 2.2 at
 | Unit tests | `composer test` and then `composer suite`, on every PHP version from 8.1 to 8.6. The second reads the log the first wrote, and fails when a test file, a test method or a data set in `tests/php/Unit` did not run, when nothing did, or when a test failed or raised an error, so that a `test` script that swallows the exit code does not pass. A job that runs `composer test` runs `composer suite` after it |
 | Release scripts | On the newest Node 22 and the newest Node 24: builds the zip a release of the commit would carry, in a scratch repository, and holds the copy and the unzipped zip to their manifest |
 | Browser tests | One job for each site of `tests/browser/sites.json`: `npm run env:start` and `npm run test:browser` on it. When it fails, it keeps the report, with every image it drew that differs, for 14 days |
+| Loader | One job for each site: `npm run env:start` and `npm run test:loader` on it |
 | Browser test runner | One job for each site: `npm run test:runner` on it, which shows that the job above fails when it should |
 | CI passed | Passes only when every job above succeeded. A new job must be added to its `needs` list |
 

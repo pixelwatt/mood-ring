@@ -55,12 +55,20 @@ export async function open( name ) {
 	const php = ( code ) =>
 		JSON.parse( docker( [ 'exec', '--interactive', cli, 'wp', 'eval-file', '-', '--skip-plugins', '--skip-themes' ], `<?php echo wp_json_encode( ( static function () { ${ code } } )() );` ) || 'null' );
 
-	const debug = async ( on ) => {
-		docker( [ 'exec', cli, 'wp', 'config', 'set', 'WP_DEBUG', String( on ), '--raw', '--skip-plugins', '--skip-themes' ] );
+	const set = ( name, on ) => docker( [ 'exec', cli, 'wp', 'config', 'set', name, String( on ), '--raw', '--skip-plugins', '--skip-themes' ] );
+
+	/** Sets WP_DEBUG and WP_DEBUG_DISPLAY, and waits until the site answers with both. */
+	const debug = async ( on, display ) => {
+		set( 'WP_DEBUG', on );
+		set( 'WP_DEBUG_DISPLAY', display );
 		// PHP keeps a compiled file for two seconds before it looks at it again.
-		for ( let tries = 0; ( await get( '/' ) ).seen.debug !== on; tries++ ) {
+		for ( let tries = 0; ; tries++ ) {
+			const { seen } = await get( '/' );
+			if ( seen.debug === on && seen.display === display ) {
+				return;
+			}
 			if ( tries === 40 ) {
-				throw new Error( `WP_DEBUG did not become ${ on }.` );
+				throw new Error( `WP_DEBUG and WP_DEBUG_DISPLAY did not become ${ on } and ${ display }.` );
 			}
 			await new Promise( ( resolve ) => setTimeout( resolve, 250 ) );
 		}
@@ -99,9 +107,11 @@ export async function open( name ) {
 		};
 	};
 	const get = async ( path, who = admin ) => read( await who.get( path, { maxRedirects: 0 } ) );
-	const post = async ( path, form, who = admin ) => read( await who.post( path, { form, maxRedirects: 0 } ) );
+	/** Posts a form, given as URLSearchParams, because a field such as `checked[]` may come twice. */
+	const post = async ( path, form ) =>
+		read( await admin.post( path, { data: form.toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, maxRedirects: 0 } ) );
 
-	/** Leaves the site as the other tests expect it: the reference plugin alone, and WP_DEBUG on. */
+	/** Leaves the site as the other tests expect it: the reference plugin alone, with errors shown. */
 	const restore = async () => {
 		php( `
 			update_option( 'active_plugins', array( '${ REFERENCE }' ) );
@@ -113,7 +123,8 @@ export async function open( name ) {
 			}
 			update_option( 'uninstall_plugins', array() );
 		` );
-		docker( [ 'exec', cli, 'wp', 'config', 'set', 'WP_DEBUG', 'true', '--raw', '--skip-plugins', '--skip-themes' ] );
+		set( 'WP_DEBUG', true );
+		set( 'WP_DEBUG_DISPLAY', true );
 	};
 	const close = async () => {
 		await restore();
@@ -128,6 +139,7 @@ export async function open( name ) {
 	docker( [ 'exec', web, 'chown', '-R', `${ process.getuid() }:${ process.getgid() }`, FIXTURES ] );
 	files( 'up' );
 	await restore();
+	await debug( true, true );
 
 	return { address, admin, visitor, php, files, activate, debug, get, post, close };
 }
