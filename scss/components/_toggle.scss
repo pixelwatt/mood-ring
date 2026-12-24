@@ -4,6 +4,12 @@
 // its own, so it stays visible in forced-colors mode. The track and the knob keep the control's
 // 2px corner (settled on issue 4 of the mood-ring repository).
 
+// Locked, it is gray, and still says which it is: on, the track is filled with the gray of disabled
+// words and the knob takes the gray of a disabled fill, and off it is the other way round (settled
+// on issue 58, "Settled", 2). wp-admin draws the knob of a checked, disabled box at 0.7 opacity, at
+// 0,3,2, which no selector of Mood Ring's may outweigh. On the filled track the knob stays at least
+// 3:1 from it all the same.
+
 @use "sass:map";
 @use "frame";
 
@@ -18,6 +24,12 @@ $-selectors: (
 	#{map.get($s, "toggle")} {
 		@include frame.box(--moodring-toggle-border);
 		--moodring-toggle-knob: var(--moodring-control-border);
+
+		// The three grays a locked toggle takes, on or off. They are set here and in :checked, and
+		// read in :disabled, because a selector holds one state at most (decision 26).
+		--moodring-toggle-locked-track: var(--moodring-disabled);
+		--moodring-toggle-locked-border: var(--moodring-disabled-border);
+		--moodring-toggle-locked-knob: var(--moodring-on-disabled);
 		min-inline-size: var(--moodring-space-7);
 
 		// A field row lays its control out in a column, which would stretch the toggle across the
@@ -42,6 +54,9 @@ $-selectors: (
 		&:checked {
 			--moodring-toggle-border: var(--moodring-fill);
 			--moodring-toggle-knob: var(--moodring-surface);
+			--moodring-toggle-locked-track: var(--moodring-on-disabled);
+			--moodring-toggle-locked-border: var(--moodring-on-disabled);
+			--moodring-toggle-locked-knob: var(--moodring-disabled);
 			border-color: var(--moodring-toggle-border);
 			background-color: var(--moodring-fill);
 		}
@@ -58,7 +73,10 @@ $-selectors: (
 		@include frame.disabled(--moodring-toggle-border);
 
 		&:disabled {
-			--moodring-toggle-knob: var(--moodring-on-disabled);
+			--moodring-toggle-border: var(--moodring-toggle-locked-border);
+			--moodring-toggle-knob: var(--moodring-toggle-locked-knob);
+			border-color: var(--moodring-toggle-border);
+			background-color: var(--moodring-toggle-locked-track);
 		}
 	}
 }

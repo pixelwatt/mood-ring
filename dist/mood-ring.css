@@ -670,6 +670,9 @@
 }
 .moodring .moodring-toggle {
   --moodring-toggle-knob: var(--moodring-control-border);
+  --moodring-toggle-locked-track: var(--moodring-disabled);
+  --moodring-toggle-locked-border: var(--moodring-disabled-border);
+  --moodring-toggle-locked-knob: var(--moodring-on-disabled);
   min-inline-size: var(--moodring-space-7);
   align-self: flex-start;
   border-radius: var(--moodring-radius-control);
@@ -690,6 +693,9 @@
 .moodring .moodring-toggle:checked {
   --moodring-toggle-border: var(--moodring-fill);
   --moodring-toggle-knob: var(--moodring-surface);
+  --moodring-toggle-locked-track: var(--moodring-on-disabled);
+  --moodring-toggle-locked-border: var(--moodring-on-disabled);
+  --moodring-toggle-locked-knob: var(--moodring-disabled);
   border-color: var(--moodring-toggle-border);
   background-color: var(--moodring-fill);
 }
@@ -722,7 +728,10 @@
   cursor: default;
 }
 .moodring .moodring-toggle:disabled {
-  --moodring-toggle-knob: var(--moodring-on-disabled);
+  --moodring-toggle-border: var(--moodring-toggle-locked-border);
+  --moodring-toggle-knob: var(--moodring-toggle-locked-knob);
+  border-color: var(--moodring-toggle-border);
+  background-color: var(--moodring-toggle-locked-track);
 }
 .moodring .moodring-button {
   --moodring-button-fill: var(--moodring-surface);
