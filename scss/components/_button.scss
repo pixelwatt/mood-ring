@@ -7,6 +7,7 @@
 // A button with no modifier looks like the secondary one.
 
 @use "sass:map";
+@use "sass:selector";
 @use "../base";
 
 $-selectors: (
@@ -26,7 +27,9 @@ $-selectors: (
 
 // $selectors: "button", "primary", "secondary", "destructive" and "link". "button" is what every
 // button matches, and may be a list of selectors.
-@mixin button($selectors: ()) {
+// $disabled: what marks a button as disabled, as a list of selectors. A link has no disabled state
+// of its own, so the list table adapter names what WordPress marks one with.
+@mixin button($selectors: (), $disabled: ":disabled") {
 	$s: map.merge($-selectors, $selectors);
 
 	#{map.get($s, "button")} {
@@ -115,7 +118,7 @@ $-selectors: (
 	// hover, at the same specificity, so it outweighs them.
 	#{map.get($s, "button")} {
 
-		&:disabled {
+		@at-root #{selector.append(&, $disabled)} {
 			@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
 			cursor: default;
 		}
