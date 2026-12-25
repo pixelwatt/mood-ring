@@ -29,7 +29,17 @@ $-selectors: (
 // button matches, and may be a list of selectors.
 // $disabled: what marks a button as disabled, as a list of selectors. A link has no disabled state
 // of its own, so the list table adapter names what WordPress marks one with.
-@mixin button($selectors: (), $disabled: ":disabled") {
+// $space-block and $space-end: the space a button keeps above it and below it, and at its end. The
+// space belongs to the button, because what is around it is the product's. Two buttons are 8px
+// apart, in a line and between two lines, so that the focus ring of one, which reaches 4px past
+// it, does not lie on the next (settled on issue 58, "Settled: item 3, the space"). The last one
+// in its parent has none at its end.
+@mixin button(
+	$selectors: (),
+	$disabled: ":disabled",
+	$space-block: var(--moodring-space-1),
+	$space-end: var(--moodring-space-2)
+) {
 	$s: map.merge($-selectors, $selectors);
 
 	#{map.get($s, "button")} {
@@ -43,7 +53,8 @@ $-selectors: (
 		box-sizing: border-box;
 		min-inline-size: var(--moodring-target-min);
 		min-block-size: var(--moodring-control-height);
-		margin: 0;
+		margin-block: $space-block;
+		margin-inline: 0 $space-end;
 		padding-block: var(--moodring-space-1);
 		padding-inline: var(--moodring-space-4);
 		border: var(--moodring-border-width) solid var(--moodring-button-border);
@@ -70,6 +81,13 @@ $-selectors: (
 
 		@include base.control-focus(--moodring-button-border) {
 			color: var(--moodring-on-button-fill);
+		}
+
+		@if $space-end != 0 {
+
+			&:last-child {
+				margin-inline-end: 0;
+			}
 		}
 	}
 

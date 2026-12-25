@@ -202,6 +202,11 @@ $-disabled: ':disabled, .disabled, [aria-disabled="true"]';
 	// outweighs text. They clear .wp-core-ui .button and its states (0,2,0 and 0,3,0), and .widefat
 	// button.button-link (0,2,1).
 
+	// Mood Ring's button in a cell keeps 4px above it and below it, so two lines of them are 8px
+	// apart, and nothing at its end: in a line, the space between two is the one the product writes,
+	// as WordPress's own markup has it. A button drawn as text keeps none (settled on issue 58,
+	// "Settled: item 3, the space").
+
 	// 1. button-primary and button-secondary, which WordPress also draws with no button class
 	// beside them: each is the whole button. The placeholder stands for the parts that are not
 	// output here.
@@ -213,7 +218,8 @@ $-disabled: ':disabled, .disabled, [aria-disabled="true"]';
 			"destructive": "%not-output",
 			"link": "%not-output",
 		),
-		$-disabled
+		$-disabled,
+		$space-end: 0
 	);
 
 	@include -disabled-button(".wp-list-table tbody .button-primary, .wp-list-table tbody .button-secondary");
@@ -287,7 +293,8 @@ $-disabled: ':disabled, .disabled, [aria-disabled="true"]';
 			"destructive": "tbody .button.button-link-delete",
 			"link": "tbody .button.button-link",
 		),
-		$-disabled
+		$-disabled,
+		$space-end: 0
 	);
 
 	@include -disabled-button(".wp-list-table tbody .button");
@@ -469,7 +476,8 @@ $-disabled: ':disabled, .disabled, [aria-disabled="true"]';
 
 	// The search box's button, drawn as Mood Ring's. Clears .wp-core-ui .button and its states
 	// (0,2,0 and 0,3,0), and p.search-box .button (0,2,1). Every part of the mixin is given one of
-	// WordPress's button classes, so that none of Mood Ring's own is output here.
+	// WordPress's button classes, so that none of Mood Ring's own is output here. The box spaces its
+	// parts with its gap, so the button keeps no space of its own, and nor does one in the bars below.
 	@include components.button(
 		(
 			"button": ".search-box .button",
@@ -478,7 +486,9 @@ $-disabled: ':disabled, .disabled, [aria-disabled="true"]';
 			"destructive": ".search-box .button-link-delete",
 			"link": ".search-box .button-link",
 		),
-		$-disabled
+		$-disabled,
+		$space-block: 0,
+		$space-end: 0
 	);
 
 	@include -disabled-button(".search-box .button");
@@ -536,7 +546,9 @@ $-disabled: ':disabled, .disabled, [aria-disabled="true"]';
 			"destructive": ".tablenav .button-link-delete",
 			"link": ".tablenav .button-link",
 		),
-		$-disabled
+		$-disabled,
+		$space-block: 0,
+		$space-end: 0
 	);
 
 	@include -disabled-button(".tablenav .button");

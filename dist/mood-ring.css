@@ -746,7 +746,8 @@
   box-sizing: border-box;
   min-inline-size: var(--moodring-target-min);
   min-block-size: var(--moodring-control-height);
-  margin: 0;
+  margin-block: var(--moodring-space-1);
+  margin-inline: 0 var(--moodring-space-2);
   padding-block: var(--moodring-space-1);
   padding-inline: var(--moodring-space-4);
   border: var(--moodring-border-width) solid var(--moodring-button-border);
@@ -777,6 +778,9 @@
 .moodring .moodring-button:focus-visible {
   outline: var(--moodring-focus-ring-width) solid var(--moodring-focus-ring-color);
   outline-offset: var(--moodring-focus-ring-offset);
+}
+.moodring .moodring-button:last-child {
+  margin-inline-end: 0;
 }
 .moodring .moodring-button--primary {
   --moodring-button-fill: var(--moodring-fill);
@@ -1034,7 +1038,8 @@
   align-items: center;
   gap: var(--moodring-space-1);
   box-sizing: border-box;
-  margin: 0;
+  margin-block: calc(var(--moodring-space-1) - var(--moodring-border-width) - var(--moodring-border-width));
+  margin-inline: 0 var(--moodring-space-1);
   padding-block: 0;
   padding-inline: var(--moodring-space-2);
   border: var(--moodring-border-width) solid var(--moodring-badge);
@@ -1340,7 +1345,8 @@
   box-sizing: border-box;
   min-inline-size: var(--moodring-target-min);
   min-block-size: var(--moodring-control-height);
-  margin: 0;
+  margin-block: var(--moodring-space-1);
+  margin-inline: 0 0;
   padding-block: var(--moodring-space-1);
   padding-inline: var(--moodring-space-4);
   border: var(--moodring-border-width) solid var(--moodring-button-border);
@@ -1481,7 +1487,8 @@
   box-sizing: border-box;
   min-inline-size: var(--moodring-target-min);
   min-block-size: var(--moodring-control-height);
-  margin: 0;
+  margin-block: var(--moodring-space-1);
+  margin-inline: 0 0;
   padding-block: var(--moodring-space-1);
   padding-inline: var(--moodring-space-4);
   border: var(--moodring-border-width) solid var(--moodring-button-border);
@@ -1806,7 +1813,8 @@
   box-sizing: border-box;
   min-inline-size: var(--moodring-target-min);
   min-block-size: var(--moodring-control-height);
-  margin: 0;
+  margin-block: 0;
+  margin-inline: 0 0;
   padding-block: var(--moodring-space-1);
   padding-inline: var(--moodring-space-4);
   border: var(--moodring-border-width) solid var(--moodring-button-border);
@@ -2037,7 +2045,8 @@
   box-sizing: border-box;
   min-inline-size: var(--moodring-target-min);
   min-block-size: var(--moodring-control-height);
-  margin: 0;
+  margin-block: 0;
+  margin-inline: 0 0;
   padding-block: var(--moodring-space-1);
   padding-inline: var(--moodring-space-4);
   border: var(--moodring-border-width) solid var(--moodring-button-border);

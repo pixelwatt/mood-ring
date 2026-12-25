@@ -1,7 +1,9 @@
 // A badge: the status's icon and words, white on the status color, which each pass 4.5:1 under
 // white words (spec, Schemes: status). The corner is a control's 2px: nothing is pill-shaped. The
 // border is the fill's own color, so the badge keeps its edge in forced-colors mode. The status
-// table names each status in a badge.
+// table names each status in a badge. A badge keeps 2px above it and below it and 4px at its end,
+// so two badges are 4px apart, in a line and between two lines (settled on issue 58, "Settled:
+// item 3, the space"). No spacing token is 2px: it is the 4px one less two borders.
 
 @use "sass:map";
 
@@ -26,7 +28,8 @@ $-selectors: (
 		align-items: center;
 		gap: var(--moodring-space-1);
 		box-sizing: border-box;
-		margin: 0;
+		margin-block: calc(var(--moodring-space-1) - var(--moodring-border-width) - var(--moodring-border-width));
+		margin-inline: 0 var(--moodring-space-1);
 		padding-block: 0;
 		padding-inline: var(--moodring-space-2);
 		border: var(--moodring-border-width) solid var(--moodring-badge);
