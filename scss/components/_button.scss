@@ -16,6 +16,7 @@ $-selectors: (
 	"secondary": ".moodring-button--secondary",
 	"destructive": ".moodring-button--destructive",
 	"link": ".moodring-button--link",
+	"label": ".moodring-button__label",
 );
 
 // A button's colors: its fill, the text on it and its border.
@@ -140,5 +141,26 @@ $-selectors: (
 			@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
 			cursor: default;
 		}
+	}
+}
+
+// A label that is one long word: a button is no wider than its line, and a word longer than that
+// line breaks, so it never makes a 320px screen scroll sideways. break-word, not anywhere, so a
+// word that fits on a line is never broken (decision 33. Settled on issue 58 of the mood-ring
+// repository, 5). It needs the element that Page::button() prints around the label: bare words in a
+// flex box are an item as wide as their longest word, which no overflow-wrap breaks. A button that
+// has no such element, which WordPress or CMB2 prints, is not given this mixin: with the limit
+// alone its words would run out of the button at both ends.
+// $selectors: "button" and "label".
+@mixin button-label($selectors: ()) {
+	$s: map.merge($-selectors, $selectors);
+
+	#{map.get($s, "button")} {
+		max-inline-size: 100%;
+	}
+
+	#{map.get($s, "label")} {
+		min-inline-size: 0;
+		overflow-wrap: break-word;
 	}
 }

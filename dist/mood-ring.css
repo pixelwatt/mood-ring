@@ -832,6 +832,13 @@
   cursor: default;
 }
 
+.moodring .moodring-button {
+  max-inline-size: 100%;
+}
+.moodring .moodring-button__label {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
 .moodring .moodring-page {
   margin: 0;
   margin-block-start: var(--moodring-space-3);
