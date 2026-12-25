@@ -15,9 +15,11 @@ $-selectors: (
 	"title": ".moodring-section__title",
 	"description": ".moodring-section__description",
 	"body": ".moodring-section__body",
+	"field": ".moodring-field",
 );
 
-// $selectors: "section", "header", "title", "description" and "body".
+// $selectors: "section", "header", "title", "description", "body", and "field": a field row, which
+// the field component draws.
 @mixin section($selectors: ()) {
 	$s: map.merge($-selectors, $selectors);
 
@@ -75,5 +77,13 @@ $-selectors: (
 	#{map.get($s, "body")} {
 		margin: 0;
 		padding: var(--moodring-space-5);
+	}
+
+	// The last field in the body leaves out its own space beneath, so the space under it is the
+	// body's, the same as at its sides (settled on issue 58 of the mood-ring repository, 4). Only a
+	// field that is the body's own child: one that ends an element of the product's keeps its space,
+	// because something may follow that element.
+	#{map.get($s, "body")} > #{map.get($s, "field")}:last-child {
+		margin-block-end: 0;
 	}
 }

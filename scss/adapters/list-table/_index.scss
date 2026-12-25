@@ -20,20 +20,55 @@
 // of those says so beside it.
 
 // What the skin leaves as WordPress draws it:
-// - A disabled button, such as a page link with nowhere to go: wp-admin sets its gray with
-//   !important, which no rule of Mood Ring's may outweigh.
 // - The sorting arrows' shape and place: glyphs of wp-admin's icon font. The skin colors them.
 // - Where things are on a small screen: which columns hide, the button that shows them, and where
 //   the bulk actions, the count and the page links go. The skin keeps room for that button.
 // - Whether a part is shown at all: the skin never sets display on a part WordPress hides, such as
 //   the bulk actions of an empty table or the page links of a table with one page.
 
+// The one place in Mood Ring where a declaration may be marked !important (settled on issue 58,
+// "Settled", 1): a disabled button inside the wrapper, where it answers a declaration that wp-admin
+// marks !important itself. wp-admin does so in these rules of wp-includes/css/buttons.css, of 0,3,0
+// at most, at 6.6 and at 7.2:
+// - .wp-core-ui .button:disabled and .button-secondary:disabled, with [disabled] and .disabled:
+//   color, border-color and background.
+// - .wp-core-ui .button-primary:disabled, with [disabled] and .disabled: the same three.
+// - .wp-core-ui .button[aria-disabled="true"] and .button-secondary[aria-disabled="true"]: color, at
+//   7.2 alone.
+// - .wp-core-ui .button-link-delete:disabled: background.
+// Their box-shadow is none, as Mood Ring's is, so it needs no answer. The mixin below holds all
+// three declarations, and nothing else here is marked.
+
 // Each control is drawn by the component's own mixin, under WordPress's selectors, so it looks as
 // Mood Ring's own control does and the two cannot drift (AGENTS.md rule 7).
 
+@use "sass:selector";
 @use "../../base";
 @use "../../components";
 @use "../../tokens/primitives";
+
+// What marks a button as disabled in WordPress's markup: a button element's own state, the class a
+// link or a span carries, such as a page link with nowhere to go, and the attribute a link says it
+// with.
+$-disabled: ':disabled, .disabled, [aria-disabled="true"]';
+
+// Gives a disabled button the colors of its own tokens, over wp-admin's !important. It sets no
+// color of its own, so what a disabled button looks like stays in the component's mixin.
+// $button: the button's selectors, with no state.
+// $fill, $words and $border: the custom properties that hold its colors.
+@mixin -disabled-over-wp-admin($button, $fill, $words, $border) {
+	#{selector.append($button, $-disabled)} {
+		// stylelint-disable declaration-no-important -- Each answers wp-admin's own !important on a disabled button: background, color and border-color, in the rules named at the top of this file.
+		border-color: var(#{$border}) !important;
+		background-color: var(#{$fill}) !important;
+		color: var(#{$words}) !important;
+		// stylelint-enable declaration-no-important
+	}
+}
+
+@mixin -disabled-button($button) {
+	@include -disabled-over-wp-admin($button, --moodring-button-fill, --moodring-on-button-fill, --moodring-button-border);
+}
 
 // The skin. Include it in a rule whose selector is the scope, then the list table's wrapper.
 @mixin skin {
@@ -167,6 +202,11 @@
 	// outweighs text. They clear .wp-core-ui .button and its states (0,2,0 and 0,3,0), and .widefat
 	// button.button-link (0,2,1).
 
+	// Mood Ring's button in a cell keeps 4px above it and below it, so two lines of them are 8px
+	// apart, and nothing at its end: in a line, the space between two is the one the product writes,
+	// as WordPress's own markup has it. A button drawn as text keeps none (settled on issue 58,
+	// "Settled: item 3, the space").
+
 	// 1. button-primary and button-secondary, which WordPress also draws with no button class
 	// beside them: each is the whole button. The placeholder stands for the parts that are not
 	// output here.
@@ -177,8 +217,12 @@
 			"secondary": ".wp-list-table tbody .button-secondary",
 			"destructive": "%not-output",
 			"link": "%not-output",
-		)
+		),
+		$-disabled,
+		$space-end: 0
 	);
+
+	@include -disabled-button(".wp-list-table tbody .button-primary, .wp-list-table tbody .button-secondary");
 
 	// 2. button-link and button-link-delete: text, in the lead and in the error red, underlined and
 	// at least 24 pixels tall. The first rule takes away the box the browser draws for a button
@@ -220,12 +264,20 @@
 	}
 
 	// Disabled, its words are gray and hovering changes nothing, as with every button (decision 28).
-	// It comes after both hovers, at the same specificity.
-	.wp-list-table tbody .button-link:disabled,
-	.wp-list-table tbody .button-link-delete:disabled {
+	// It keeps the surface it sits on live, so there is no box behind its words, whatever class is
+	// beside it (settled on issue 58, "Settled", 1). It comes after both hovers and after block 1's
+	// disabled rules, at the same specificity.
+	#{selector.append(".wp-list-table tbody .button-link, .wp-list-table tbody .button-link-delete", $-disabled)} {
 		--moodring-on-row-action: var(--moodring-on-disabled);
 		cursor: default;
 	}
+
+	@include -disabled-over-wp-admin(
+		".wp-list-table tbody .button-link, .wp-list-table tbody .button-link-delete",
+		--moodring-row-action,
+		--moodring-on-row-action,
+		--moodring-row-action
+	);
 
 	// 3. button, alone or with any of the other four: the whole button. Each of the other parts
 	// names button as well, so it reaches no button that blocks 1 and 2 draw. Without it, the hover
@@ -240,8 +292,12 @@
 			"secondary": "tbody .button.button-secondary",
 			"destructive": "tbody .button.button-link-delete",
 			"link": "tbody .button.button-link",
-		)
+		),
+		$-disabled,
+		$space-end: 0
 	);
+
+	@include -disabled-button(".wp-list-table tbody .button");
 
 	// The text form is no wider than its line, so its words break. A whole button that carries
 	// button-link or button-link-delete as well is not the text form, and has no such limit. (The
@@ -420,7 +476,8 @@
 
 	// The search box's button, drawn as Mood Ring's. Clears .wp-core-ui .button and its states
 	// (0,2,0 and 0,3,0), and p.search-box .button (0,2,1). Every part of the mixin is given one of
-	// WordPress's button classes, so that none of Mood Ring's own is output here.
+	// WordPress's button classes, so that none of Mood Ring's own is output here. The box spaces its
+	// parts with its gap, so the button keeps no space of its own, and nor does one in the bars below.
 	@include components.button(
 		(
 			"button": ".search-box .button",
@@ -428,8 +485,13 @@
 			"secondary": ".search-box .button-secondary",
 			"destructive": ".search-box .button-link-delete",
 			"link": ".search-box .button-link",
-		)
+		),
+		$-disabled,
+		$space-block: 0,
+		$space-end: 0
 	);
+
+	@include -disabled-button(".search-box .button");
 
 	// The bar above and below the table. WordPress gives it a fixed height, 30px on 6.6 and 32px on
 	// 7.2.0, and Mood Ring's controls are 40px tall: nothing has a fixed height (spec,
@@ -483,20 +545,17 @@
 			"secondary": ".tablenav .button-secondary",
 			"destructive": ".tablenav .button-link-delete",
 			"link": ".tablenav .button-link",
-		)
+		),
+		$-disabled,
+		$space-block: 0,
+		$space-end: 0
 	);
+
+	@include -disabled-button(".tablenav .button");
 
 	// A page link's arrow is a character: it takes a larger size, as WordPress gives it.
 	.tablenav-pages .button {
 		font-size: var(--moodring-font-size-4);
-	}
-
-	// A page link with nowhere to go, such as the first two on the first page. WordPress prints a
-	// span with the class disabled, which :disabled does not match, so the button's pointer above
-	// outweighs the cursor of .wp-core-ui .button.disabled (0,3,0). It is set again here
-	// (settled on issue 6, "Settled after the review of #49").
-	.tablenav-pages .button.disabled {
-		cursor: default;
 	}
 
 	// On a small screen WordPress places the button that shows a row's hidden columns at the end of

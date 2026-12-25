@@ -21,12 +21,14 @@
 // The list table adapter: the one place in this file whose selectors hold WordPress's classes and
 // element names, each inside the list table's wrapper (settled on issue 6 of the mood-ring
 // repository). The comments keep the linter's selector rules off these rules alone when it reads
-// dist/, as .stylelintrc.json keeps them off scss/adapters.
-/* stylelint-disable selector-class-pattern, selector-max-specificity, selector-max-compound-selectors, selector-max-class, selector-max-pseudo-class, selector-max-attribute, selector-max-type -- The list table adapter matches WordPress's own list table markup. */
+// dist/, as .stylelintrc.json keeps them off scss/adapters. They keep its rule on !important off
+// them there too: in scss/ the linter still refuses every one but the three that the adapter names
+// (settled on issue 58).
+/* stylelint-disable declaration-no-important, selector-class-pattern, selector-max-specificity, selector-max-compound-selectors, selector-max-class, selector-max-pseudo-class, selector-max-attribute, selector-max-type -- The list table adapter matches WordPress's own list table markup. */
 #{scope.$selector} .moodring-list-table {
 	@include list-table-adapter.skin;
 }
-/* stylelint-enable selector-class-pattern, selector-max-specificity, selector-max-compound-selectors, selector-max-class, selector-max-pseudo-class, selector-max-attribute, selector-max-type */
+/* stylelint-enable declaration-no-important, selector-class-pattern, selector-max-specificity, selector-max-compound-selectors, selector-max-class, selector-max-pseudo-class, selector-max-attribute, selector-max-type */
 
 @include tokens.scheme-rules(scope.$selector);
 

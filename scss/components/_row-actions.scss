@@ -64,7 +64,8 @@ $-selectors: (
 		}
 	}
 
-	// The error red has no darker step to turn on hover; its underline stays.
+	// The error red stays as it is on hover: the darker red is a destructive button's alone (settled on
+	// issue 51 of the mood-ring repository). Its underline stays.
 	#{map.get($s, "destructive")} {
 		--moodring-on-row-action: var(--moodring-status-error);
 
