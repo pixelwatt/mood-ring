@@ -971,6 +971,9 @@
   margin: 0;
   padding: var(--moodring-space-5);
 }
+.moodring .moodring-section__body > .moodring-field:last-child {
+  margin-block-end: 0;
+}
 .moodring .moodring-notice {
   --moodring-notice-accent: var(--moodring-status-info);
   position: relative;
