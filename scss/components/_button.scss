@@ -132,7 +132,7 @@ $-selectors: (
 		}
 	}
 
-	// A disabled button looks off, whatever its modifier, and hovering it changes nothing (settled
+	// A disabled button looks off, whatever its modifier but link's, which follows, and hovering it changes nothing (settled
 	// on issue 4 of the mood-ring repository, after the build). It comes after every modifier's
 	// hover, at the same specificity, so it outweighs them.
 	#{map.get($s, "button")} {
@@ -140,6 +140,25 @@ $-selectors: (
 		@at-root #{selector.append(&, $disabled)} {
 			@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
 			cursor: default;
+		}
+	}
+
+	// A disabled link button keeps its shape: the disabled words on the surface it sits on live, with
+	// no fill and no border of their own, and its underline (settled on issue 58 of the mood-ring
+	// repository, 7). At the same specificity as the rule above, so it comes after it.
+	#{map.get($s, "link")} {
+
+		@at-root #{selector.append(&, $disabled)} {
+			@include -colors(--moodring-surface, --moodring-on-disabled, --moodring-surface);
+		}
+	}
+
+	// A button that is both, as WordPress's classes can make one, is the destructive button live, and
+	// keeps that button's disabled look.
+	#{map.get($s, "destructive")} {
+
+		@at-root #{selector.append(&, $disabled)} {
+			@include -colors(--moodring-disabled, --moodring-on-disabled, --moodring-disabled-border);
 		}
 	}
 }

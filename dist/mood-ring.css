@@ -832,6 +832,18 @@
   cursor: default;
 }
 
+.moodring .moodring-button--link:disabled {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-surface);
+}
+
+.moodring .moodring-button--destructive:disabled {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
+}
+
 .moodring .moodring-button {
   max-inline-size: 100%;
 }
@@ -1580,6 +1592,18 @@
   cursor: default;
 }
 
+.moodring .moodring-list-table tbody .button.button-link:disabled, .moodring .moodring-list-table tbody .button.button-link.disabled, .moodring .moodring-list-table tbody .button.button-link[aria-disabled=true] {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-surface);
+}
+
+.moodring .moodring-list-table tbody .button.button-link-delete:disabled, .moodring .moodring-list-table tbody .button.button-link-delete.disabled, .moodring .moodring-list-table tbody .button.button-link-delete[aria-disabled=true] {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
+}
+
 .moodring .moodring-list-table .wp-list-table tbody .button:disabled, .moodring .moodring-list-table .wp-list-table tbody .button.disabled, .moodring .moodring-list-table .wp-list-table tbody .button[aria-disabled=true] {
   border-color: var(--moodring-button-border) !important;
   background-color: var(--moodring-button-fill) !important;
@@ -1906,6 +1930,18 @@
   cursor: default;
 }
 
+.moodring .moodring-list-table .search-box .button-link:disabled, .moodring .moodring-list-table .search-box .button-link.disabled, .moodring .moodring-list-table .search-box .button-link[aria-disabled=true] {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-surface);
+}
+
+.moodring .moodring-list-table .search-box .button-link-delete:disabled, .moodring .moodring-list-table .search-box .button-link-delete.disabled, .moodring .moodring-list-table .search-box .button-link-delete[aria-disabled=true] {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
+}
+
 .moodring .moodring-list-table .search-box .button:disabled, .moodring .moodring-list-table .search-box .button.disabled, .moodring .moodring-list-table .search-box .button[aria-disabled=true] {
   border-color: var(--moodring-button-border) !important;
   background-color: var(--moodring-button-fill) !important;
@@ -2136,6 +2172,18 @@
   --moodring-on-button-fill: var(--moodring-on-disabled);
   --moodring-button-border: var(--moodring-disabled-border);
   cursor: default;
+}
+
+.moodring .moodring-list-table .tablenav .button-link:disabled, .moodring .moodring-list-table .tablenav .button-link.disabled, .moodring .moodring-list-table .tablenav .button-link[aria-disabled=true] {
+  --moodring-button-fill: var(--moodring-surface);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-surface);
+}
+
+.moodring .moodring-list-table .tablenav .button-link-delete:disabled, .moodring .moodring-list-table .tablenav .button-link-delete.disabled, .moodring .moodring-list-table .tablenav .button-link-delete[aria-disabled=true] {
+  --moodring-button-fill: var(--moodring-disabled);
+  --moodring-on-button-fill: var(--moodring-on-disabled);
+  --moodring-button-border: var(--moodring-disabled-border);
 }
 
 .moodring .moodring-list-table .tablenav .button:disabled, .moodring .moodring-list-table .tablenav .button.disabled, .moodring .moodring-list-table .tablenav .button[aria-disabled=true] {
