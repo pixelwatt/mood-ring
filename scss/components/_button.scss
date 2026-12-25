@@ -1,8 +1,8 @@
 // The four buttons: primary, secondary, destructive and link. Each is at least 40 pixels tall
 // with a 2px corner. A modifier sets the button's own fill, the text on it and its border, and
 // the primary and secondary buttons take the lead. The destructive button takes the error red
-// (spec, Schemes), and has no darker red to turn on hover, so it looks the same there: a filled
-// button has no underline in any state (settled on issue 6 of the mood-ring repository, "Answer:
+// (spec, Schemes), and turns a darker red when hovered or pressed (settled on issue 51 of the
+// mood-ring repository). A filled button has no underline in any state (settled on issue 6, "Answer:
 // button-link and button-link-delete in a cell").
 // A button with no modifier looks like the secondary one.
 
@@ -126,8 +126,9 @@ $-selectors: (
 		@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
 		text-decoration-line: none;
 
-		&:hover {
-			@include -colors(--moodring-status-error, --moodring-text-light, --moodring-status-error);
+		&:hover,
+		&:active {
+			@include -colors(--moodring-error-dark, --moodring-text-light, --moodring-error-dark);
 			text-decoration-line: none;
 		}
 	}

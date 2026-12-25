@@ -31,6 +31,10 @@ $steps: map.keys(map.get(list.nth(map.values($families), 1), "steps"));
 		--moodring-status-#{$status}: #{$value};
 	}
 
+	// The error red's darker value, for a hovered and a pressed destructive button and nothing else
+	// (settled on issue 51 of the mood-ring repository). It is no status, so it is not among them.
+	--moodring-error-dark: #{map.get(source.$data, "error_dark")};
+
 	// Dark text goes on steps 50 to 500, and light text on 600 to 950.
 	--moodring-text-dark: #{map.get(source.$data, "text", "dark")};
 	--moodring-text-light: #{map.get(source.$data, "text", "light")};

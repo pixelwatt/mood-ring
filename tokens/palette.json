@@ -1,5 +1,5 @@
 {
-  "description": "Mood Ring's palette. Nine families of eleven steps, wp-admin's grays, and the status colors. These values are decided (Mood Ring spec, Palette). Change them only with a decision in the spec.",
+  "description": "Mood Ring's palette. Nine families of eleven steps, wp-admin's grays, the status colors, and the darker error red that a hovered or pressed destructive button takes. These values are decided (Mood Ring spec, Palette). Change them only with a decision in the spec.",
   "text": {
     "dark": "#1d2327",
     "light": "#ffffff"
@@ -182,5 +182,6 @@
     "warning": "#996800",
     "success": "#008a20",
     "info": "#2271b1"
-  }
+  },
+  "error_dark": "#b32d2e"
 }

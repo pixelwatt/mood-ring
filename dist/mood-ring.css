@@ -117,6 +117,7 @@
   --moodring-status-warning: #996800;
   --moodring-status-success: #008a20;
   --moodring-status-info: #2271b1;
+  --moodring-error-dark: #b32d2e;
   --moodring-text-dark: #1d2327;
   --moodring-text-light: #ffffff;
   --moodring-radius-control: 2px;
@@ -819,10 +820,10 @@
   --moodring-button-border: var(--moodring-status-error);
   text-decoration-line: none;
 }
-.moodring .moodring-button--destructive:hover {
-  --moodring-button-fill: var(--moodring-status-error);
+.moodring .moodring-button--destructive:hover, .moodring .moodring-button--destructive:active {
+  --moodring-button-fill: var(--moodring-error-dark);
   --moodring-on-button-fill: var(--moodring-text-light);
-  --moodring-button-border: var(--moodring-status-error);
+  --moodring-button-border: var(--moodring-error-dark);
   text-decoration-line: none;
 }
 .moodring .moodring-button:disabled {
@@ -1579,10 +1580,10 @@
   --moodring-button-border: var(--moodring-status-error);
   text-decoration-line: none;
 }
-.moodring .moodring-list-table tbody .button.button-link-delete:hover {
-  --moodring-button-fill: var(--moodring-status-error);
+.moodring .moodring-list-table tbody .button.button-link-delete:hover, .moodring .moodring-list-table tbody .button.button-link-delete:active {
+  --moodring-button-fill: var(--moodring-error-dark);
   --moodring-on-button-fill: var(--moodring-text-light);
-  --moodring-button-border: var(--moodring-status-error);
+  --moodring-button-border: var(--moodring-error-dark);
   text-decoration-line: none;
 }
 .moodring .moodring-list-table .wp-list-table tbody .button:disabled, .moodring .moodring-list-table .wp-list-table tbody .button.disabled, .moodring .moodring-list-table .wp-list-table tbody .button[aria-disabled=true] {
@@ -1917,10 +1918,10 @@
   --moodring-button-border: var(--moodring-status-error);
   text-decoration-line: none;
 }
-.moodring .moodring-list-table .search-box .button-link-delete:hover {
-  --moodring-button-fill: var(--moodring-status-error);
+.moodring .moodring-list-table .search-box .button-link-delete:hover, .moodring .moodring-list-table .search-box .button-link-delete:active {
+  --moodring-button-fill: var(--moodring-error-dark);
   --moodring-on-button-fill: var(--moodring-text-light);
-  --moodring-button-border: var(--moodring-status-error);
+  --moodring-button-border: var(--moodring-error-dark);
   text-decoration-line: none;
 }
 .moodring .moodring-list-table .search-box .button:disabled, .moodring .moodring-list-table .search-box .button.disabled, .moodring .moodring-list-table .search-box .button[aria-disabled=true] {
@@ -2161,10 +2162,10 @@
   --moodring-button-border: var(--moodring-status-error);
   text-decoration-line: none;
 }
-.moodring .moodring-list-table .tablenav .button-link-delete:hover {
-  --moodring-button-fill: var(--moodring-status-error);
+.moodring .moodring-list-table .tablenav .button-link-delete:hover, .moodring .moodring-list-table .tablenav .button-link-delete:active {
+  --moodring-button-fill: var(--moodring-error-dark);
   --moodring-on-button-fill: var(--moodring-text-light);
-  --moodring-button-border: var(--moodring-status-error);
+  --moodring-button-border: var(--moodring-error-dark);
   text-decoration-line: none;
 }
 .moodring .moodring-list-table .tablenav .button:disabled, .moodring .moodring-list-table .tablenav .button.disabled, .moodring .moodring-list-table .tablenav .button[aria-disabled=true] {
